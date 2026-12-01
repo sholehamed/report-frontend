@@ -1,0 +1,172 @@
+/* You can add global styles to this file, and also import other style files */
+@use './tailwind.css';
+
+@use './assets/layout/layout.scss';
+@use 'primeicons/primeicons.css';
+@use './assets/demo/demo.scss';
+
+
+@font-face {
+    font-family: 'Vazir';
+    src: url('./assets/fonts/IRANSansXFaNum-Light.ttf') format('truetype');
+    /* مسیر فایل فونت و نوع فایل را تغییر دهید */
+}
+
+.p-multiselect-list-container{
+    direction: rtl;
+}
+.p-multiselect-option {
+    direction: rtl;
+}
+.p-select-option {
+    direction: rtl;
+}
+.p-multiselect-header{
+    direction: rtl;
+}
+.p-dialog-header{
+    direction: rtl;
+}
+.p-dialog-content{
+    direction: rtl;
+}
+
+.p-step-title {
+    font-weight: bold !important;
+}
+
+.disabled-all button,
+.disabled-all p-button {
+    pointer-events: none;
+    opacity: 0.5;
+}
+
+.disable-all i {
+    pointer-events: none;
+    opacity: 0.5;
+}
+
+.TopProgress {
+    z-index: 9999 !important;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+}
+
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+div,
+p,
+label,
+button,
+small {
+    font-family: 'Vazir' !important;
+}
+
+label {
+    font-weight: bold;
+    font-size: 0.9rem;
+}
+
+.p-button-label {
+    font-family: 'Vazir' !important;
+    font-weight: bold !important;
+}
+
+span {
+    font-family: 'Vazir'
+}
+
+.logo-image {
+    max-height: 100px;
+}
+
+.notfound-image {
+    max-width: 350px;
+    height: auto;
+    margin-bottom: 30px;
+}
+
+.p-panel-header {
+    margin-bottom: 10px;
+}
+
+.error {
+    color: red !important;
+}
+
+.RequiredStar {
+    color: red !important;
+}
+
+
+.p-password-input,
+.p-password {
+    display: block !important;
+    width: 100% !important;
+}
+
+.p-datepicker-input,
+.p-datepicker {
+    display: block !important;
+    width: 100% !important;
+}
+
+html,
+body {
+    height: 100%;
+}
+
+body {
+    margin: 0;
+    font-family: Roboto, "Helvetica Neue", sans-serif;
+}
+
+.p-datatable {
+    display: flex;
+    flex-direction: column;
+    /* تغییر جهت چیدمان به صورت عمودی */
+}
+
+.p-datatable-column-resizer {
+
+    right: 0 !important;
+    inset-inline-start: 0 !important;
+    inset-inline-end: unset !important;
+
+}
+
+.p-datatable-table th {
+    text-align: center !important;
+    justify-content: center !important;
+}
+
+.p-datatable-table td {
+    text-align: center !important;
+    justify-content: center !important;
+}
+
+.tree-filter input {
+    max-width: 100% !important;
+}
+
+button {
+    margin: 2px;
+}
+
+.p-treetable-toggler {
+    transform: scaleX(-1);
+    margin-left: unset !important;
+
+    ;
+}
+
+input {
+    width: 100%;
+}

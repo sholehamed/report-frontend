@@ -1,0 +1,183 @@
+<p-splitter [panelSizes]="[30, 70]" [style]="{ height: 'calc(100vh - 280px)' }" styleClass="mb-8">
+    <ng-template #panel>
+        <div style="width: 100%; height: 100%;padding: 20px;">
+            <p-scrollpanel [style]="{ width: '100%', height: '100%' }">
+
+
+                <p-accordion [activeIndex]="0" (activeIndexChange)="LoadTables($event)">
+                    <p-accordionTab *ngFor="let Database of Databases; let i = index"
+                        [header]="Database.faName">
+                        <div *ngFor="let item of Database.Tables" class="table" pDraggable
+                            (onDragStart)="dragStart(item)" (onDragEnd)="dragEnd()">
+                            <i class="pi pi-table"
+                                style="color: rgb(82, 114, 150); margin-left: 10px;"></i><span>{{item.name}}
+                                </span>
+                        </div>
+
+                    </p-accordionTab>
+                </p-accordion>
+
+
+
+
+
+            </p-scrollpanel>
+        </div>
+
+    </ng-template>
+    <ng-template #panel>
+        <div style="width: 100%; height: 100%;">
+            <p-scrollpanel [style]="{ width: '100%', height: '100%' }">
+
+
+                <p-tabs [value]="tabIndex" (valueChange)="tabIndex=$event;GetQuery($event)">
+                    <p-tablist>
+                        <p-tab [value]="0">مدیریت فیلد ها و جداول</p-tab>
+                        <!-- <p-tab [value]="1">نمایش کوئری</p-tab> -->
+                    </p-tablist>
+                    <p-tabpanels>
+
+                        <ng-container>
+
+
+                            <p-tabpanel [value]="0">
+
+                                <div style="height: 100%;" [ngClass]="{ 'drop-place-hover':DragStart==true }" pDroppable
+                                    (onDragEnter)="onDragEnter()" (onDragLeave)="onDragLeave()" (onDrop)="drop()">
+
+                                    <ng-container *ngIf="ReportTables!=null&& ReportTables.length==0">
+
+                                        <div class="grid grid-cols-12 gap-8">
+                                            <div class="col-span-12 text-center">
+                                                <img src="/images/empty.jpg" alt="" class="empty_image">
+                                                <h5>جدولی برای گزارش ساز انتخاب نشده است</h5><br>
+                                                <h6>جداول مورد نظر خود را از سمت راست بکشید و در این محل رها کنید</h6>
+                                                <br>
+                                            </div>
+                                        </div>
+
+
+                                    </ng-container>
+
+
+                                    <ng-container *ngIf="ShowPanel&&ReportTables!=null&& ReportTables.length>0">
+                                        <p-accordion [activeIndex]="0" (activeIndexChange)="LoadFields($event)">
+                                            <p-accordionTab *ngFor="let ReportTable of ReportTables; let i = index"
+                                                [header]="ReportTable.parentTableFaName+' '">
+
+                                                <div class="grid grid-cols-12 gap-8">
+
+                                                    <div class="col-span-6 md:col-span-6 ">
+                                                        <app-checkbox [Label]="'تمامی فیلد ها فعال باشد'"
+                                                            [Data]="ReportTable!.isActive!"
+                                                            [Readonly]="ReportTable.Fields==null"
+                                                            (DataValueChange)="ReportTable!.isActive=!ReportTable!.isActive;ChangeReportTableFieldStatus(ReportTable,$event)"></app-checkbox>
+                                                    </div>
+
+                                                </div>
+                                                <hr>
+
+                                                <div *ngIf="ReportTable.Fields!=null" class="grid grid-cols-12 gap-8">
+
+                                                    <div *ngFor="let item of ReportTable.Fields!"
+                                                        class="col-span-6 md:col-span-3 lg:col-span-2 ">
+                                                        <app-checkbox [Label]="item.fieldFaName+' '"
+                                                            [Data]="item!.isActive!"
+                                                            (DataValueChange)="item!.isActive=!item!.isActive;ChangeFieldStatus(item,$event)"></app-checkbox>
+                                                    </div>
+
+                                                </div>
+
+                                            </p-accordionTab>
+                                        </p-accordion>
+                                    </ng-container>
+
+
+                                </div>
+
+                            </p-tabpanel>
+                            <p-tabpanel [value]="1">
+                                <app-query-builder [initialQuery]="Query"></app-query-builder>
+                            </p-tabpanel>
+                        </ng-container>
+
+                    </p-tabpanels>
+                </p-tabs>
+
+
+            </p-scrollpanel>
+        </div>
+
+    </ng-template>
+</p-splitter>
+
+
+
+<p-dialog *ngIf="visible==true" [header]="'ثبت گزارش جدید'" [modal]="true" [(visible)]="visible"
+    [style]="{ width: '100rem' }">
+    <form #Form="ngForm" *ngIf="visible==true">
+
+        <div class="grid grid-cols-12 gap-8">
+            <div class="col-span-12 ">
+                <app-input-string [Label]="'عنوان گزارش'" [ReadOnly]="false" [Required]="true"
+                    [Data]="ReportCreateFromDesignerCommand!.name"
+                    (DataValueChange)="ReportCreateFromDesignerCommand!.name=$event;"
+                    [Submitted]="Form.submitted"></app-input-string>
+            </div>
+
+
+        </div>
+        <hr>
+        <div class="grid grid-cols-12 gap-8">
+            <div class="col-span-6 text-center">
+                <p-button type="Submit" (onClick)="Form.valid && createFromDesigner() " label="ذخیره"
+                    severity="success" />
+            </div>
+            <div class="col-span-6 text-center">
+                <p-button type="button" (onClick)="visible=false" routerLinkActive="router-link-active" label="انصراف"
+                    severity="danger" />
+            </div>
+        </div>
+    </form>
+</p-dialog>
+
+<p-dialog *ngIf="SelectPathVisible==true" [header]="'انتخاب مسیر'" [modal]="true" [(visible)]="SelectPathVisible"
+    [style]="{ width: '100rem' }">
+
+
+
+
+
+    <p-tabs [value]="tabIndex" (valueChange)="tabIndex=$event;GetQuery($event)">
+        <p-tablist>
+            <p-tab [value]="0">انتخاب مسیر</p-tab>
+            <p-tab [value]="1">نمایش کوئری</p-tab>
+        </p-tablist>
+        <p-tabpanels>
+
+            <ng-container>
+
+
+                <p-tabpanel [value]="0">
+
+                    <div *ngFor="let item of RelationsPath" class="grid grid-cols-12 gap-15 PathBox">
+                        <div class="col-span-2" [dir]="'rtl'">
+                            <p-button type="Submit" label="انتخاب مسیر"
+                                (onClick)="reportTableInsertRelations(item.hash!)" severity="info" size="small" />
+                        </div>
+                        <div class="col-span-10" [dir]="'ltr'">
+                            <span>{{item.path}}</span>
+                        </div>
+
+                    </div>
+
+                </p-tabpanel>
+                <p-tabpanel [value]="1">
+                    <app-query-builder [initialQuery]="Query"></app-query-builder>
+                </p-tabpanel>
+            </ng-container>
+
+        </p-tabpanels>
+    </p-tabs>
+
+</p-dialog>

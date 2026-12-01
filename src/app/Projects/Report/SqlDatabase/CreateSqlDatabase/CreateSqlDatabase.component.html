@@ -1,0 +1,43 @@
+<p-panel [header]="'ثبت دیتابیس جدید'">
+    <form #Form="ngForm">
+        <div class="grid grid-cols-12 gap-8">
+            <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
+                <app-input-string
+                [Label]="'عنوان فارسی'"
+                [Placeholder]="'عنوان فارسی'"
+                [ReadOnly]="false"
+                [Required]="true"
+                [Data]="CreateSqlDatabaseCommand.faName"
+                (DataValueChange)="CreateSqlDatabaseCommand.faName=$event"
+                [Submitted]="Form.submitted"
+                
+                
+                ></app-input-string>
+            </div>
+            <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
+                <app-input-string
+                [Label]="'عنوان اصلی'"
+                [Placeholder]="'عنوان اصلی'"
+                [ReadOnly]="false"
+                [Required]="true"
+                [Data]="CreateSqlDatabaseCommand.enName"
+                (DataValueChange)="CreateSqlDatabaseCommand.enName=$event"
+                [Submitted]="Form.submitted"
+                
+                
+                ></app-input-string>
+            </div>
+        </div>
+        <hr>
+        <div class="grid grid-cols-12 gap-8">
+            <div class="col-span-6 text-center">
+                <p-button type="Submit" (onClick)="Form.valid && (ChangePage?Update():Insert()) " label="ذخیره"
+                    severity="success" />
+            </div>
+            <div class="col-span-6 text-center">
+                <p-button type="button" (onClick)="Back()" routerLinkActive="router-link-active" label="برگشت"
+                    severity="danger" />
+            </div>
+        </div>
+    </form>
+</p-panel>

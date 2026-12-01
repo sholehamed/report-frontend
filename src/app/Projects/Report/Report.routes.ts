@@ -1,0 +1,17 @@
+import { Routes } from '@angular/router';
+import { CreateReportComponent } from './create-report/create-report.component';
+import { authGuardGuard } from '../../Shared/AuthGuard/auth-guard.guard';
+import { StaticFunctions } from '../../Shared/Services/StaticFunctions';
+import { SqlDatabaseComponent } from './SqlDatabase/SqlDatabase.component';
+export default [
+    {
+        path: 'CreateReport', component: CreateReportComponent, canActivate: [authGuardGuard], data: { animation: StaticFunctions.GetUUID() }
+    },
+    {     path: 'Databases', loadChildren: () => import('./SqlDatabase/SqlDatabase.routes') },
+    {     path: 'Reports', loadChildren: () => import('./Report/Report.routes') },
+    { path: 'Dashboard', loadChildren: () => import('./dashboard/dashboard.routes') },
+    { path: '**', redirectTo: '/notfound' }
+] as Routes;
+
+
+

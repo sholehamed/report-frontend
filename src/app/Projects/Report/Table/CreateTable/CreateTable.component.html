@@ -1,0 +1,83 @@
+<p-panel [header]="'ثبت جدول جدید'">
+    <form #Form="ngForm">
+        <div class="grid grid-cols-12 gap-8">
+            <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
+                <app-dropdown
+                    [Label]="'دیتا بیس'"
+                    [ReadOnly]="false"
+                    [Required]="true"
+                    [Options]="[]"
+                    [OptionsUrl]="'Report/sqlDatabase/Cmb'"
+                    (DataValueChange)="CreateTableCommand.sqlDatabaseGUID=$event"
+                    [Data]="CreateTableCommand.sqlDatabaseGUID"
+                    [DataIdName]="'guid'"
+                    [OptionName]="'title'"
+                    [Submitted]="Form.submitted"
+                ></app-dropdown>
+            </div>
+            <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
+                <app-input-string
+                [Label]="'عنوان فارسی'"
+                [Placeholder]="'عنوان فارسی'"
+                [ReadOnly]="false"
+                [Required]="true"
+                [Data]="CreateTableCommand.name"
+                (DataValueChange)="CreateTableCommand.name=$event"
+                [Submitted]="Form.submitted"
+                
+                
+                ></app-input-string>
+            </div>
+            <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
+                <app-input-string
+                [Label]="'عنوان اصلی'"
+                [Placeholder]="'عنوان اصلی'"
+                [ReadOnly]="false"
+                [Required]="true"
+                [Data]="CreateTableCommand.enName"
+                (DataValueChange)="CreateTableCommand.enName=$event"
+                [Submitted]="Form.submitted"
+                
+                
+                ></app-input-string>
+            </div>
+            <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
+                <app-input-string
+                [Label]="'عنوان کلید'"
+                [Placeholder]="'عنوان کلید'"
+                [ReadOnly]="false"
+                [Required]="true"
+                [Data]="CreateTableCommand.keyName"
+                (DataValueChange)="CreateTableCommand.keyName=$event"
+                [Submitted]="Form.submitted"
+                
+                
+                ></app-input-string>
+            </div>
+            <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
+                <app-input-string
+                [Label]="'اسکیما'"
+                [Placeholder]="'اسکیما'"
+                [ReadOnly]="false"
+                [Required]="true"
+                [Data]="CreateTableCommand.schema"
+                (DataValueChange)="CreateTableCommand.schema=$event"
+                [Submitted]="Form.submitted"
+                
+                
+                ></app-input-string>
+            </div>
+        </div>
+        <hr>
+        <div class="grid grid-cols-12 gap-8">
+            <div class="col-span-6 text-center">
+                <p-button type="Submit" (onClick)="Form.valid && (ChangePage?Update():Insert()) " label="ذخیره"
+                    severity="success" />
+            </div>
+            <div class="col-span-6 text-center">
+                <p-button type="button" (onClick)="Back()" routerLinkActive="router-link-active" label="برگشت"
+                    severity="danger" />
+            </div>
+        </div>
+    </form>
+</p-panel>

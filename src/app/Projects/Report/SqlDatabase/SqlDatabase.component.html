@@ -1,0 +1,21 @@
+
+<app-base
+    [Name]="'مدیریت لیست دیتابیس ها'" 
+    [DataUrl]="'Report/SqlDatabase/BindPaging'"
+    [TableConfig]="TableConfig">
+    <ng-template #Actions>
+        <p-button [routerLink]="['Create']" label="ثبت جدید" [raised]="true"
+            severity="success" />
+    </ng-template>
+    <ng-template #RowActions let-Item>
+        <td>
+            <p-button [routerLink]="[Item.guid+'/Tables']" pTooltip="جداول" icon="pi pi-list" [rounded]="true" severity="info" />
+
+           <p-button [routerLink]="['Change/'+Item.guid]" pTooltip="ویرایش" icon="pi pi-pencil" [rounded]="true" severity="warn" />
+           <p-button (onClick)="Delete(Item)" pTooltip="حذف" icon="pi pi-trash" [rounded]="true" severity="danger" />
+        </td>
+
+    </ng-template>
+</app-base>
+
+

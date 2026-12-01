@@ -1,0 +1,124 @@
+<p-tabs [value]="tabIndex" (valueChange)="tabIndex=$event;GetQuery($event)">
+    <p-tablist>
+        <p-tab [value]="0">اعمال شرط</p-tab>
+        <!-- <p-tab [value]="1">نمایش کوئری</p-tab> -->
+    </p-tablist>
+    <p-tabpanels>
+
+        <ng-container>
+
+
+            <p-tabpanel [value]="0">
+                <p-button type="Submit" (onClick)="CreateNewGroup(null)" label="ایجاد گروه شرط جدید"
+                    severity="success" />
+
+                <br>
+                <p-organization-chart [value]="data" [collapsible]="true"> <ng-template let-node pTemplate="default">
+                        <div class="flex flex-col items-center">
+                            <div class="mt-4 font-medium text-lg">
+
+                                <ng-container *ngIf="node.data.isGroup==true">
+
+                                    <div>
+                                        <p-button type="Submit" (onClick)="CreateNewGroup(node.key)"
+                                            label="ایجاد گروه شرط" styleClass="w-full" severity="success"
+                                            size="small" />
+                                    </div>
+                                    <div>
+                                        <p-button type="Submit" (onClick)="OpenModal(node.key)" label="ایجاد شرط"
+                                            severity="help" styleClass="w-full" size="small" />
+                                    </div>
+                                    <p-button type="Submit" (onClick)="Delete(node.key)" label="حذف" severity="danger"
+                                        styleClass="w-full" size="small" />
+
+                                    <div>
+                                        <p-togglebutton [(ngModel)]="node.data.conditionCombinationType"
+                                            styleClass="w-full"
+                                            (ngModelChange)="ChangeConditionCombinationType(node.key,$event)"
+                                            onLabel="ترکیب با And" offLabel="ترکیب با Or" size="small" />
+                                    </div>
+
+                                </ng-container>
+                                <ng-container *ngIf="node.data.isGroup==false">
+                                    <div class="Condition">
+                                        <div>
+                                            <span>{{node.data.targetFieldName}}</span>
+                                        </div>
+                                        <hr>
+                                        <div>
+                                            <span>{{node.data.operatorName}}</span>
+                                        </div>
+                                        <hr>
+                                        <div>
+                                            <span>{{ GetTargetValue(node.data.targetValue)}}</span>
+                                        </div>
+                                        <p-button type="Submit" (onClick)="Delete(node.key)" label="حذف"
+                                            severity="danger" styleClass="w-full" size="small" />
+                                    </div>
+                                </ng-container>
+
+                            </div>
+                        </div>
+                    </ng-template>
+                </p-organization-chart>
+
+            </p-tabpanel>
+            <p-tabpanel [value]="1">
+                <app-query-builder [initialQuery]="Query"></app-query-builder>
+            </p-tabpanel>
+        </ng-container>
+
+    </p-tabpanels>
+</p-tabs>
+
+
+
+
+<p-dialog *ngIf="visible==true" [header]="'ثبت شرط جدید'" [modal]="true" [(visible)]="visible"
+    [style]="{ width: '100rem' }">
+    <form #Form="ngForm" *ngIf="visible==true">
+
+        <div class="grid grid-cols-12 gap-8">
+            <div class="col-span-12 md:col-span-4">
+                <app-dropdown [appendTo]="'body'" [Label]="'جدول'" [ReadOnly]="false" [Required]="true"
+                    [OptionsUrl]="'Report/ReportTable/ReportTableFindByReport?ReportGUID='+ReportGUID"
+                    (DataValueChange)="ListFilter($event,filter);" [DataIdName]="'guid'"
+                    [OptionName]="'parentTableFaName'" [Submitted]="Form.submitted"></app-dropdown>
+            </div>
+            <div class="col-span-12 md:col-span-4">
+                <app-dropdown #filter [appendTo]="'body'" [Label]="'فیلد'" [ReadOnly]="false" [Required]="true"
+                    [OptionsUrl]="(ConditionData.ReportTableGUID!=null)? 'Report/ReportField/GetByTable?ReportGUID='+ReportGUID+'&ReportTableGUID='+ConditionData.ReportTableGUID:''"
+                    (DataValueChange)="ConditionData.targetFieldGUID=$event;" [DataIdName]="'guid'"
+                    [OptionName]="'fieldFaName'" [Submitted]="Form.submitted"></app-dropdown>
+            </div>
+            <div class="col-span-12 md:col-span-4">
+                <app-dropdown [appendTo]="'body'" [Label]="'نوع مقایسه'" [ReadOnly]="false" [Required]="true"
+                    [OptionsUrl]="'Report/Operator/FindAll'" (DataValueChange)="ConditionData.operatorGUID=$event;"
+                    [DataIdName]="'guid'" [OptionName]="'name'" [Submitted]="Form.submitted"></app-dropdown>
+            </div>
+            <div class="col-span-12 md:col-span-4">
+                <app-dropdown [appendTo]="'body'" [Label]="'نوع مقدار'" [ReadOnly]="false" [Required]="true"
+                    [OptionsUrl]="''" [Options]="Values" (DataValueChange)="ConditionData.targetValue=$event;"
+                    [Data]="' '" [DataIdName]="'guid'" [OptionName]="'name'"
+                    [Submitted]="Form.submitted"></app-dropdown>
+            </div>
+            <div class="col-span-12 md:col-span-4">
+                <app-input-string [Label]="'مقدار'" [ReadOnly]="false" [Required]="true" [Direction]="'ltr'"
+                    (DataValueChange)="ConditionData.targetValue=$event;" [Data]="ConditionData.targetValue"
+                    [Submitted]="Form.submitted"></app-input-string>
+            </div>
+
+        </div>
+        <hr>
+        <div class="grid grid-cols-12 gap-8">
+            <div class="col-span-6 text-center">
+                <p-button type="Submit" (onClick)="Form.valid && CreateNewCondition() " label="ذخیره"
+                    severity="success" />
+            </div>
+            <div class="col-span-6 text-center">
+                <p-button type="button" (onClick)="visible=false" routerLinkActive="router-link-active" label="انصراف"
+                    severity="danger" />
+            </div>
+        </div>
+    </form>
+</p-dialog>

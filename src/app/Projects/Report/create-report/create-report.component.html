@@ -1,0 +1,26 @@
+<p-stepper [value]="1" class="basis-[50rem]">
+    <p-step-list>
+        <p-step [value]="1">انتخاب جدول و ستون ها</p-step>
+        <p-step [value]="2" [disabled]="ReportGUID==''||ReportGUID==null">اعمال شرط</p-step>
+        <p-step [value]="3" [disabled]="ReportGUID==''||ReportGUID==null">مشاهده نتیجه</p-step>
+    </p-step-list>
+    <p-step-panels>
+        <p-step-panel [value]="1">
+            <ng-template #content let-activateCallback="activateCallback">
+                <app-select-tables [reportGUID]="ReportGUID" (OnCreateReport)="ReportGUID=$event"></app-select-tables>
+            </ng-template>
+        </p-step-panel>
+
+        <p-step-panel [value]="2" >
+            <ng-template #content let-activateCallback="activateCallback">
+                <app-condition-group [ReportGUID]="ReportGUID"></app-condition-group>
+            </ng-template>
+        </p-step-panel>
+
+        <p-step-panel [value]="3">
+            <ng-template #content let-activateCallback="activateCallback">
+                    <app-report-viewer [reportGUID]="ReportGUID"></app-report-viewer>
+            </ng-template>
+        </p-step-panel>
+    </p-step-panels>
+</p-stepper>
