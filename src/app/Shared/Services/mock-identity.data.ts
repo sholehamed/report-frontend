@@ -67,6 +67,7 @@ const menu = [
     { guid: guid(301), label: 'داشبورد', icon: 'pi pi-home', routerLink: '/Report/Dashboard', roles: [101, 102, 103] },
     { guid: guid(302), label: 'کاتالوگ‌ها و منابع داده', icon: 'pi pi-database', routerLink: '/Report/Databases', roles: [101] },
     { guid: guid(303), label: 'طراحی گزارش', icon: 'pi pi-file-edit', routerLink: '/Report/CreateReport', roles: [101, 102] },
+    { guid: guid(306), label: 'دسته‌بندی گزارش‌ها', icon: 'pi pi-folder-open', routerLink: '/Report/ReportCategories', roles: [101] },
     { guid: guid(305), label: 'دسترسی فیلدها', icon: 'pi pi-lock', routerLink: '/Report/FieldPermissions', roles: [101] },
     { guid: guid(304), label: 'گزارش‌ها', icon: 'pi pi-chart-bar', routerLink: '/Report/Reports', roles: [101, 102, 103] }
 ];
@@ -78,6 +79,7 @@ export function demoCanOpen(role: number, route: string): boolean {
     const p = route.toLowerCase().replace(/\/+$/, '');
     if (p === '/report/dashboard' || p === '/report/reports' || p.startsWith('/report/reports/result/')) return [101, 102, 103].includes(role);
     if (p === '/report/createreport' || p === '/report/reports/create' || p.startsWith('/report/reports/change/')) return [101, 102].includes(role);
+    if (p === '/report/reportcategories' || p.startsWith('/report/reportcategories/')) return role === 101;
     if (p === '/report/fieldpermissions') return role === 101;
     if (p === '/report/databases' || p.startsWith('/report/databases/')) return role === 101;
     return false;

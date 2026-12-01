@@ -1,0 +1,8 @@
+<app-base [Name]="'مدیریت دسته‌بندی گزارش‌ها'" [DataUrl]="'Report/ReportCategory/BindPaging'" [TableConfig]="tableConfig">
+    <ng-template #Actions>
+        <p-button [routerLink]="['Create']" label="ثبت دسته‌بندی" icon="pi pi-plus" severity="success" [raised]="true" />
+    </ng-template>
+    <ng-template #RowActions let-item>
+        <td><p-button [routerLink]="['Change',item.guid]" icon="pi pi-pencil" pTooltip="ویرایش دسته‌بندی" severity="warn" [rounded]="true" /></td>
+    </ng-template>
+</app-base>
