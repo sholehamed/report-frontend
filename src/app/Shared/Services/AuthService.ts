@@ -7,6 +7,8 @@ import { AuthToken } from "./AuthToken";
 import { MenuItem } from "primeng/api";
 import { environment } from "../../../environments/environment";
 import { Token } from "../../Services/api-client";
+import { mockIdentityEnabled } from "../../../environments/mock-identity";
+import { demoTokenPrefix, demoUserFromToken } from "./mock-identity.data";
 
 
 
@@ -98,6 +100,8 @@ export class AuthService {
     }
     UserIsAthenticated(): boolean {
         let Token = sessionStorage.getItem("Token");
+        if (mockIdentityEnabled) return !!demoUserFromToken(Token);
+        if (Token?.startsWith(demoTokenPrefix)) return false;
         if (Token == null || Token == '') {
             return false;
         } else {

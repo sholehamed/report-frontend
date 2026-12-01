@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { ActivatedRouteSnapshot, CanActivateFn, Router } from '@angular/router';
 import { AuthService } from '../Services/AuthService';
+import { mockIdentityEnabled } from '../../../environments/mock-identity';
 import { of, switchMap } from 'rxjs';
 
 export const authGuardGuard: CanActivateFn = (route, state) => {
@@ -20,7 +21,8 @@ export const authGuardGuard: CanActivateFn = (route, state) => {
 
     return authService.CheckPagePermission(url).pipe(
         switchMap((hasPermission: boolean) => {
-             return of(true);
+            // Preserve the existing company behavior; enforce the mock permission result only in the demo.
+            if (!mockIdentityEnabled) return of(true);
             if (!hasPermission) {
                 console.log(url)
                 authService.OpenforbiddenPage();

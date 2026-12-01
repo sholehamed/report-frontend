@@ -7,7 +7,9 @@ import { RouterModule } from '@angular/router';
 
 import { AppMenuitem } from './app.menuitem';
 import { FormsModule } from '@angular/forms';
-import { MenuClient } from './../../../Services/api-client';
+import { MenuClient, UserRoleClient, UserRoleGetCurrentUserRolesDTO } from './../../../Services/api-client';
+import { mockIdentityEnabled } from '../../../../environments/mock-identity';
+import { Router } from '@angular/router';
 import { InputTextModule } from 'primeng/inputtext';
 import { DropdownComponent } from "../../Components/dropdown/dropdown.component";
 import { environment } from '../../../../environments/environment';
@@ -15,16 +17,18 @@ import { environment } from '../../../../environments/environment';
 @Component({
     selector: 'app-menu',
     standalone: true,
-    providers: [MenuClient],
+    providers: [MenuClient, UserRoleClient],
     imports: [CommonModule, AppMenuitem, RouterModule, FormsModule, InputTextModule, FormsModule],
     template: `
-       <form #Form="ngForm">
-       <!-- <app-dropdown [Label]="'دسترسی'" [ReadOnly]="false" [Required]="false" [Options]="[]"
-                    [OptionsUrl]="'Identity/UserRole/GetCurrentUserRoles'" [SelectFirstItem]="true"
-                    (DataValueChange)="SetUserRole($event)" [DataIdName]="'gkey'" [Data]="((UserRole>0)?UserRole:'')"
-                    [OptionName]="'name'" [Submitted]="false"></app-dropdown>
-       </form> -->
-       
+        @if (mockMode) {
+            <div class="p-2 mb-2 rounded border border-orange-400 text-sm">محیط آزمایشی</div>
+            <label for="mock-role" class="block mb-1">نقش جاری</label>
+            <select id="mock-role" class="w-full p-inputtext" [ngModel]="UserRole" (ngModelChange)="SetUserRole($event)">
+                @for (role of demoUserRoles; track role.gkey) {
+                    <option [ngValue]="role.gkey">{{ role.name }}</option>
+                }
+            </select>
+        }
        <br>
         
         <div class="search-container">
@@ -51,10 +55,12 @@ export class AppMenu {
         return this.filterMenuItems(this.model, this.searchQuery);
     }
 
+    readonly mockMode = mockIdentityEnabled;
+    demoUserRoles: UserRoleGetCurrentUserRolesDTO[] = [];
     UserRole: number;
-    constructor(private MenuClient: MenuClient, private AuthService: AuthService) {
-        // this.UserRole = AuthService.GetUserRole();
-        // this.SetUserRole(this.UserRole);
+    constructor(private MenuClient: MenuClient, private AuthService: AuthService, private UserRoleClient: UserRoleClient, private router: Router) {
+        this.UserRole = AuthService.GetUserRole();
+        if (this.mockMode) this.UserRoleClient.getCurrentUserRoles().subscribe(roles => this.demoUserRoles = roles);
         this.loadMenu();
     }
 
@@ -62,7 +68,9 @@ export class AppMenu {
 
         if(UserRole!=null){
             this.AuthService.SetUserRole(UserRole);
+            this.UserRole = Number(UserRole);
             this.loadMenu();
+            if (this.mockMode) this.router.navigate(['/Report/Dashboard']);
         }
       
     }
@@ -76,8 +84,11 @@ export class AppMenu {
         this.MenuClient.menuBindUserMenu(environment.SubPath).subscribe(data => {
        
             
-            this.originalModel = JSON.stringify(data);
-            this.model = [...data];
+            const normalize = (items: MenuItem[]): MenuItem[] => items.map(item => ({ ...item,
+                routerLink: typeof item.routerLink === 'string' ? [item.routerLink] : item.routerLink,
+                items: item.items ? normalize(item.items) : undefined }));
+            this.model = this.mockMode ? normalize(data) : [...data];
+            this.originalModel = JSON.stringify(this.model);
             
         });
 

@@ -5,10 +5,12 @@
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
-    "mapna":"npx ng build -c Mapnaproduction --base-href /Report/  --deploy-url /Report/ --output-hashing all",
+    "mapna": "npx ng build -c Mapnaproduction --base-href /Report/  --deploy-url /Report/ --output-hashing all",
     "watch": "ng build --watch --configuration development",
     "format": "prettier --write \"**/*.{js,mjs,ts,mts,d.ts,html}\" --cache",
-    "test": "ng test"
+    "test": "ng test",
+    "start:mock": "ng serve --configuration mock --host 127.0.0.1",
+    "build:mock": "ng build --configuration mock"
   },
   "private": true,
   "dependencies": {
