@@ -18,7 +18,8 @@ import { PermissionDraft, SourceField, SourceTable, categoryOf, matchesSearch } 
     standalone: true,
     imports: [CommonModule, FormsModule, ButtonModule, PanelModule, InputTextModule],
     providers: [RoleClient, SqlDatabaseClient, FieldClient, ReportCategoryClient],
-    templateUrl: './field-permissions.component.html'
+    templateUrl: './field-permissions.component.html',
+    styleUrl: './field-permissions.component.scss'
 })
 export class FieldPermissionsComponent implements OnInit {
     roles: RoleFindAllDTO[] = [];
@@ -38,6 +39,10 @@ export class FieldPermissionsComponent implements OnInit {
     categoriesMissing = false;
     readonly draft = new PermissionDraft();
     readonly expanded = new Set<string>();
+    readonly collapsedGroups = new Set<string>();
+    toggleGroup(id:string):void { if(this.collapsedGroups.has(id))this.collapsedGroups.delete(id);else this.collapsedGroups.add(id); }
+    collapseAll():void { this.expanded.clear(); for(const group of this.groups)this.collapsedGroups.add(group.id); }
+    expandGroups():void { this.collapsedGroups.clear(); }
     readonly fieldCache = new Map<string, SourceField[]>();
     readonly fieldLoading = new Set<string>();
     readonly fieldErrors = new Set<string>();
@@ -118,6 +123,7 @@ export class FieldPermissionsComponent implements OnInit {
         const request = ++this.catalogRequest;
         this.tables = [];
         this.expanded.clear();
+        this.collapsedGroups.clear();
         this.categoryFilter = 'all';
         this.error = '';
         this.tableLoading = true;
@@ -148,7 +154,7 @@ export class FieldPermissionsComponent implements OnInit {
             const items = result.get(group) ?? [];
             items.push(table); result.set(group, items);
         }
-        return [...result].map(([id, tables]) => ({id, label: this.groupName(id), tables}));
+        return [...result].map(([id, tables]) => ({id, label: this.groupName(id), tables: tables.sort((a,b)=>a.name.localeCompare(b.name,'fa') || a.enName.localeCompare(b.enName))})).sort((a,b)=>a.label.localeCompare(b.label,'fa'));
     }
     get groupOptions(): string[] { return [...new Set(this.tables.map(categoryOf))]; }
     visibleFields(table: SourceTable): SourceField[] {
@@ -156,7 +162,8 @@ export class FieldPermissionsComponent implements OnInit {
             (!this.selectedOnly || this.chosen.has(f.guid)) && matchesSearch(this.fieldSearch, f.name, f.enName, f.fieldType));
     }
     allFields(table: SourceTable): SourceField[] { return this.fieldCache.get(table.guid) ?? []; }
-    allVisibleSelected(table: SourceTable): boolean { return this.visibleFields(table).every(f => this.chosen.has(f.guid)); }
+    allVisibleSelected(table: SourceTable): boolean { const fields=this.visibleFields(table); return fields.length>0 && fields.every(f => this.chosen.has(f.guid)); }
+    someVisibleSelected(table:SourceTable):boolean { const fields=this.visibleFields(table); const count=fields.filter(f=>this.chosen.has(f.guid)).length; return count>0 && count<fields.length; }
     selectedCount(table: SourceTable): number { let count=0;for(const id of this.chosen)if(this.fieldTable.get(id)===table.guid)count++;return count; }
     async toggleTable(table: SourceTable): Promise<void> {
         if (this.expanded.has(table.guid)) { this.expanded.delete(table.guid); return; }
@@ -187,7 +194,7 @@ export class FieldPermissionsComponent implements OnInit {
                 page++;
             }
             for(const field of fields)this.fieldTable.set(field.guid,table.guid);
-            this.fieldCache.set(table.guid, fields);
+            this.fieldCache.set(table.guid, fields.sort((a,b)=>a.name.localeCompare(b.name,'fa') || a.enName.localeCompare(b.enName)));
         } catch { this.fieldErrors.add(table.guid); }
         finally { this.fieldLoading.delete(table.guid); }
     }
