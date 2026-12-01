@@ -1,6 +1,6 @@
 <p-panel header="مدیریت دسترسی فیلدها" dir="rtl">
     <div class="rounded border border-orange-400 p-3 mb-4 text-sm" role="note">
-        پیش‌نمایش عملیاتی فرم: نقش‌ها و منابع داده از API خوانده می‌شوند؛ انتخاب‌ها پیش‌نویس این صفحه هستند و هنوز مجوز سرور محسوب نمی‌شوند.
+        مجوزها برای نقش انتخاب‌شده در کاتالوگ جاری ذخیره می‌شوند. اعمال محدودیت روی اجرای گزارش در مرحله اتصال نقش جاری Identity انجام می‌شود.
     </div>
     @if (loading) { <p class="text-muted-color">در حال دریافت نقش‌ها و کاتالوگ‌ها...</p> }
     @if (error) {
@@ -10,14 +10,14 @@
     <div class="grid grid-cols-12 gap-4 mb-4">
         <div class="col-span-12 md:col-span-6 lg:col-span-3">
             <label for="permission-role" class="block mb-2 font-medium">نقش</label>
-            <select id="permission-role" class="p-inputtext w-full" [(ngModel)]="roleId" [disabled]="loading">
+            <select id="permission-role" class="p-inputtext w-full" [(ngModel)]="roleId" (ngModelChange)="loadPermissions()" [disabled]="loading || saving">
                 <option value="">انتخاب نقش</option>
                 @for (role of roles; track role.guid) { <option [value]="role.guid">{{role.name}}</option> }
             </select>
         </div>
         <div class="col-span-12 md:col-span-6 lg:col-span-3">
             <label for="permission-catalog" class="block mb-2 font-medium">کاتالوگ</label>
-            <select id="permission-catalog" class="p-inputtext w-full" [(ngModel)]="catalogId" (ngModelChange)="loadCatalog()" [disabled]="loading">
+            <select id="permission-catalog" class="p-inputtext w-full" [(ngModel)]="catalogId" (ngModelChange)="onCatalogChange()" [disabled]="loading || saving">
                 <option value="">انتخاب کاتالوگ</option>
                 @for (catalog of catalogs; track catalog.guid) { <option [value]="catalog.guid">{{catalog.faName}} — {{catalog.enName}}</option> }
             </select>
@@ -39,17 +39,22 @@
         </div>
         <div class="col-span-12 md:col-span-6 flex items-end pb-2 gap-2">
             <input type="checkbox" id="selected-only" [(ngModel)]="selectedOnly" />
-            <label for="selected-only">فقط فیلدهای انتخاب‌شده در پیش‌نویس</label>
+            <label for="selected-only">فقط فیلدهای دارای دسترسی</label>
         </div>
     </div>
     @if (categoryWarning || categoriesMissing) {
         <div class="text-sm text-muted-color mb-3">اطلاعات کامل گروه‌ها از نسخه فعلی Backend دریافت نشد؛ منابع بدون گروه همچنان قابل مشاهده هستند.</div>
     }
+    @if(permissionLoading){<p class="text-muted-color">در حال دریافت مجوزهای نقش...</p>}
+    @if(permissionError){
+        <p class="text-red-500" role="alert">{{permissionError}}</p>
+        <p-button type="button" label="تلاش مجدد" size="small" (onClick)="loadPermissions()" />
+    }
     <div class="flex flex-wrap items-center justify-between gap-3 border-y border-surface py-3 mb-4">
-        <span class="font-medium">فیلدهای انتخاب‌شده: {{ chosen.size }}</span>
+        <div><span class="font-medium">فیلدهای دارای دسترسی: {{ chosen.size }}</span> @if(dirty){<small class="text-orange-500 mr-3">{{pendingCount}} تغییر ذخیره‌نشده</small>}</div>
         <div class="flex flex-wrap gap-2">
-            <p-button label="پاک کردن پیش‌نویس" severity="secondary" [outlined]="true" [disabled]="!chosen.size" (onClick)="clear()" />
-            <p-button label="دریافت پیش‌نویس JSON" icon="pi pi-download" [disabled]="!roleId || !catalogId" (onClick)="download()" />
+            <p-button label="لغو تغییرات" severity="secondary" [outlined]="true" [disabled]="!canEdit || !dirty" (onClick)="reset()" />
+            <p-button label="ذخیره دسترسی‌ها" icon="pi pi-check" [disabled]="!canEdit || !dirty" [loading]="saving" (onClick)="save()" />
         </div>
     </div>
     @if (tableLoading) { <p>در حال دریافت منابع...</p> }
@@ -63,7 +68,7 @@
                         <i [class]="expanded.has(table.guid) ? 'pi pi-chevron-down' : 'pi pi-chevron-left'"></i>
                         <i class="pi pi-table text-primary"></i>
                         <span class="flex-1">{{table.name}} <small class="block text-muted-color" dir="ltr">{{table.schema}}.{{table.enName}}</small></span>
-                        @if (fieldCache.has(table.guid)) { <span class="text-sm">{{selectedCount(table)}} / {{allFields(table).length}}</span> }
+                        <span class="text-sm">{{selectedCount(table)}} @if(fieldCache.has(table.guid)){ / {{allFields(table).length}} }</span>
                     </button>
                     @if (expanded.has(table.guid)) {
                         <div class="pr-6 pb-2">
@@ -75,13 +80,13 @@
                             @if (fieldCache.has(table.guid)) {
                                 @if (visibleFields(table).length) {
                                     <div class="flex gap-3 mb-2 items-center">
-                                        <input type="checkbox" [id]="'all-'+table.guid" [disabled]="!roleId" [checked]="allVisibleSelected(table)" (change)="changeFields(visibleFields(table), $any($event.target).checked)" />
+                                        <input type="checkbox" [id]="'all-'+table.guid" [disabled]="!canEdit" [checked]="allVisibleSelected(table)" (change)="changeFields(visibleFields(table), $any($event.target).checked)" />
                                         <label [for]="'all-'+table.guid" class="text-sm font-medium">انتخاب همه فیلدهای نمایش‌داده‌شده</label>
                                     </div>
                                 } @else { <p class="text-muted-color">فیلدی مطابق فیلترها یافت نشد.</p> }
                                 @for (field of visibleFields(table); track field.guid) {
                                     <div class="flex items-center gap-3 py-2 border-t border-surface">
-                                        <input type="checkbox" [id]="'field-'+field.guid" [disabled]="!roleId" [checked]="chosen.has(field.guid)" (change)="changeFields([field], $any($event.target).checked)" />
+                                        <input type="checkbox" [id]="'field-'+field.guid" [disabled]="!canEdit" [checked]="chosen.has(field.guid)" (change)="changeFields([field], $any($event.target).checked)" />
                                         <label [for]="'field-'+field.guid" class="flex-1">{{field.name}} <small class="block text-muted-color" dir="ltr">{{field.enName}}</small></label>
                                         <small class="text-muted-color">{{field.fieldType}}</small>
                                     </div>

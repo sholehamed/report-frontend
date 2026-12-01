@@ -1,7 +1,7 @@
 name: RPT-00 mock identity
 on:
   pull_request:
-    branches: [main, 'rpt-00/mock-identity', 'rpt-02/field-permissions-ui']
+    branches: [main, 'rpt-00/mock-identity', 'rpt-02/field-permissions-ui', 'rpt-03/source-policies']
   workflow_dispatch:
 permissions:
   contents: read
