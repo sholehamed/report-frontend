@@ -42,14 +42,14 @@ describe('Local mock Identity', () => {
         expect(token.userRole).toBe(101);
         expect(token.multiLogin).toBeTrue();
         const roles = await firstValueFrom(TestBed.inject(UserRoleClient).getCurrentUserRoles());
-        expect(roles.map(r => r.gkey)).toEqual([101, 102, 103]);
+        expect(roles.map(r => r.gkey)).toEqual([101, 102, 103, 104, 105, 106, 107]);
         const menu = await firstValueFrom(TestBed.inject(MenuClient).menuBindUserMenu('/Report'));
         expect(menu[0].items?.length).toBe(6);
         expect(menu[0].items?.some(m=>m.routerLink==='/Report/ReportCategories')).toBeTrue();
         expect(demoCanOpen(101,'/Report/ReportCategories/Change/:CategoryGUID')).toBeTrue();
         expect(demoCanOpen(103,'/Report/ReportCategories')).toBeFalse();
         const catalog = await firstValueFrom(TestBed.inject(RoleClient).roleFindAll());
-        expect(catalog.length).toBe(3);
+        expect(catalog.length).toBe(7);
         expect(catalog[0].guid).toBe('00000000-0000-4000-8000-000000000101');
     });
     it('changes menu and page access when admin selects viewer', async () => {
@@ -87,6 +87,22 @@ describe('Local mock Identity', () => {
         await expectAsync(firstValueFrom(http.get(base+'/Identity/Menu/MenuBindUserMenu'))).toBeRejected();
         const command = new UserLoginCommand({username:'demo-admin',password:'demo123',otpCode:null});
         expect(command.toJSON()['otpCode']).toBeNull();
+    });
+    it('maps the four new accounts to matching backend role fixtures', async () => {
+        const scenarios = [
+            ['demo-hr',20404,104], ['demo-finance',20505,105],
+            ['demo-operations',20606,106], ['demo-restricted',20707,107]
+        ] as const;
+        for (const [username,gkey,role] of scenarios) {
+            const token=await login(username);
+            expect(token.userRole).toBe(gkey);
+            const user=demoUsers.find(u=>u.username===username)!;
+            expect(demoRoleCode(user,gkey)).toBe(role);
+            const list=await firstValueFrom(TestBed.inject(RoleClient).roleFindAll());
+            expect(list.some(r=>r.guid==='00000000-0000-4000-8000-'+String(role).padStart(12,'0'))).toBeTrue();
+            expect(demoCanOpen(role,'/Report/CreateReport')).toBeTrue();
+            expect(demoCanOpen(role,'/Report/FieldPermissions')).toBeFalse();
+        }
     });
     it('rejects incorrect credentials, unknown endpoints and external requests', async () => {
         await expectAsync(firstValueFrom(http.post(base+'/Identity/User/Login',{username:'demo-admin',password:'wrong'}))).toBeRejected();

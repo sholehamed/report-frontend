@@ -38,6 +38,7 @@ export class ReportViewerComponent {
   SelectPathVisible = false;
   Databases: any[] = [];
   Query = "";
+  reportError = '';
   tabIndex: any = 0;
   _config: TableConfig[]=[]
   @Input() reportGUID: any;
@@ -51,7 +52,8 @@ export class ReportViewerComponent {
 
   public ngOnInit(): void {
     if (this.reportGUID != null && this.reportGUID != '') {
-        this.ReportClient.getTableConfig(this.reportGUID).subscribe(data=>{
+        this.reportError = ''; this._config = [];
+        this.ReportClient.getTableConfig(this.reportGUID).subscribe({next:data=>{
             for (let index = 0; index < data.length; index++) {
                 const element = data[index];
                 const tmp=new     TableConfig()
@@ -62,7 +64,7 @@ export class ReportViewerComponent {
             }
             this.table.DataUrl='Report/Report/GetQueryResult/'+this.reportGUID
             this.table.LoadData()
-        })
+        },error:()=>{this.reportError='نمایش گزارش ممکن نیست؛ دسترسی فیلدهای خروجی یا شرط را بررسی کنید.';}})
     }
   }
 

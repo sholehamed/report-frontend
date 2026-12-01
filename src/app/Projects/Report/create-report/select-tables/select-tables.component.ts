@@ -15,6 +15,8 @@ import { InputStringComponent } from "../../../../Shared/Components/input-string
 import { CheckboxComponent } from "../../../../Shared/Components/checkbox/checkbox.component";
 import { ButtonModule } from 'primeng/button';
 import { TabsModule } from 'primeng/tabs';
+import { HttpClient } from '@angular/common/http';
+import { environment } from '../../../../../environments/environment';
 
 
 
@@ -38,6 +40,8 @@ export class SelectTablesComponent {
   SelectPathVisible = false;
   Databases: any[] = [];
   Query = "";
+  sourceError = "";
+  fieldError = "";
   tabIndex: any = 0;
   @Input() reportGUID: any;
   @Output() OnCreateReport = new EventEmitter();
@@ -47,7 +51,8 @@ export class SelectTablesComponent {
     private SqlDatabaseClient: SqlDatabaseClient,
     private ReportClient: ReportClient,
     private ReportTableClient: ReportTableClient,
-    private ReportFieldClient: ReportFieldClient
+    private ReportFieldClient: ReportFieldClient,
+    private http: HttpClient
   ) {
 
     this.LoadDatabases();
@@ -78,9 +83,12 @@ export class SelectTablesComponent {
       return
     }
 
-    this.TableClient.tableFindAll(Database.guid).subscribe(Data => {
-      Database.Tables = Data;
-    })
+    if (!Database?.guid) return;
+    this.sourceError = '';
+    this.http.get<TableFindAllDTO[]>(environment.devUrl + '/Report/Table/DesignerSources/' + encodeURIComponent(Database.guid)).subscribe({
+      next: Data => { Database.Tables = Data; },
+      error: () => { this.sourceError = 'دریافت منابع مجاز ناموفق بود. نقش جاری و دسترسی‌ها را بررسی کنید.'; }
+    });
   }
 
   ReportTables: any[] = []
@@ -106,9 +114,11 @@ export class SelectTablesComponent {
     if (ReportTable.Fields != null) {
       return
     }
-    this.ReportFieldClient.getByTable(this.reportGUID, ReportTable.guid).subscribe(Data => {
-      ReportTable.Fields = Data;
-    })
+    this.fieldError = '';
+    this.ReportFieldClient.getByTable(this.reportGUID, ReportTable.guid || '00000000-0000-0000-0000-000000000000').subscribe({
+      next: Data => { ReportTable.Fields = Data; ReportTable.isActive = Data.length > 0 && Data.every(f=>f.isActive); },
+      error: () => { this.fieldError = 'دریافت فیلدهای مجاز گزارش ناموفق بود.'; }
+    });
   }
 
   drop() {
@@ -169,8 +179,11 @@ export class SelectTablesComponent {
     let _ReportFieldUpdateIsActiveCommand = new ReportFieldUpdateIsActiveCommand();
     _ReportFieldUpdateIsActiveCommand.guid = Field.guid;
     _ReportFieldUpdateIsActiveCommand.isActive = status;
-    this.ReportFieldClient.updateIsActive(_ReportFieldUpdateIsActiveCommand).subscribe(Data => {
-    })
+    this.fieldError = '';
+    this.ReportFieldClient.updateIsActive(_ReportFieldUpdateIsActiveCommand).subscribe({
+      next: () => { Field.isActive = status; },
+      error: () => { Field.isActive = !status; this.fieldError = 'تغییر وضعیت فیلد ناموفق بود.'; }
+    });
 
   }
   ChangeReportTableFieldStatus(ReportTable: any, status: boolean) {
@@ -178,14 +191,13 @@ export class SelectTablesComponent {
 
     let _ReportFieldUpdateAllIsActiveCommand = new ReportFieldUpdateAllIsActiveCommand();
     _ReportFieldUpdateAllIsActiveCommand.reportGUID = this.reportGUID;
-    _ReportFieldUpdateAllIsActiveCommand.reportTableGUID = ReportTable.guid;
+    _ReportFieldUpdateAllIsActiveCommand.reportTableGUID = ReportTable.guid || '00000000-0000-0000-0000-000000000000';
     _ReportFieldUpdateAllIsActiveCommand.isActive = status
-    this.ReportFieldClient.updateAllIsActive(_ReportFieldUpdateAllIsActiveCommand).subscribe(Data => {
-      ReportTable.Fields.forEach((element: any) => {
-        element.isActive = status;
-      });
-
-    })
+    this.fieldError = '';
+    this.ReportFieldClient.updateAllIsActive(_ReportFieldUpdateAllIsActiveCommand).subscribe({
+      next: () => { ReportTable.isActive = status; ReportTable.Fields.forEach((element: any) => { element.isActive = status; }); },
+      error: () => { ReportTable.isActive = !status; this.fieldError = 'تغییر گروهی وضعیت فیلدها ناموفق بود.'; }
+    });
 
   }
 

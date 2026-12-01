@@ -6,7 +6,11 @@ const expiry = '2099-01-01T00:00:00Z';
 export const demoRoles = [
     { guid: guid(101), name: 'مدیر گزارش‌ساز', pRoleGUID: null },
     { guid: guid(102), name: 'طراح گزارش', pRoleGUID: guid(101) },
-    { guid: guid(103), name: 'مشاهده‌کننده گزارش', pRoleGUID: guid(102) }
+    { guid: guid(103), name: 'مشاهده‌کننده گزارش', pRoleGUID: guid(102) },
+    { guid: guid(104), name: 'کارشناس منابع انسانی', pRoleGUID: guid(102) },
+    { guid: guid(105), name: 'کارشناس مالی', pRoleGUID: guid(102) },
+    { guid: guid(106), name: 'کارشناس عملیات', pRoleGUID: guid(102) },
+    { guid: guid(107), name: 'طراح بدون دسترسی', pRoleGUID: guid(102) }
 ];
 export const demoOrganizations = [
     {guid: guid(401), name:'سازمان آزمایشی A', pOrgLocationGUID:null, address:null,tell:null,fax:null,email:null,url:null},
@@ -15,7 +19,11 @@ export const demoOrganizations = [
 export const demoUsers = [
     { guid: guid(201), username: 'demo-admin', firstName: 'مدیر', lastName: 'آزمایشی', mobile:null,email:null },
     { guid: guid(202), username: 'demo-designer', firstName: 'طراح', lastName: 'آزمایشی', mobile:null,email:null },
-    { guid: guid(203), username: 'demo-viewer', firstName: 'کاربر', lastName: 'آزمایشی', mobile:null,email:null }
+    { guid: guid(203), username: 'demo-viewer', firstName: 'کاربر', lastName: 'آزمایشی', mobile:null,email:null },
+    { guid: guid(204), username: 'demo-hr', firstName: 'منابع انسانی', lastName: 'آزمایشی', mobile:null,email:null },
+    { guid: guid(205), username: 'demo-finance', firstName: 'مالی', lastName: 'آزمایشی', mobile:null,email:null },
+    { guid: guid(206), username: 'demo-operations', firstName: 'عملیات', lastName: 'آزمایشی', mobile:null,email:null },
+    { guid: guid(207), username: 'demo-restricted', firstName: 'طراح محدود', lastName: 'آزمایشی', mobile:null,email:null }
 ];
 // gkey is internal to the fixture; UserRoleFindAllDTO does not expose it.
 const memberships = [
@@ -23,7 +31,9 @@ const memberships = [
     { guid:guid(502), userGUID:guid(201), roleGUID:guid(102), orgLocationGUID:guid(401), gkey:102, expireDate:expiry },
     { guid:guid(503), userGUID:guid(201), roleGUID:guid(103), orgLocationGUID:guid(402), gkey:103, expireDate:expiry },
     { guid:guid(504), userGUID:guid(202), roleGUID:guid(102), orgLocationGUID:guid(401), gkey:20202, expireDate:expiry },
-    { guid:guid(505), userGUID:guid(203), roleGUID:guid(103), orgLocationGUID:guid(402), gkey:20303, expireDate:expiry }
+    { guid:guid(505), userGUID:guid(203), roleGUID:guid(103), orgLocationGUID:guid(402), gkey:20303, expireDate:expiry },
+    ...[104,105,106,107].map((code,index)=>({guid:guid(506+index),userGUID:guid(201),roleGUID:guid(code),orgLocationGUID:guid(401),gkey:code,expireDate:expiry})),
+    ...[104,105,106,107].map((code,index)=>({guid:guid(510+index),userGUID:guid(204+index),roleGUID:guid(code),orgLocationGUID:guid(401),gkey:(204+index)*100+4+index,expireDate:expiry}))
 ];
 export const demoPassword = 'demo123';
 export const demoTokenPrefix = 'report-local-demo:';
@@ -64,12 +74,12 @@ export function demoRoleTree(parent: string|null = null): RoleTree[] {
     });
 }
 const menu = [
-    { guid: guid(301), label: 'داشبورد', icon: 'pi pi-home', routerLink: '/Report/Dashboard', roles: [101, 102, 103] },
+    { guid: guid(301), label: 'داشبورد', icon: 'pi pi-home', routerLink: '/Report/Dashboard', roles: [101, 102, 103, 104, 105, 106, 107] },
     { guid: guid(302), label: 'کاتالوگ‌ها و منابع داده', icon: 'pi pi-database', routerLink: '/Report/Databases', roles: [101] },
-    { guid: guid(303), label: 'طراحی گزارش', icon: 'pi pi-file-edit', routerLink: '/Report/CreateReport', roles: [101, 102] },
+    { guid: guid(303), label: 'طراحی گزارش', icon: 'pi pi-file-edit', routerLink: '/Report/CreateReport', roles: [101, 102, 104, 105, 106, 107] },
     { guid: guid(306), label: 'دسته‌بندی گزارش‌ها', icon: 'pi pi-folder-open', routerLink: '/Report/ReportCategories', roles: [101] },
     { guid: guid(305), label: 'دسترسی فیلدها', icon: 'pi pi-lock', routerLink: '/Report/FieldPermissions', roles: [101] },
-    { guid: guid(304), label: 'گزارش‌ها', icon: 'pi pi-chart-bar', routerLink: '/Report/Reports', roles: [101, 102, 103] }
+    { guid: guid(304), label: 'گزارش‌ها', icon: 'pi pi-chart-bar', routerLink: '/Report/Reports', roles: [101, 102, 103, 104, 105, 106, 107] }
 ];
 export function demoMenu(role: number) {
     return [{ guid: guid(300), label: 'گزارش‌ساز', icon: 'pi pi-folder', routerLink:null,
@@ -77,8 +87,8 @@ export function demoMenu(role: number) {
 }
 export function demoCanOpen(role: number, route: string): boolean {
     const p = route.toLowerCase().replace(/\/+$/, '');
-    if (p === '/report/dashboard' || p === '/report/reports' || p.startsWith('/report/reports/result/')) return [101, 102, 103].includes(role);
-    if (p === '/report/createreport' || p === '/report/reports/create' || p.startsWith('/report/reports/change/')) return [101, 102].includes(role);
+    if (p === '/report/dashboard' || p === '/report/reports' || p.startsWith('/report/reports/result/')) return [101, 102, 103, 104, 105, 106, 107].includes(role);
+    if (p === '/report/createreport' || p === '/report/reports/create' || p.startsWith('/report/reports/change/')) return [101, 102, 104, 105, 106, 107].includes(role);
     if (p === '/report/reportcategories' || p.startsWith('/report/reportcategories/')) return role === 101;
     if (p === '/report/fieldpermissions') return role === 101;
     if (p === '/report/databases' || p.startsWith('/report/databases/')) return role === 101;
