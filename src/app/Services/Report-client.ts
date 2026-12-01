@@ -4942,6 +4942,7 @@ export class FieldWithPaginationQuery extends PageFilterOfFieldAndFieldWithPagin
 
     constructor(data?: IFieldWithPaginationQuery) {
         super(data);
+        if (data) this.tableGUID = data.tableGUID;
     }
 
     override init(_data?: any) {

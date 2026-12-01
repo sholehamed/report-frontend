@@ -78,7 +78,10 @@
                                 <p-button label="تلاش مجدد" size="small" (onClick)="retry(table)" />
                             }
                             @if (fieldCache.has(table.guid)) {
-                                @if (visibleFields(table).length) {
+                                @if (!allFields(table).length) {
+                                    <p class="text-muted-color">برای این منبع هیچ فیلد فعالی از سرور دریافت نشد.</p>
+                                    <p-button label="دریافت مجدد فیلدها" size="small" severity="secondary" (onClick)="retry(table)" />
+                                } @else if (visibleFields(table).length) {
                                     <div class="flex gap-3 mb-2 items-center">
                                         <input type="checkbox" [id]="'all-'+table.guid" [disabled]="!canEdit" [checked]="allVisibleSelected(table)" (change)="changeFields(visibleFields(table), $any($event.target).checked)" />
                                         <label [for]="'all-'+table.guid" class="text-sm font-medium">انتخاب همه فیلدهای نمایش‌داده‌شده</label>

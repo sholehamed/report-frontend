@@ -5,6 +5,7 @@
         "src/**/*.d.ts",
         "src/app/Projects/Report/field-permissions/permission-draft.spec.ts",
         "src/app/Projects/Report/Table/source-field-draft.spec.ts",
-        "src/app/Projects/Report/ReportCategory/category-hierarchy.spec.ts"
+        "src/app/Projects/Report/ReportCategory/category-hierarchy.spec.ts",
+        "src/app/Projects/Report/field-permissions/field-request.spec.ts"
     ]
 }

@@ -168,9 +168,20 @@ export class FieldPermissionsComponent implements OnInit {
             let page = 1;
             // Scoped, paginated API; no request for fields of unrelated tables.
             while (true) {
-                const query = new FieldWithPaginationQuery({tableGUID: table.guid, pageNumber: page, pageSize: 200, sortBy: 'GUID', isDescending: false, filters: []});
+                const query = new FieldWithPaginationQuery();
+                // NSwag derived-class constructors may lose child properties under ES2022.
+                query.tableGUID = table.guid;
+                query.pageNumber = page;
+                query.pageSize = 200;
+                query.sortBy = 'GUID';
+                query.isDescending = false;
+                query.filters = [];
                 const result = await firstValueFrom(this.fieldClient.getFieldWithPagination(query));
-                for (const item of result.data ?? []) if (item.guid) fields.push({guid:item.guid,name:item.name ?? '',enName:item.enName ?? '',fieldType:item.fieldType});
+                if (!Array.isArray(result.data)) throw new Error('Invalid field page response');
+                for (const item of result.data) {
+                    if (!item.guid) throw new Error('Missing field GUID in response');
+                    fields.push({guid:item.guid,name:item.name ?? '',enName:item.enName ?? '',fieldType:item.fieldType});
+                }
                 if (!result.hasNextPage && page >= (result.totalPages ?? 1)) break;
                 if (!(result.data?.length)) throw new Error('Incomplete field page');
                 page++;
@@ -180,7 +191,7 @@ export class FieldPermissionsComponent implements OnInit {
         } catch { this.fieldErrors.add(table.guid); }
         finally { this.fieldLoading.delete(table.guid); }
     }
-    retry(table: SourceTable): void { this.expanded.delete(table.guid); void this.toggleTable(table); }
+    retry(table: SourceTable): void { this.fieldCache.delete(table.guid); this.expanded.delete(table.guid); void this.toggleTable(table); }
     changeFields(fields: SourceField[], enabled: boolean): void {
         if(this.canEdit)this.draft.toggle(this.roleId, this.catalogId, fields.map(f => f.guid), enabled);
     }
