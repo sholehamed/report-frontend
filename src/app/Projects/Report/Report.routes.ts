@@ -10,6 +10,7 @@ export default [
     {     path: 'Databases', loadChildren: () => import('./SqlDatabase/SqlDatabase.routes') },
     {     path: 'Reports', loadChildren: () => import('./Report/Report.routes') },
     { path: 'Dashboard', loadChildren: () => import('./dashboard/dashboard.routes') },
+    { path: 'FieldPermissions', canActivate: [authGuardGuard], loadComponent: () => import('./field-permissions/field-permissions.component').then(m => m.FieldPermissionsComponent), data: { animation: StaticFunctions.GetUUID() } },
     { path: '**', redirectTo: '/notfound' }
 ] as Routes;
 

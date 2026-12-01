@@ -39,7 +39,7 @@ describe('Local mock Identity', () => {
         const roles = await firstValueFrom(TestBed.inject(UserRoleClient).getCurrentUserRoles());
         expect(roles.map(r => r.gkey)).toEqual([101, 102, 103]);
         const menu = await firstValueFrom(TestBed.inject(MenuClient).menuBindUserMenu('/Report'));
-        expect(menu[0].items?.length).toBe(4);
+        expect(menu[0].items?.length).toBe(5);
         const catalog = await firstValueFrom(TestBed.inject(RoleClient).roleFindAll());
         expect(catalog.length).toBe(3);
         expect(catalog[0].guid).toBe('00000000-0000-4000-8000-000000000101');

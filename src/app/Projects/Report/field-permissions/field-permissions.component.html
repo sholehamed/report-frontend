@@ -1,0 +1,96 @@
+<p-panel header="مدیریت دسترسی فیلدها" dir="rtl">
+    <div class="rounded border border-orange-400 p-3 mb-4 text-sm" role="note">
+        پیش‌نمایش عملیاتی فرم: نقش‌ها و منابع داده از API خوانده می‌شوند؛ انتخاب‌ها پیش‌نویس این صفحه هستند و هنوز مجوز سرور محسوب نمی‌شوند.
+    </div>
+    @if (loading) { <p class="text-muted-color">در حال دریافت نقش‌ها و کاتالوگ‌ها...</p> }
+    @if (error) {
+        <div class="text-red-500 mb-3" role="alert">{{ error }}</div>
+        <p-button label="تلاش مجدد" icon="pi pi-refresh" severity="secondary" (onClick)="catalogId ? loadCatalog() : ngOnInit()" />
+    }
+    <div class="grid grid-cols-12 gap-4 mb-4">
+        <div class="col-span-12 md:col-span-6 lg:col-span-3">
+            <label for="permission-role" class="block mb-2 font-medium">نقش</label>
+            <select id="permission-role" class="p-inputtext w-full" [(ngModel)]="roleId" [disabled]="loading">
+                <option value="">انتخاب نقش</option>
+                @for (role of roles; track role.guid) { <option [value]="role.guid">{{role.name}}</option> }
+            </select>
+        </div>
+        <div class="col-span-12 md:col-span-6 lg:col-span-3">
+            <label for="permission-catalog" class="block mb-2 font-medium">کاتالوگ</label>
+            <select id="permission-catalog" class="p-inputtext w-full" [(ngModel)]="catalogId" (ngModelChange)="loadCatalog()" [disabled]="loading">
+                <option value="">انتخاب کاتالوگ</option>
+                @for (catalog of catalogs; track catalog.guid) { <option [value]="catalog.guid">{{catalog.faName}} — {{catalog.enName}}</option> }
+            </select>
+        </div>
+        <div class="col-span-12 md:col-span-6 lg:col-span-3">
+            <label for="permission-group" class="block mb-2 font-medium">گروه جدول</label>
+            <select id="permission-group" class="p-inputtext w-full" [(ngModel)]="categoryFilter" [disabled]="tableLoading">
+                <option value="all">همه گروه‌ها</option>
+                @for (group of groupOptions; track group) { <option [value]="group">{{groupName(group)}}</option> }
+            </select>
+        </div>
+        <div class="col-span-12 md:col-span-6 lg:col-span-3">
+            <label for="permission-table" class="block mb-2 font-medium">جدول یا اسکیما</label>
+            <input id="permission-table" pInputText class="w-full" [(ngModel)]="tableSearch" placeholder="جستجوی جدول..." />
+        </div>
+        <div class="col-span-12 md:col-span-6">
+            <label for="permission-field" class="block mb-2 font-medium">جستجوی فیلدهای بازشده</label>
+            <input id="permission-field" pInputText class="w-full" [(ngModel)]="fieldSearch" placeholder="نام فارسی، نام اصلی یا نوع فیلد" />
+        </div>
+        <div class="col-span-12 md:col-span-6 flex items-end pb-2 gap-2">
+            <input type="checkbox" id="selected-only" [(ngModel)]="selectedOnly" />
+            <label for="selected-only">فقط فیلدهای انتخاب‌شده در پیش‌نویس</label>
+        </div>
+    </div>
+    @if (categoryWarning || categoriesMissing) {
+        <div class="text-sm text-muted-color mb-3">اطلاعات کامل گروه‌ها از نسخه فعلی Backend دریافت نشد؛ منابع بدون گروه همچنان قابل مشاهده هستند.</div>
+    }
+    <div class="flex flex-wrap items-center justify-between gap-3 border-y border-surface py-3 mb-4">
+        <span class="font-medium">فیلدهای انتخاب‌شده: {{ chosen.size }}</span>
+        <div class="flex flex-wrap gap-2">
+            <p-button label="پاک کردن پیش‌نویس" severity="secondary" [outlined]="true" [disabled]="!chosen.size" (onClick)="clear()" />
+            <p-button label="دریافت پیش‌نویس JSON" icon="pi pi-download" [disabled]="!roleId || !catalogId" (onClick)="download()" />
+        </div>
+    </div>
+    @if (tableLoading) { <p>در حال دریافت منابع...</p> }
+    @if (!tableLoading && !loading && !groups.length) { <p class="text-muted-color">منبعی مطابق فیلترها یافت نشد.</p> }
+    @for (group of groups; track group.id) {
+        <section class="border border-surface rounded mb-3 p-3">
+            <h3 class="font-semibold mb-3"><i class="pi pi-folder-open ml-2"></i>{{ group.label }}</h3>
+            @for (table of group.tables; track table.guid) {
+                <div class="border-t border-surface py-2">
+                    <button type="button" class="w-full flex items-center gap-3 text-right py-2" (click)="toggleTable(table)" [attr.aria-expanded]="expanded.has(table.guid)">
+                        <i [class]="expanded.has(table.guid) ? 'pi pi-chevron-down' : 'pi pi-chevron-left'"></i>
+                        <i class="pi pi-table text-primary"></i>
+                        <span class="flex-1">{{table.name}} <small class="block text-muted-color" dir="ltr">{{table.schema}}.{{table.enName}}</small></span>
+                        @if (fieldCache.has(table.guid)) { <span class="text-sm">{{selectedCount(table)}} / {{allFields(table).length}}</span> }
+                    </button>
+                    @if (expanded.has(table.guid)) {
+                        <div class="pr-6 pb-2">
+                            @if (fieldLoading.has(table.guid)) { <p class="text-muted-color">در حال دریافت فیلدها...</p> }
+                            @if (fieldErrors.has(table.guid)) {
+                                <p class="text-red-500">دریافت فیلدها ناموفق بود.</p>
+                                <p-button label="تلاش مجدد" size="small" (onClick)="retry(table)" />
+                            }
+                            @if (fieldCache.has(table.guid)) {
+                                @if (visibleFields(table).length) {
+                                    <div class="flex gap-3 mb-2 items-center">
+                                        <input type="checkbox" [id]="'all-'+table.guid" [disabled]="!roleId" [checked]="allVisibleSelected(table)" (change)="changeFields(visibleFields(table), $any($event.target).checked)" />
+                                        <label [for]="'all-'+table.guid" class="text-sm font-medium">انتخاب همه فیلدهای نمایش‌داده‌شده</label>
+                                    </div>
+                                } @else { <p class="text-muted-color">فیلدی مطابق فیلترها یافت نشد.</p> }
+                                @for (field of visibleFields(table); track field.guid) {
+                                    <div class="flex items-center gap-3 py-2 border-t border-surface">
+                                        <input type="checkbox" [id]="'field-'+field.guid" [disabled]="!roleId" [checked]="chosen.has(field.guid)" (change)="changeFields([field], $any($event.target).checked)" />
+                                        <label [for]="'field-'+field.guid" class="flex-1">{{field.name}} <small class="block text-muted-color" dir="ltr">{{field.enName}}</small></label>
+                                        <small class="text-muted-color">{{field.fieldType}}</small>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+</p-panel>

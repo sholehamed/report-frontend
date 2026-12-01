@@ -2,6 +2,7 @@
     "extends": "./tsconfig.spec.json",
     "include": [
         "src/app/Shared/Services/mock-identity.interceptor.spec.ts",
-        "src/**/*.d.ts"
+        "src/**/*.d.ts",
+        "src/app/Projects/Report/field-permissions/permission-draft.spec.ts"
     ]
 }
