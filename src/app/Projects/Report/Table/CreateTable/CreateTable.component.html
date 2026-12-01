@@ -1,4 +1,4 @@
-<p-panel [header]="'ثبت جدول جدید'">
+<p-panel [header]="ChangePage ? 'ویرایش منبع داده' : 'ثبت جدول یا View'">
     <form #Form="ngForm">
         <div class="grid grid-cols-12 gap-8">
             <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
@@ -43,10 +43,10 @@
             </div>
             <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
                 <app-input-string
-                [Label]="'عنوان کلید'"
+                [Label]="'عنوان کلید (در View اختیاری)'"
                 [Placeholder]="'عنوان کلید'"
                 [ReadOnly]="false"
-                [Required]="true"
+                [Required]="verifiedSource && sourceInfo?.objectType === 'Table'"
                 [Data]="CreateTableCommand.keyName"
                 (DataValueChange)="CreateTableCommand.keyName=$event"
                 [Submitted]="Form.submitted"
@@ -68,10 +68,40 @@
                 ></app-input-string>
             </div>
         </div>
+        <div class="border border-surface rounded p-4 mt-4 mb-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h4 class="font-semibold">بررسی ساختار واقعی منبع</h4>
+                    <p class="text-sm text-muted-color">نوع Table یا View و فیلدهای سیستمی از SQL Server خوانده می‌شوند.</p>
+                </div>
+                <p-button type="button" label="بررسی منبع" icon="pi pi-search" [loading]="inspecting" [disabled]="!canInspect" (onClick)="inspect()" />
+            </div>
+            @if (inspectionError) { <p class="text-red-500 mt-3" role="alert">{{ inspectionError }}</p> }
+            @if (verifiedSource && sourceInfo; as info) {
+                <div class="grid grid-cols-12 gap-3 mt-4">
+                    <div class="col-span-12 md:col-span-4 border border-surface rounded p-3"><small>نوع منبع</small><div class="font-semibold">{{info.objectType}}</div></div>
+                    <div class="col-span-12 md:col-span-4 border border-surface rounded p-3"><small>حذف منطقی</small><div class="font-semibold">{{info.softDeleteColumnName || 'ستون یافت نشد'}}</div></div>
+                    <div class="col-span-12 md:col-span-4 border border-surface rounded p-3"><small>محدودیت سازمان</small><div class="font-semibold">{{info.orgColumnName || 'ستون یافت نشد'}}</div></div>
+                </div>
+                @if (info.objectType === 'View' && !info.orgColumnName) {
+                    <p class="mt-3 text-sm text-orange-500">این View ستون سازمان ندارد؛ تعریف SQL آن باید محدودیت‌های موردنیاز را رعایت کند.</p>
+                }
+                <div class="overflow-auto max-h-80 mt-3">
+                    <table class="w-full text-sm">
+                        <thead><tr class="text-right"><th class="p-2">نام ستون</th><th class="p-2">نوع داده</th><th class="p-2">کلید اصلی</th></tr></thead>
+                        <tbody>
+                            @for (column of info.columns; track column.columnName) {
+                                <tr class="border-t border-surface"><td class="p-2">{{column.columnName}}</td><td class="p-2">{{column.dataType}}</td><td class="p-2">{{column.isPrimaryKey ? 'بله' : '—'}}</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            } @else if (!inspecting) { <p class="text-sm text-muted-color mt-3">قبل از ذخیره، کاتالوگ، اسکیما و نام اصلی را بررسی کنید.</p> }
+        </div>
         <hr>
         <div class="grid grid-cols-12 gap-8">
             <div class="col-span-6 text-center">
-                <p-button type="Submit" (onClick)="Form.valid && (ChangePage?Update():Insert()) " label="ذخیره"
+                <p-button type="Submit" [disabled]="!verifiedSource || inspecting" (onClick)="Form.valid && (ChangePage?Update():Insert()) " label="ذخیره"
                     severity="success" />
             </div>
             <div class="col-span-6 text-center">
