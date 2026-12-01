@@ -16,4 +16,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:mock
-      - run: npx ng test --watch=false --browsers=ChromeHeadless --include=src/app/Shared/Services/mock-identity.interceptor.spec.ts
+      - run: npx ng test --ts-config=tsconfig.mock.spec.json --watch=false --browsers=ChromeHeadless --include=src/app/Shared/Services/mock-identity.interceptor.spec.ts
