@@ -8396,6 +8396,7 @@ export class CreateTableCommand implements ICreateTableCommand {
     keyName?: string;
     schema?: string;
     categoryGUID?: string;
+    fields?: { columnName: string; label: string }[];
 
     constructor(data?: ICreateTableCommand) {
         if (data) {
@@ -8414,6 +8415,7 @@ export class CreateTableCommand implements ICreateTableCommand {
             this.keyName = _data["keyName"];
             this.schema = _data["schema"];
             this.categoryGUID = _data["categoryGUID"];
+            this.fields = _data["fields"];
         }
     }
 
@@ -8432,6 +8434,7 @@ export class CreateTableCommand implements ICreateTableCommand {
         data["keyName"] = this.keyName;
         data["schema"] = this.schema;
         data["categoryGUID"] = this.categoryGUID;
+        data["fields"] = this.fields;
         return data;
     }
 }
@@ -8443,6 +8446,7 @@ export interface ICreateTableCommand {
     keyName?: string;
     schema?: string;
     categoryGUID?: string;
+    fields?: { columnName: string; label: string }[];
 }
 
 export class UpdateTableCommand implements IUpdateTableCommand {
@@ -8453,6 +8457,7 @@ export class UpdateTableCommand implements IUpdateTableCommand {
     schema?: string;
     guid?: string;
     categoryGUID?: string;
+    fields?: { columnName: string; label: string }[];
 
     constructor(data?: IUpdateTableCommand) {
         if (data) {
@@ -8472,6 +8477,7 @@ export class UpdateTableCommand implements IUpdateTableCommand {
             this.schema = _data["schema"];
             this.guid = _data["guid"];
             this.categoryGUID = _data["categoryGUID"];
+            this.fields = _data["fields"];
         }
     }
 
@@ -8491,6 +8497,7 @@ export class UpdateTableCommand implements IUpdateTableCommand {
         data["schema"] = this.schema;
         data["guid"] = this.guid;
         data["categoryGUID"] = this.categoryGUID;
+        data["fields"] = this.fields;
         return data;
     }
 }
@@ -8503,6 +8510,7 @@ export interface IUpdateTableCommand {
     schema?: string;
     guid?: string;
     categoryGUID?: string;
+    fields?: { columnName: string; label: string }[];
 }
 
 export class TableFindByIdDTO implements ITableFindByIdDTO {

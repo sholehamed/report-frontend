@@ -12,6 +12,7 @@ export interface SqlSourceInfo {
     schema: string;
     name: string;
     columns: SourceColumn[];
+    registeredFields?: {guid: string; columnName: string; label: string}[];
     orgColumnName?: string | null;
     softDeleteColumnName?: string | null;
     requiresOrgLocation: boolean;
@@ -19,7 +20,7 @@ export interface SqlSourceInfo {
 @Injectable({providedIn:'root'})
 export class SourceMetadataService {
     constructor(private http: HttpClient) {}
-    inspect(sqlDatabaseGUID:string,schema:string,name:string) {
-        return this.http.get<SqlSourceInfo>(environment.devUrl + '/Report/Table/InspectSource',{params:{sqlDatabaseGUID,schema,name}});
+    inspect(sqlDatabaseGUID:string,schema:string,name:string,tableGuid?:string) {
+        return this.http.get<SqlSourceInfo>(environment.devUrl + '/Report/Table/InspectSource',{params:{sqlDatabaseGUID,schema,name,...(tableGuid ? {tableGuid} : {})}});
     }
 }

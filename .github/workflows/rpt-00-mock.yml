@@ -16,4 +16,4 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build:mock
-      - run: npx ng test --ts-config=tsconfig.mock.spec.json --watch=false --browsers=ChromeHeadless --include=src/app/Shared/Services/mock-identity.interceptor.spec.ts --include=src/app/Projects/Report/field-permissions/permission-draft.spec.ts
+      - run: npx ng test --ts-config=tsconfig.mock.spec.json --watch=false --browsers=ChromeHeadless --include=src/app/Shared/Services/mock-identity.interceptor.spec.ts --include=src/app/Projects/Report/field-permissions/permission-draft.spec.ts --include=src/app/Projects/Report/Table/source-field-draft.spec.ts
