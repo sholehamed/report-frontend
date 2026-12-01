@@ -4,7 +4,7 @@ export const environment = {
     apiUrl: 'http://127.0.0.1:1002',
 
     devUrl: 'http://127.0.0.1:1006',
-    SubPath:'/Identity',
+    SubPath:'/Report',
     AppName: 'سامانه گزارش ساز'
 
 };

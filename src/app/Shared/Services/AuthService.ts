@@ -26,7 +26,7 @@ export class AuthService {
     }
     CheckPagePermission(Menu: string): Observable<boolean> {
         
-        let Data = { Menu: Menu }
+        let Data = { menu: Menu }
         return this.http.post<boolean>(
             this.APIUrl + `/Identity/RoleAccess/CheckPagePermission`, Data, { responseType: "json" }
         );
@@ -69,22 +69,22 @@ export class AuthService {
         this.OpenLoginPage();
     }
     GetToken(Username: string, Password: string): Observable<AuthToken> {
-        let Login = { Username: Username, Password: Password }
+        let Login = { username: Username, password: Password }
         return this.http.post<AuthToken>(
-            this.APIUrl + `api/user/login`, Login, { responseType: "json" }
+            this.APIUrl + `/Identity/User/Login`, Login, { responseType: "json" }
         );
     }
     MenuBindUserMenu(): Observable<MenuItem[]> {
 
         return this.http.get<MenuItem[]>(
-            this.APIUrl + `api/Menu/MenuBindUserMenu`, { responseType: "json" }
+            this.APIUrl + `/Identity/Menu/MenuBindUserMenu`, { responseType: "json", params: { SubPath: environment.SubPath } }
         );
     }
 
     RefreshTokenToken(): Observable<Token> {
         
         return this.http.get<Token>(
-            this.APIUrl + `/Identity/user/RefreshToken`, { responseType: "json" }
+            this.APIUrl + `/Identity/User/RefreshToken`, { responseType: "json" }
         );
     }
 
