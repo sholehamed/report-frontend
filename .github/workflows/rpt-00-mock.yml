@@ -1,0 +1,19 @@
+name: RPT-00 mock identity
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build:mock
+      - run: npx ng test --watch=false --browsers=ChromeHeadless --include=src/app/Shared/Services/mock-identity.interceptor.spec.ts

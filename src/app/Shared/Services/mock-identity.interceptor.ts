@@ -6,6 +6,10 @@ import { demoCanOpen, demoMenu, demoPassword, demoRoleFor, demoRoles, demoToken,
 export const mockIdentityInterceptor: HttpInterceptorFn = (req, next) => {
     const url = new URL(req.url, window.location.origin);
     const path = url.pathname.toLowerCase().replace(/\/+$/, '');
+    // Never send demo traffic or credentials to an external server.
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+        return throwError(() => new HttpErrorResponse({ status: 403, statusText: 'External request blocked in demo', url: req.url }));
+    }
     if (!path.startsWith('/identity/')) return next(req);
     const reply = (data: unknown) => of(new HttpResponse({
         status: 200, url: req.url,

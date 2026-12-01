@@ -95,8 +95,9 @@ export class AuthService {
         this.Router.navigate(['/auth/forbidden']);
     }
     GetAccessToken() {
-        let Token = sessionStorage.getItem("Token");
-        return Token;
+        const token = sessionStorage.getItem("Token");
+        if (mockIdentityEnabled) return demoUserFromToken(token) ? token : null;
+        return token?.startsWith(demoTokenPrefix) ? null : token;
     }
     UserIsAthenticated(): boolean {
         let Token = sessionStorage.getItem("Token");
