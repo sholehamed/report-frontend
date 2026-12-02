@@ -1,11 +1,31 @@
-@if(reportError){<p role="alert" class="text-red-500 p-3">{{reportError}}</p>}
-<app-base
-
-    [Name]="'خروجی گزارش'"
-    [TableConfig]="_config">
-    <ng-template #Actions>
-        <!-- <p-button [routerLink]="['create']" label="ثبت جدید" [raised]="true"
-            severity="success" /> -->
-    </ng-template>
-
-</app-base>
+<section class="preview" dir="rtl">
+    <header class="preview-header">
+        <div><div class="eyebrow">خروجی واقعی گزارش</div><h2>پیش‌نمایش داده‌ها</h2><p>نتیجه تنظیمات ذخیره‌شده، پس از اعمال شروط و مجوزها</p></div>
+        <p-button label="اجرای مجدد" icon="pi pi-refresh" [loading]="loading" [disabled]="!reportGUID" (onClick)="load()"/>
+    </header>
+    @if(loading){<div class="preview-state"><i class="pi pi-spin pi-spinner"></i><strong>در حال اجرای گزارش...</strong></div>}
+    @else if(error){<div class="preview-state error" role="alert"><i class="pi pi-exclamation-circle"></i><strong>گزارش اجرا نشد</strong><p>{{error}}</p><p-button label="تلاش مجدد" severity="secondary" [outlined]="true" (onClick)="load()"/></div>}
+    @else if(result){
+        <div class="preview-metrics"><div><small>تعداد ردیف‌های نتیجه</small><strong>{{result.totalCount}}</strong></div><div><small>ستون‌های خروجی</small><strong>{{result.columns.length}}</strong></div><div><small>صفحه</small><strong>{{result.totalPages?page:0}} / {{result.totalPages}}</strong></div></div>
+        <div class="result-scroll">
+            <table>
+                <thead><tr><th class="row-number">ردیف</th>@for(c of result.columns;track c.name){<th>{{c.persianName||c.name}}</th>}</tr></thead>
+                <tbody>
+                    @for(row of result.data;track $index;let i=$index){
+                        <tr><td class="row-number">{{first+i}}</td>@for(c of result.columns;track c.name){<td [class.null-value]="row[c.name]===null||row[c.name]===undefined"><bdi>{{display(row[c.name])}}</bdi></td>}</tr>
+                    }
+                    @if(!result.data.length){<tr><td class="empty" [attr.colspan]="result.columns.length+1">هیچ رکوردی مطابق شروط گزارش یافت نشد.</td></tr>}
+                </tbody>
+            </table>
+        </div>
+        <footer class="preview-footer">
+            <span>نمایش {{first}} تا {{last}} از {{result.totalCount}} ردیف</span>
+            <div class="paging">
+                <label>تعداد در صفحه <select class="p-inputtext" [ngModel]="pageSize" (ngModelChange)="changeSize($event)">@for(n of [10,25,50,100];track n){<option [ngValue]="n">{{n}}</option>}</select></label>
+                <p-button icon="pi pi-angle-right" severity="secondary" [outlined]="true" ariaLabel="صفحه قبل" [disabled]="page<=1" (onClick)="changePage(-1)"/>
+                <p-button icon="pi pi-angle-left" severity="secondary" [outlined]="true" ariaLabel="صفحه بعد" [disabled]="page>=result.totalPages" (onClick)="changePage(1)"/>
+            </div>
+        </footer>
+    }
+    @else{<div class="preview-state">ابتدا گزارش را انتخاب و ستون‌های خروجی را ذخیره کنید.</div>}
+</section>

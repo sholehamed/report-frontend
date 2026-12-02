@@ -1,42 +1,74 @@
 <section class="output" dir="rtl">
     <div class="output-header">
-        <div><h2>ستون‌های خروجی و محاسبات</h2><p>ستون‌های دلخواه را فعال کنید و نوع محاسبه، عنوان یا CASE را تعیین کنید.</p></div>
-        <div class="actions"><p-button label="لغو تغییرات" severity="secondary" [outlined]="true" [disabled]="!dirty||saving" (onClick)="reset()"/><p-button label="ذخیره ستون‌ها" icon="pi pi-check" [disabled]="!dirty" [loading]="saving" (onClick)="save()"/></div>
+        <div><h2>ستون‌های خروجی</h2><p>فیلد منبع را انتخاب کنید؛ می‌توانید چند ستون محاسباتی مستقل از همان فیلد بسازید.</p></div>
+        <div class="actions">
+            @if(dirty){<span class="pending">تغییرات ذخیره‌نشده</span>}
+            <p-button label="لغو تغییرات" severity="secondary" [outlined]="true" [disabled]="!dirty||saving" (onClick)="reset()"/>
+            <p-button label="ذخیره ستون‌ها" icon="pi pi-check" [disabled]="!editable||!dirty||!valid" [loading]="saving" (onClick)="save()"/>
+        </div>
     </div>
-    @if(error){<p class="notice error" role="alert">{{error}} @if(!rows.length&&!loading){<p-button label="تلاش مجدد" size="small" (onClick)="load()"/>}</p>}
+    @if(error){<p class="notice error" role="alert">{{error}} @if(!revision&&!loading){<p-button label="تلاش مجدد" size="small" (onClick)="load()"/>}</p>}
     @if(message){<p class="notice" role="status">{{message}}</p>}
-    @if(hiddenActiveCount){<p class="notice error">{{hiddenActiveCount}} ستون فعال گزارش خارج از دسترسی نقش جاری است؛ برای اجرای گزارش باید نقش مجاز آن‌ها را اصلاح کند.</p>}
-    <div class="metrics"><div><small>ستون‌های مجاز</small><strong>{{rows.length}}</strong></div><div><small>ستون‌های خروجی</small><strong>{{activeCount}}</strong></div><div><small>محاسبات تجمیعی</small><strong>{{aggregateCount}}</strong></div></div>
-    @if(grouped){<div class="notice"><i class="pi pi-info-circle"></i> گزارش گروه‌بندی شده است؛ تمام ستون‌های فعال غیرتجمیعی به‌عنوان GROUP BY استفاده می‌شوند.</div>}
-    <div class="filters">
-        <input pInputText [(ngModel)]="search" placeholder="جستجوی عنوان یا نام ستون" aria-label="جستجوی ستون"/>
-        <select class="p-inputtext" [(ngModel)]="source" aria-label="منبع"><option value="">همه منابع</option>@for(s of sources;track s){<option [value]="s">{{s}}</option>}</select>
-        <label class="check"><input type="checkbox" [(ngModel)]="activeOnly"/> فقط ستون‌های خروجی</label>
-    </div>
-    @if(loading){<p class="notice">در حال دریافت ستون‌ها...</p>}
+    @if(hiddenColumnCount){<p class="notice error">{{hiddenColumnCount}} ستون خارج از دسترسی نقش جاری است. برای جلوگیری از حذف ناخواسته، ذخیره با این نقش ممکن نیست.</p>}
+    <div class="metrics"><div><small>فیلدهای قابل استفاده</small><strong>{{fields.length}}</strong></div><div><small>ستون‌های خروجی</small><strong>{{columns.length}}</strong></div><div><small>محاسبات تجمیعی</small><strong>{{aggregateCount}}</strong></div></div>
+    @if(grouped){<p class="notice"><i class="pi pi-info-circle"></i> ستون‌های غیرتجمیعی به‌صورت خودکار گروه‌بندی می‌شوند. COUNT(*) تعداد ردیف‌های بعد از JOIN و فیلترهاست؛ برای تعداد اشخاص یکتا از COUNT DISTINCT روی شناسه استفاده کنید.</p>}
+    @if(loading){<p class="notice">در حال دریافت تنظیمات گزارش...</p>}
     @else{
-        <div class="table-scroll"><table>
-            <thead><tr><th>نمایش</th><th>فیلد / منبع</th><th>عنوان خروجی</th><th>نوع محاسبه</th><th>CASE</th><th>ترتیب</th></tr></thead>
-            <tbody>
-                @for(r of visible;track r.guid){
-                    <tr [class.enabled]="r.isActive">
-                        <td><input type="checkbox" [attr.aria-label]="'نمایش '+r.name" [(ngModel)]="r.isActive" (ngModelChange)="changed()" [disabled]="saving"/></td>
-                        <td><strong>{{r.name}}</strong><bdi dir="ltr">{{r.sourceName}} / {{r.enName}}</bdi><small>{{r.fieldType}}</small></td>
-                        <td><input pInputText [(ngModel)]="r.label" (ngModelChange)="changed()" maxlength="256" [placeholder]="r.name" [disabled]="saving" [attr.aria-label]="'عنوان '+r.name"/></td>
-                        <td><select class="p-inputtext" [(ngModel)]="r.mode" (ngModelChange)="changed()" [disabled]="saving" [attr.aria-label]="'نوع محاسبه '+r.name">@for(m of availableModes(r);track m.value){<option [value]="m.value">{{m.label}}</option>}</select></td>
-                        <td><p-button size="small" [outlined]="!r.case" [label]="r.case?'CASE ('+r.case.branches.length+')':'افزودن'" icon="pi pi-code" [disabled]="saving" (onClick)="editCase(r)"/></td>
-                        <td><div class="order"><p-button icon="pi pi-arrow-up" severity="secondary" size="small" [text]="true" ariaLabel="انتقال به بالا" [disabled]="!r.isActive||saving" (onClick)="move(r,-1)"/><p-button icon="pi pi-arrow-down" severity="secondary" size="small" [text]="true" ariaLabel="انتقال به پایین" [disabled]="!r.isActive||saving" (onClick)="move(r,1)"/></div></td>
-                    </tr>
+        <div class="column-workspace">
+            <aside class="field-picker">
+                <header><strong>فیلدهای منبع</strong><small>افزودن فیلد، ستون جدید می‌سازد</small></header>
+                <div class="picker-controls">
+                    <input pInputText [(ngModel)]="search" placeholder="جستجوی فیلد" aria-label="جستجوی فیلد"/>
+                    <select class="p-inputtext" [(ngModel)]="source" aria-label="منبع"><option value="">همه منابع</option>@for(s of sources;track s){<option [value]="s">{{s}}</option>}</select>
+                </div>
+                <div class="field-list">
+                    @for(f of visibleFields;track f.guid){
+                        <div class="field-choice" [class.selected]="selectedField===f.guid">
+                            <button type="button" class="field-name" (click)="selectField(f.guid)"><strong>{{f.name}}</strong><bdi dir="ltr">{{f.sourceName}} / {{f.enName}}</bdi><small>{{f.fieldType}}</small></button>
+                            <p-button icon="pi pi-plus" size="small" severity="secondary" [text]="true" ariaLabel="افزودن ستون ساده" [disabled]="!editable||columns.length>=500" (onClick)="add(f.guid,'raw')"/>
+                        </div>
+                    }
+                    @if(!visibleFields.length){<p class="empty">فیلدی یافت نشد.</p>}
+                </div>
+                <div class="picker-footer">
+                    <label>نوع ستون جدید</label>
+                    <select class="p-inputtext" [(ngModel)]="newMode" aria-label="نوع ستون جدید">@for(m of availableModes(selectedField);track m.value){<option [value]="m.value">{{m.label}}</option>}</select>
+                    <p-button label="افزودن ستون" icon="pi pi-plus" [disabled]="!editable||!selectedField||columns.length>=500" (onClick)="add()"/>
+                </div>
+            </aside>
+            <div class="output-columns">
+                <div class="column-heading"><strong>ترتیب و محاسبه خروجی</strong><small>هر کارت یک ستون مستقل در نتیجه گزارش است.</small></div>
+                @for(c of columns;track c.guid;let i=$index){
+                    <article class="column-card">
+                        <div class="column-top">
+                            <span class="position">{{i+1}}</span><strong>{{c.label||'ستون بدون عنوان'}}</strong>
+                            <div class="order">
+                                <p-button icon="pi pi-arrow-up" size="small" severity="secondary" [text]="true" ariaLabel="انتقال به بالا" [disabled]="!editable||i===0" (onClick)="move(i,-1)"/>
+                                <p-button icon="pi pi-arrow-down" size="small" severity="secondary" [text]="true" ariaLabel="انتقال به پایین" [disabled]="!editable||i===columns.length-1" (onClick)="move(i,1)"/>
+                                <p-button icon="pi pi-copy" size="small" severity="secondary" [text]="true" ariaLabel="تکثیر ستون" [disabled]="!editable||columns.length>=500" (onClick)="duplicate(c)"/>
+                                <p-button icon="pi pi-trash" size="small" severity="danger" [text]="true" ariaLabel="حذف ستون" [disabled]="!editable" (onClick)="remove(c)"/>
+                            </div>
+                        </div>
+                        <div class="column-controls">
+                            <label>عنوان خروجی<input pInputText [(ngModel)]="c.label" (ngModelChange)="changed()" maxlength="256" [disabled]="!editable"/></label>
+                            <label>فیلد مبنا<select class="p-inputtext" [ngModel]="c.reportFieldGuid" (ngModelChange)="changeSource(c,$event)" [disabled]="!editable">@for(f of fields;track f.guid){<option [value]="f.guid">{{f.name}} — {{f.sourceName}}</option>}</select></label>
+                            <label>عملیات<select class="p-inputtext" [ngModel]="c.mode" (ngModelChange)="changeMode(c,$event)" [disabled]="!editable">@for(m of availableModes(c.reportFieldGuid,c.caseDefinition);track m.value){<option [value]="m.value">{{m.label}}</option>}</select></label>
+                        </div>
+                        <div class="column-bottom">
+                            <bdi dir="ltr">{{field(c.reportFieldGuid)?.enName}} · {{field(c.reportFieldGuid)?.fieldType}}</bdi>
+                            <p-button size="small" [outlined]="!c.caseDefinition" [label]="c.caseDefinition?'ویرایش CASE ('+c.caseDefinition.branches.length+' شرط)':'افزودن CASE'" icon="pi pi-code" [disabled]="!editable||c.mode==='countRows'" (onClick)="editCase(c)"/>
+                        </div>
+                        @if(c.caseDefinition){<div class="case-summary">CASE: @for(b of c.caseDefinition.branches;track $index){<span>{{b.then}}</span>}<small>ELSE: {{c.caseDefinition.else}}</small></div>}
+                    </article>
                 }
-                @if(!visible.length){<tr><td colspan="6" class="empty">ستونی مطابق فیلترهای فعلی وجود ندارد.</td></tr>}
-            </tbody>
-        </table></div>
-        <div class="actions bulk"><p-button size="small" label="فعال کردن موارد نمایان" severity="secondary" [text]="true" [disabled]="saving" (onClick)="toggleVisible(true)"/><p-button size="small" label="غیرفعال کردن موارد نمایان" severity="secondary" [text]="true" [disabled]="saving" (onClick)="toggleVisible(false)"/></div>
+                @if(!columns.length){<div class="empty"><i class="pi pi-calculator"></i><h3>هنوز ستونی تعریف نشده است</h3><p>یک فیلد مبنا و نوع محاسبه انتخاب کنید و ستون را اضافه کنید.</p></div>}
+            </div>
+        </div>
     }
 </section>
-<p-dialog [header]="'CASE Builder — '+(editing?.name||'')" [(visible)]="caseVisible" [modal]="true" [style]="{width:'min(50rem,96vw)'}">
+<p-dialog [header]="'CASE Builder — '+(editing?.label||'')" [(visible)]="caseVisible" [modal]="true" [style]="{width:'min(55rem,96vw)'}">
     <div class="case-editor" dir="rtl">
-        <p>مقدار همین فیلد را مقایسه کنید. اولین شرط برقرار، متن خروجی را تعیین می‌کند.</p>
+        <p>فیلد مبنا: <strong>{{field(editing?.reportFieldGuid||'')?.name}}</strong>. اولین شرط برقرار، مقدار متنی خروجی را تعیین می‌کند.</p>
         @for(branch of caseDraft.branches;track $index;let i=$index){
             <div class="case-branch"><span class="branch-index">WHEN {{i+1}}</span>
                 <select class="p-inputtext" [(ngModel)]="branch.operator" aria-label="عملگر شرط">@for(o of operators;track o.value){<option [value]="o.value">{{o.label}}</option>}</select>
@@ -46,8 +78,12 @@
             </div>
         }
         <p-button label="افزودن WHEN" icon="pi pi-plus" severity="secondary" [outlined]="true" [disabled]="caseDraft.branches.length>=20" (onClick)="addBranch()"/>
-        <label class="else-label">ELSE · مقدار در صورت برقرار نبودن شروط<input pInputText [(ngModel)]="caseDraft.else" maxlength="256" placeholder="سایر موارد"/></label>
-        <small>مقادیر THEN و ELSE متن هستند. برای اعداد از ارقام انگلیسی و برای تاریخ از ISO استفاده کنید.</small>
-        <div class="actions"><p-button label="اعمال CASE" icon="pi pi-check" (onClick)="applyCase()"/><p-button label="حذف CASE" severity="danger" [text]="true" (onClick)="clearCase()"/></div>
+        <label class="else-label">ELSE · مقدار سایر موارد<input pInputText [(ngModel)]="caseDraft.else" maxlength="256"/></label>
+        <small>مقادیر THEN و ELSE متن هستند؛ تاریخ ISO و اعداد انگلیسی وارد کنید. اعمال CASE روی SUM یا AVG، عملیات ستون را به مقدار اصلی تغییر می‌دهد.</small>
+        <div class="actions">
+            <p-button label="اعمال در ستون" severity="secondary" [outlined]="true" (onClick)="applyCase()"/>
+            <p-button label="اعمال و ذخیره همه ستون‌ها" icon="pi pi-check" [disabled]="!valid" (onClick)="applyCase(true)"/>
+            <p-button label="حذف CASE" severity="danger" [text]="true" (onClick)="clearCase()"/>
+        </div>
     </div>
 </p-dialog>
