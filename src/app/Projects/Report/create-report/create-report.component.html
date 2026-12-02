@@ -6,7 +6,7 @@
         </div>
         <div class="header-actions">
             @if(ReportGUID){<span class="saved-state"><i class="pi pi-check-circle"></i> گزارش ایجاد شده</span>}
-            <p-button label="لیست گزارش‌ها" icon="pi pi-list" severity="secondary" [outlined]="true" [routerLink]="['/Report/Reports']" [disabled]="outputDirty"/>
+            <p-button label="لیست گزارش‌ها" icon="pi pi-list" severity="secondary" [outlined]="true" [routerLink]="['/Report/Reports']" [disabled]="outputDirty||chartDirty"/>
         </div>
     </header>
     <nav class="workspace-tabs" aria-label="بخش‌های طراحی">
@@ -22,14 +22,15 @@
             @case(0){<app-select-tables [reportGUID]="ReportGUID" (OnCreateReport)="created($event)"/>}
             @case(1){@if(ReportGUID){<app-output-design [reportGuid]="ReportGUID" (dirtyChange)="outputDirty=$event" />}}
             @case(2){@if(ReportGUID){<app-condition-group [ReportGUID]="ReportGUID" />}}
-            @case(3){@if(ReportGUID){<app-report-viewer [reportGUID]="ReportGUID" />}}
+            @case(3){@if(ReportGUID){<app-chart-designer [reportGuid]="ReportGUID" (dirtyChange)="chartDirty=$event"/>}}
+            @case(4){@if(ReportGUID){<app-report-viewer [reportGUID]="ReportGUID" />}}
         }
     </main>
     <footer class="workspace-footer">
         <span>بخش {{tab+1}} از {{tabs.length}} · {{tabs[tab].title}}</span>
         <div class="header-actions">
-            <p-button label="قبلی" icon="pi pi-arrow-right" severity="secondary" [text]="true" [disabled]="tab===0||outputDirty" (onClick)="go(tab-1)"/>
-            <p-button label="مرحله بعد" icon="pi pi-arrow-left" iconPos="right" [disabled]="!ReportGUID||tab===3||outputDirty" (onClick)="go(tab+1)"/>
+            <p-button label="قبلی" icon="pi pi-arrow-right" severity="secondary" [text]="true" [disabled]="tab===0||outputDirty||chartDirty" (onClick)="go(tab-1)"/>
+            <p-button label="مرحله بعد" icon="pi pi-arrow-left" iconPos="right" [disabled]="!ReportGUID||tab===tabs.length-1||outputDirty||chartDirty" (onClick)="go(tab+1)"/>
         </div>
     </footer>
 </section>

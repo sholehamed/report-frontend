@@ -1,8 +1,9 @@
 <section class="preview" dir="rtl">
     <header class="preview-header">
         <div><div class="eyebrow">خروجی واقعی گزارش</div><h2>پیش‌نمایش داده‌ها</h2><p>نتیجه تنظیمات ذخیره‌شده، پس از اعمال شروط و مجوزها</p></div>
-        <p-button label="اجرای مجدد" icon="pi pi-refresh" [loading]="loading" [disabled]="!reportGUID" (onClick)="load()"/>
+        <p-button label="اجرای مجدد" icon="pi pi-refresh" [loading]="loading" [disabled]="!effectiveId" (onClick)="refresh()"/>
     </header>
+    @if(showCharts&&effectiveId){<app-widget-viewer [reportId]="effectiveId" [refreshKey]="chartRefresh" [hideEmpty]="true"/>}
     @if(loading){<div class="preview-state"><i class="pi pi-spin pi-spinner"></i><strong>در حال اجرای گزارش...</strong></div>}
     @else if(error){<div class="preview-state error" role="alert"><i class="pi pi-exclamation-circle"></i><strong>گزارش اجرا نشد</strong><p>{{error}}</p><p-button label="تلاش مجدد" severity="secondary" [outlined]="true" (onClick)="load()"/></div>}
     @else if(result){
