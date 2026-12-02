@@ -18,19 +18,25 @@
             <aside class="field-picker">
                 <header><strong>فیلدهای منبع</strong><small>افزودن فیلد، ستون جدید می‌سازد</small></header>
                 <div class="picker-controls">
-                    <input pInputText [(ngModel)]="search" placeholder="جستجوی فیلد" aria-label="جستجوی فیلد"/>
-                    <select class="p-inputtext" [(ngModel)]="source" aria-label="منبع"><option value="">همه منابع</option>@for(s of sources;track s){<option [value]="s">{{s}}</option>}</select>
+                    <input pInputText [(ngModel)]="search" (ngModelChange)="ensureVisibleSelection()" placeholder="جستجوی فیلد یا نام رابطه" aria-label="جستجوی فیلد"/>
+                    <select class="p-inputtext" [ngModel]="source" (ngModelChange)="changeSourceFilter($event)" aria-label="منبع"><option value="">همه منابع</option>@for(s of sources;track s.id){<option [value]="s.id">{{s.label}}</option>}</select>
                 </div>
                 <div class="field-list">
-                    @for(f of visibleFields;track f.guid){
-                        <div class="field-choice" [class.selected]="selectedField===f.guid">
-                            <button type="button" class="field-name" (click)="selectField(f.guid)"><strong>{{f.name}}</strong><bdi dir="ltr">{{f.sourceName}} / {{f.enName}}</bdi><small>{{f.fieldType}}</small></button>
-                            <p-button icon="pi pi-plus" size="small" severity="secondary" [text]="true" ariaLabel="افزودن ستون ساده" [disabled]="!editable||columns.length>=500" (onClick)="add(f.guid,'raw')"/>
+                    @for(g of visibleGroups;track g.id){
+                        <div class="source-group">
+                            <div class="source-group-heading"><i class="pi pi-table"></i><span>{{g.label}}</span><small>{{g.fields.length}}</small></div>
+                            @for(f of g.fields;track f.guid){
+                                <div class="field-choice" [class.selected]="selectedField===f.guid">
+                                    <button type="button" class="field-name" (click)="selectField(f.guid)" [attr.title]="f.sourceName+' / '+f.enName"><strong>{{f.name}}</strong><bdi dir="ltr">{{f.sourceAlias||''}}.{{f.enName}}</bdi><small>{{f.fieldType}}</small></button>
+                                    <p-button icon="pi pi-plus" size="small" severity="secondary" [text]="true" ariaLabel="افزودن ستون ساده" [disabled]="!editable||columns.length>=500" (onClick)="add(f.guid,'raw')"/>
+                                </div>
+                            }
                         </div>
                     }
                     @if(!visibleFields.length){<p class="empty">فیلدی یافت نشد.</p>}
                 </div>
                 <div class="picker-footer">
+                    @if(field(selectedField);as f){<div class="selected-field-summary"><strong>{{f.name}}</strong><small>{{f.sourceName}}</small></div>}
                     <label>نوع ستون جدید</label>
                     <select class="p-inputtext" [(ngModel)]="newMode" aria-label="نوع ستون جدید">@for(m of availableModes(selectedField);track m.value){<option [value]="m.value">{{m.label}}</option>}</select>
                     <p-button label="افزودن ستون" icon="pi pi-plus" [disabled]="!editable||!selectedField||columns.length>=500" (onClick)="add()"/>
@@ -51,11 +57,11 @@
                         </div>
                         <div class="column-controls">
                             <label>عنوان خروجی<input pInputText [(ngModel)]="c.label" (ngModelChange)="changed()" maxlength="256" [disabled]="!editable"/></label>
-                            <label>فیلد مبنا<select class="p-inputtext" [ngModel]="c.reportFieldGuid" (ngModelChange)="changeSource(c,$event)" [disabled]="!editable">@for(f of fields;track f.guid){<option [value]="f.guid">{{f.name}} — {{f.sourceName}}</option>}</select></label>
+                            <label>فیلد مبنا<select class="p-inputtext" [ngModel]="c.reportFieldGuid" (ngModelChange)="changeSource(c,$event)" [disabled]="!editable">@for(g of sources;track g.id){<optgroup [label]="g.label">@for(f of g.fields;track f.guid){<option [value]="f.guid">{{f.name}} — {{f.enName}}</option>}</optgroup>}</select></label>
                             <label>عملیات<select class="p-inputtext" [ngModel]="c.mode" (ngModelChange)="changeMode(c,$event)" [disabled]="!editable">@for(m of availableModes(c.reportFieldGuid,c.caseDefinition);track m.value){<option [value]="m.value">{{m.label}}</option>}</select></label>
                         </div>
                         <div class="column-bottom">
-                            <bdi dir="ltr">{{field(c.reportFieldGuid)?.enName}} · {{field(c.reportFieldGuid)?.fieldType}}</bdi>
+                            <div class="column-origin"><strong>{{field(c.reportFieldGuid)?.sourceName}}</strong><bdi dir="ltr">{{field(c.reportFieldGuid)?.sourceAlias}}.{{field(c.reportFieldGuid)?.enName}} · {{field(c.reportFieldGuid)?.fieldType}}</bdi></div>
                             <p-button size="small" [outlined]="!c.caseDefinition" [label]="c.caseDefinition?'ویرایش CASE ('+c.caseDefinition.branches.length+' شرط)':'افزودن CASE'" icon="pi pi-code" [disabled]="!editable||c.mode==='countRows'" (onClick)="editCase(c)"/>
                         </div>
                         @if(c.caseDefinition){<div class="case-summary">CASE: @for(b of c.caseDefinition.branches;track $index){<span>{{b.then}}</span>}<small>ELSE: {{c.caseDefinition.else}}</small></div>}
@@ -68,7 +74,7 @@
 </section>
 <p-dialog [header]="'CASE Builder — '+(editing?.label||'')" [(visible)]="caseVisible" [modal]="true" [style]="{width:'min(55rem,96vw)'}">
     <div class="case-editor" dir="rtl">
-        <p>فیلد مبنا: <strong>{{field(editing?.reportFieldGuid||'')?.name}}</strong>. اولین شرط برقرار، مقدار متنی خروجی را تعیین می‌کند.</p>
+        <p>فیلد مبنا: <strong>{{field(editing?.reportFieldGuid||'')?.name}}</strong> — {{field(editing?.reportFieldGuid||'')?.sourceName}}. اولین شرط برقرار، مقدار متنی خروجی را تعیین می‌کند.</p>
         @for(branch of caseDraft.branches;track $index;let i=$index){
             <div class="case-branch"><span class="branch-index">WHEN {{i+1}}</span>
                 <select class="p-inputtext" [(ngModel)]="branch.operator" aria-label="عملگر شرط">@for(o of operators;track o.value){<option [value]="o.value">{{o.label}}</option>}</select>

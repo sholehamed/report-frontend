@@ -4,7 +4,7 @@ import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
 import {DialogModule} from 'primeng/dialog';
 import {firstValueFrom} from 'rxjs';
-import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn} from './output-design.service';
+import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey} from './output-design.service';
 
 @Component({selector:'app-output-design',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,DialogModule],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
 export class OutputDesignComponent implements OnInit {
@@ -35,7 +35,8 @@ export class OutputDesignComponent implements OnInit {
         this.fields=data.fields;this.columns=copyColumns(data.columns);this.baseline=copyColumns(data.columns);
         this.revision=data.revision;this.hiddenColumnCount=data.hiddenColumnCount;
         if(!this.fields.some(f=>f.guid===this.selectedField))this.selectedField=this.fields[0]?.guid??'';
-        this.changed();
+        if(this.source&&!this.sources.some(s=>s.id===this.source))this.source='';
+        this.ensureVisibleSelection();this.changed();
     }
     async load(){
         if(this.saving)return;
@@ -47,10 +48,13 @@ export class OutputDesignComponent implements OnInit {
     get dirty(){return columnsChanged(this.columns,this.baseline);}
     get aggregateCount(){return this.columns.filter(c=>!['raw','group'].includes(c.mode)).length;}
     get grouped(){return this.aggregateCount>0||this.columns.some(c=>c.mode==='group');}
-    get sources(){return [...new Set(this.fields.map(f=>f.sourceName))];}
+    get sources(){return groupSourceFields(this.fields);}
+    get visibleGroups(){return groupSourceFields(this.visibleFields);}
+    changeSourceFilter(id:string){this.source=id;this.ensureVisibleSelection();}
+    ensureVisibleSelection(){if(!this.visibleFields.some(f=>f.guid===this.selectedField))this.selectField(this.visibleFields[0]?.guid??'');}
     get visibleFields(){
         const q=this.search.trim().toLocaleLowerCase();
-        return this.fields.filter(f=>(!this.source||f.sourceName===this.source)&&(!q||[f.name,f.enName,f.fieldType].some(v=>v.toLocaleLowerCase().includes(q))));
+        return this.fields.filter(f=>(!this.source||sourceInstanceKey(f)===this.source)&&(!q||[f.name,f.enName,f.fieldType,f.sourceName,f.sourceLabel??'',f.sourceAlias??''].some(v=>v.toLocaleLowerCase().includes(q))));
     }
     get editable(){return !this.loading&&!this.saving&&!this.hiddenColumnCount&&!!this.revision;}
     get valid(){return this.columns.every(c=>!!c.label.trim()&&c.label.trim().length<=256);}

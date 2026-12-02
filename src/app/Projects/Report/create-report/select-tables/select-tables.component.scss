@@ -17,3 +17,5 @@
 @media(max-width:800px){.source-workspace{grid-template-columns:1fr}.source-list{max-height:18rem}}
 
 .join-label{margin-top:.35rem;color:var(--muted);font-size:.72rem}.path-row div{min-width:0}.path-row bdi,.path-row small{display:block;overflow-wrap:anywhere}.path-row small{color:var(--muted);font-size:.72rem;margin-bottom:.35rem}
+
+.relation-title{display:block;overflow-wrap:anywhere;font-size:.8rem;line-height:1.65;margin:.25rem 0;color:var(--muted)}.selected-source>div{min-width:0;overflow-wrap:anywhere}.path-row .relation-title{color:inherit}

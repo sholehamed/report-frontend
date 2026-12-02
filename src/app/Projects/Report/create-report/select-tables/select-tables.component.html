@@ -28,8 +28,8 @@
         @else if(!selectedSources.length){
             <div class="empty"><i class="pi pi-database"></i><h3>جدول یا نمای مبنا را انتخاب کنید</h3><p>از فهرست منابع روی علامت افزودن کلیک کنید. بعد از ثبت گزارش، می‌توانید منابع مرتبط را نیز اضافه کنید.</p></div>
         }
-        @for(s of selectedSources;track $index;let i=$index){
-            <div class="selected-source" [style.margin-inline-start.rem]="0.75+((s.level||1)-1)*0.7"><span class="source-symbol"><i class="pi pi-table"></i></span><div><strong>{{s.parentTableFaName||s.parentTableEnName}}</strong><bdi dir="ltr">{{s.parentTableAlias}}</bdi>@if(s.childTableAlias){<bdi dir="ltr" class="join-label">{{s.childTableAlias}}.{{s.childColumnName}} = {{s.parentTableAlias}}.{{s.parentColumnName}}</bdi>}</div><span class="source-kind">{{(s.level||1)===1?'منبع مبنا':'INNER JOIN'}}</span></div>
+        @for(s of selectedSources;track s.guid||$index){
+            <div class="selected-source" [style.margin-inline-start.rem]="0.75+((s.level||1)-1)*0.7"><span class="source-symbol"><i class="pi pi-table"></i></span><div><strong>{{s.sourceLabel||s.parentTableFaName||s.parentTableEnName}}</strong>@if(s.sourcePath&&(s.level||1)>1){<small class="relation-title">{{s.sourcePath}}</small>}<bdi dir="ltr">{{s.parentTableAlias}}</bdi>@if(s.childTableAlias){<bdi dir="ltr" class="join-label">{{s.childTableAlias}}.{{s.childColumnName}} = {{s.parentTableAlias}}.{{s.parentColumnName}}</bdi>}</div><span class="source-kind">{{(s.level||1)===1?'منبع مبنا':'INNER JOIN'}}</span></div>
         }
         @if(selectedSources.length){<p class="muted instruction"><i class="pi pi-info-circle"></i> برای انتخاب فیلد، گروه‌بندی و محاسبات وارد بخش «ستون‌ها و محاسبات» شوید.</p>}
     </section>
@@ -48,7 +48,7 @@
         @else {
             <p class="muted">{{paths.length}} مسیر یافت شد. مسیر موردنظر را انتخاب کنید؛ روابط به شکل INNER JOIN اضافه می‌شوند.</p>
             @for(p of paths;track p.hash){
-                <div class="path-row"><div><small>{{p.level}} ارتباط</small><bdi dir="ltr">{{p.path}}</bdi></div><p-button label="افزودن مسیر" size="small" [disabled]="saving" (onClick)="choosePath(p)"/></div>
+                <div class="path-row"><div><strong class="relation-title">{{p.displayPath||p.path}}</strong><small>{{p.level}} ارتباط</small><bdi dir="ltr">{{p.path}}</bdi></div><p-button label="افزودن مسیر" size="small" [disabled]="saving" (onClick)="choosePath(p)"/></div>
             }
         }
         <p-button label="بازخوانی مسیرها" icon="pi pi-refresh" severity="secondary" [outlined]="true" [disabled]="pathLoading||saving" (onClick)="loadPaths()"/>

@@ -7102,6 +7102,8 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
     parentTableFaName?: string | undefined;
     isActive?: boolean;
     guid?: string;
+    sourceLabel?: string;
+    sourcePath?: string;
     childTableAlias?: string;
     childColumnName?: string;
     parentColumnName?: string;
@@ -7124,6 +7126,8 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
             this.parentTableFaName = _data["parentTableFaName"];
             this.isActive = _data["isActive"];
             this.guid = _data["guid"];
+            this.sourceLabel = _data["sourceLabel"];
+            this.sourcePath = _data["sourcePath"];
             this.childTableAlias = _data["childTableAlias"];
             this.childColumnName = _data["childColumnName"];
             this.parentColumnName = _data["parentColumnName"];
@@ -7146,6 +7150,8 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
         data["parentTableFaName"] = this.parentTableFaName;
         data["isActive"] = this.isActive;
         data["guid"] = this.guid;
+        data["sourceLabel"] = this.sourceLabel;
+        data["sourcePath"] = this.sourcePath;
         data["childTableAlias"] = this.childTableAlias;
         data["childColumnName"] = this.childColumnName;
         data["parentColumnName"] = this.parentColumnName;
@@ -7161,6 +7167,8 @@ export interface IReportTableFindByReportDTO {
     parentTableFaName?: string | undefined;
     isActive?: boolean;
     guid?: string;
+    sourceLabel?: string;
+    sourcePath?: string;
     childTableAlias?: string;
     childColumnName?: string;
     parentColumnName?: string;
@@ -8652,6 +8660,7 @@ export interface ITableRelationFindAllDTO {
 
 export class TableRelationGetRelationsDTO implements ITableRelationGetRelationsDTO {
     hash?: string;
+    displayPath?: string;
     path?: string;
     level?: number;
     start?: string;
@@ -8669,6 +8678,7 @@ export class TableRelationGetRelationsDTO implements ITableRelationGetRelationsD
     init(_data?: any) {
         if (_data) {
             this.hash = _data["hash"];
+            this.displayPath = _data["displayPath"];
             this.path = _data["path"];
             this.level = _data["level"];
             this.start = _data["start"];
@@ -8690,6 +8700,7 @@ export class TableRelationGetRelationsDTO implements ITableRelationGetRelationsD
     toJSON(data?: any) {
         data = typeof data === 'object' ? data : {};
         data["hash"] = this.hash;
+        data["displayPath"] = this.displayPath;
         data["path"] = this.path;
         data["level"] = this.level;
         data["start"] = this.start;
@@ -8704,6 +8715,7 @@ export class TableRelationGetRelationsDTO implements ITableRelationGetRelationsD
 
 export interface ITableRelationGetRelationsDTO {
     hash?: string;
+    displayPath?: string;
     path?: string;
     level?: number;
     start?: string;
