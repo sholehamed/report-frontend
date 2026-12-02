@@ -88,7 +88,7 @@ export function demoMenu(role: number) {
 export function demoCanOpen(role: number, route: string): boolean {
     const p = route.toLowerCase().replace(/\/+$/, '');
     if (p === '/report/dashboard' || p === '/report/reports' || p.startsWith('/report/reports/result/')) return [101, 102, 103, 104, 105, 106, 107].includes(role);
-    if (p === '/report/createreport' || p === '/report/reports/create' || p.startsWith('/report/reports/change/')) return [101, 102, 104, 105, 106, 107].includes(role);
+    if (p === '/report/createreport' || p.startsWith('/report/createreport/') || p === '/report/reports/create' || p.startsWith('/report/reports/change/')) return [101, 102, 104, 105, 106, 107].includes(role);
     if (p === '/report/reportcategories' || p.startsWith('/report/reportcategories/')) return role === 101;
     if (p === '/report/fieldpermissions') return role === 101;
     if (p === '/report/databases' || p.startsWith('/report/databases/')) return role === 101;

@@ -1,201 +1,47 @@
-@if(sourceError){<p role="alert" class="text-red-500 mb-3">{{sourceError}}</p>}
-@if(fieldError){<p role="alert" class="text-red-500 mb-3">{{fieldError}}</p>}
-<p-splitter [panelSizes]="[30, 70]" [style]="{ height: 'calc(100vh - 280px)' }" styleClass="mb-8">
-    <ng-template #panel>
-        <div style="width: 100%; height: 100%;padding: 20px;">
-            <p-scrollpanel [style]="{ width: '100%', height: '100%' }">
-
-
-                @if(catalogsLoading){<p class="text-muted-color">در حال دریافت کاتالوگ‌ها...</p>}
-                @else if(!Databases.length && !sourceError){<p class="text-muted-color">کاتالوگی ثبت نشده است.</p>}
-                <p-accordion [value]="activeCatalog" (valueChange)="onCatalogChange($event)">
-                    @for (Database of Databases; track Database.guid) {
-                        <p-accordion-panel [value]="Database.guid || ''">
-                            <p-accordion-header>{{Database.faName}}</p-accordion-header>
-                            <p-accordion-content>
-                                @if(Database.loading){<p class="text-muted-color text-sm p-2"><i class="pi pi-spin pi-spinner"></i> در حال دریافت منابع...</p>}
-                                @else if(Database.error){
-                                    <p role="alert" class="text-red-500 text-sm">{{Database.error}}</p>
-                                    <p-button size="small" label="تلاش مجدد" (onClick)="LoadTables(Database.guid!)" />
-                                } @else if(Database.Tables){
-                                    <div class="flex justify-between items-center mb-2">
-                                        <small class="text-muted-color">{{Database.Tables.length}} منبع مجاز</small>
-                                        <p-button size="small" severity="secondary" [text]="true" icon="pi pi-refresh" label="بازخوانی" (onClick)="LoadTables(Database.guid!)" />
-                                    </div>
-                                    @if(!Database.Tables.length){<p class="text-muted-color text-sm p-2">هیچ منبع دارای فیلد مجاز نیست. دسترسی نقش جاری به فیلدهای این کاتالوگ را بررسی کنید.</p>}
-                                    @for(item of Database.Tables; track item.guid){
-                                        <div class="table" pDraggable (onDragStart)="dragStart(item)" (onDragEnd)="dragEnd()">
-                                            <i class="pi pi-table text-primary ml-2"></i><span>{{item.name || item.enName}}</span>
-                                        </div>
-                                    }
-                                }
-                            </p-accordion-content>
-                        </p-accordion-panel>
-                    }
-                </p-accordion>
-
-
-
-
-
-            </p-scrollpanel>
+<div class="source-workspace">
+    <aside class="source-browser">
+        <header class="pane-title"><div><strong>منابع قابل انتخاب</strong><small>فقط منابع مجاز نقش جاری</small></div><p-button icon="pi pi-refresh" ariaLabel="بازخوانی منابع" [text]="true" severity="secondary" (onClick)="loadSources()" [disabled]="loading"/></header>
+        <div class="source-filters">
+            <label for="catalog">کاتالوگ</label>
+            <select id="catalog" class="p-inputtext w-full" [(ngModel)]="catalogId" (ngModelChange)="loadSources()" [disabled]="loading||saving">
+                <option value="">انتخاب کاتالوگ</option>
+                @for(c of catalogs;track c.guid){<option [value]="c.guid">{{c.faName}} — {{c.enName}}</option>}
+            </select>
+            <label for="source-search">جستجوی منبع</label>
+            <input pInputText id="source-search" class="w-full" [(ngModel)]="search" placeholder="نام جدول یا View"/>
         </div>
-
-    </ng-template>
-    <ng-template #panel>
-        <div style="width: 100%; height: 100%;">
-            <p-scrollpanel [style]="{ width: '100%', height: '100%' }">
-
-
-                <p-tabs [value]="tabIndex" (valueChange)="tabIndex=$event;GetQuery($event)">
-                    <p-tablist>
-                        <p-tab [value]="0">مدیریت فیلد ها و جداول</p-tab>
-                        <!-- <p-tab [value]="1">نمایش کوئری</p-tab> -->
-                    </p-tablist>
-                    <p-tabpanels>
-
-                        <ng-container>
-
-
-                            <p-tabpanel [value]="0">
-
-                                <div style="height: 100%;" [ngClass]="{ 'drop-place-hover':DragStart==true }" pDroppable
-                                    (onDragEnter)="onDragEnter()" (onDragLeave)="onDragLeave()" (onDrop)="drop()">
-
-                                    <ng-container *ngIf="ReportTables!=null&& ReportTables.length==0">
-
-                                        <div class="grid grid-cols-12 gap-8">
-                                            <div class="col-span-12 text-center">
-                                                <img src="/images/empty.jpg" alt="" class="empty_image">
-                                                <h5>جدولی برای گزارش ساز انتخاب نشده است</h5><br>
-                                                <h6>جداول مورد نظر خود را از سمت راست بکشید و در این محل رها کنید</h6>
-                                                <br>
-                                            </div>
-                                        </div>
-
-
-                                    </ng-container>
-
-
-                                    <ng-container *ngIf="ShowPanel&&ReportTables!=null&& ReportTables.length>0">
-                                        <p-accordion [activeIndex]="0" (activeIndexChange)="LoadFields($event)">
-                                            <p-accordionTab *ngFor="let ReportTable of ReportTables; let i = index"
-                                                [header]="ReportTable.parentTableFaName+' '">
-
-                                                <div class="grid grid-cols-12 gap-8">
-
-                                                    <div class="col-span-6 md:col-span-6 ">
-                                                        <app-checkbox [Label]="'تمامی فیلدهای مجاز فعال باشد'"
-                                                            [Data]="ReportTable!.isActive!"
-                                                            [Readonly]="ReportTable.Fields==null || !ReportTable.Fields.length"
-                                                            (DataValueChange)="ReportTable!.isActive=!ReportTable!.isActive;ChangeReportTableFieldStatus(ReportTable,$event)"></app-checkbox>
-                                                    </div>
-
-                                                </div>
-                                                <hr>
-
-                                                @if(ReportTable.Fields && !ReportTable.Fields.length){<p class="text-muted-color">نقش جاری به فیلدهای این منبع دسترسی ندارد.</p>}
-                                                <div *ngIf="ReportTable.Fields!=null" class="grid grid-cols-12 gap-8">
-
-                                                    <div *ngFor="let item of ReportTable.Fields!"
-                                                        class="col-span-6 md:col-span-3 lg:col-span-2 ">
-                                                        <app-checkbox [Label]="item.fieldFaName+' '"
-                                                            [Data]="item!.isActive!"
-                                                            (DataValueChange)="item!.isActive=!item!.isActive;ChangeFieldStatus(item,$event)"></app-checkbox>
-                                                    </div>
-
-                                                </div>
-
-                                            </p-accordionTab>
-                                        </p-accordion>
-                                    </ng-container>
-
-
-                                </div>
-
-                            </p-tabpanel>
-                            <p-tabpanel [value]="1">
-                                <app-query-builder [initialQuery]="Query"></app-query-builder>
-                            </p-tabpanel>
-                        </ng-container>
-
-                    </p-tabpanels>
-                </p-tabs>
-
-
-            </p-scrollpanel>
+        <div class="source-list">
+            @if(loading){<p class="muted"><i class="pi pi-spin pi-spinner"></i> دریافت منابع...</p>}
+            @else if(!visibleSources.length){<p class="muted">منبع مجازی مطابق جستجو وجود ندارد.</p>}
+            @for(s of visibleSources;track s.guid){
+                <button class="source-row" type="button" (click)="add(s)" [disabled]="saving">
+                    <i class="pi pi-table source-symbol"></i><span><strong>{{s.name||s.enName}}</strong><bdi dir="ltr">{{s.schema}}.{{s.enName}}</bdi></span><i class="pi pi-plus add-symbol"></i>
+                </button>
+            }
         </div>
-
-    </ng-template>
-</p-splitter>
-
-
-
-<p-dialog *ngIf="visible==true" [header]="'ثبت گزارش جدید'" [modal]="true" [(visible)]="visible"
-    [style]="{ width: '100rem' }">
-    <form #Form="ngForm" *ngIf="visible==true">
-
-        <div class="grid grid-cols-12 gap-8">
-            <div class="col-span-12 ">
-                <app-input-string [Label]="'عنوان گزارش'" [ReadOnly]="false" [Required]="true"
-                    [Data]="ReportCreateFromDesignerCommand!.name"
-                    (DataValueChange)="ReportCreateFromDesignerCommand!.name=$event;"
-                    [Submitted]="Form.submitted"></app-input-string>
-            </div>
-
-
-        </div>
-        <hr>
-        <div class="grid grid-cols-12 gap-8">
-            <div class="col-span-6 text-center">
-                <p-button type="Submit" (onClick)="Form.valid && createFromDesigner() " label="ذخیره"
-                    severity="success" />
-            </div>
-            <div class="col-span-6 text-center">
-                <p-button type="button" (onClick)="visible=false" routerLinkActive="router-link-active" label="انصراف"
-                    severity="danger" />
-            </div>
-        </div>
-    </form>
+    </aside>
+    <section class="source-canvas">
+        <header class="pane-title"><div><strong>منابع گزارش</strong><small>{{selectedSources.length}} منبع اضافه شده</small></div></header>
+        @if(error){<p class="error" role="alert">{{error}}</p>}
+        @if(selectedLoading){<p class="muted">در حال دریافت...</p>}
+        @else if(!selectedSources.length){
+            <div class="empty"><i class="pi pi-database"></i><h3>جدول یا نمای مبنا را انتخاب کنید</h3><p>از فهرست منابع روی علامت افزودن کلیک کنید. بعد از ثبت گزارش، می‌توانید منابع مرتبط را نیز اضافه کنید.</p></div>
+        }
+        @for(s of selectedSources;track $index;let i=$index){
+            <div class="selected-source"><span class="source-symbol"><i class="pi pi-table"></i></span><div><strong>{{s.parentTableFaName||s.parentTableEnName}}</strong><bdi dir="ltr">{{s.parentTableAlias}}</bdi></div><span class="source-kind">{{i===0?'منبع مبنا':'منبع مرتبط'}}</span></div>
+        }
+        @if(selectedSources.length){<p class="muted instruction"><i class="pi pi-info-circle"></i> برای انتخاب فیلد، گروه‌بندی و محاسبات وارد بخش «ستون‌ها و محاسبات» شوید.</p>}
+    </section>
+</div>
+<p-dialog header="ایجاد گزارش با منبع انتخابی" [(visible)]="rootDialog" [modal]="true" [style]="{width:'min(32rem,95vw)'}">
+    <div dir="rtl" class="dialog-form"><p>منبع مبنا: <strong>{{target?.name}}</strong></p><label for="report-name">عنوان گزارش</label><input id="report-name" pInputText [(ngModel)]="name" maxlength="256" placeholder="مثلاً آمار کارکنان" (keyup.enter)="create()"/>
+    @if(error){<p class="error">{{error}}</p>}
+    <p-button label="ایجاد گزارش" icon="pi pi-check" [loading]="saving" [disabled]="!name.trim()" (onClick)="create()"/></div>
 </p-dialog>
-
-<p-dialog *ngIf="SelectPathVisible==true" [header]="'انتخاب مسیر'" [modal]="true" [(visible)]="SelectPathVisible"
-    [style]="{ width: '100rem' }">
-
-
-
-
-
-    <p-tabs [value]="tabIndex" (valueChange)="tabIndex=$event;GetQuery($event)">
-        <p-tablist>
-            <p-tab [value]="0">انتخاب مسیر</p-tab>
-            <p-tab [value]="1">نمایش کوئری</p-tab>
-        </p-tablist>
-        <p-tabpanels>
-
-            <ng-container>
-
-
-                <p-tabpanel [value]="0">
-
-                    <div *ngFor="let item of RelationsPath" class="grid grid-cols-12 gap-15 PathBox">
-                        <div class="col-span-2" [dir]="'rtl'">
-                            <p-button type="Submit" label="انتخاب مسیر"
-                                (onClick)="reportTableInsertRelations(item.hash!)" severity="info" size="small" />
-                        </div>
-                        <div class="col-span-10" [dir]="'ltr'">
-                            <span>{{item.path}}</span>
-                        </div>
-
-                    </div>
-
-                </p-tabpanel>
-                <p-tabpanel [value]="1">
-                    <app-query-builder [initialQuery]="Query"></app-query-builder>
-                </p-tabpanel>
-            </ng-container>
-
-        </p-tabpanels>
-    </p-tabs>
-
+<p-dialog header="انتخاب مسیر ارتباطی" [(visible)]="pathDialog" [modal]="true" [style]="{width:'min(48rem,95vw)'}">
+    @if(error){<p class="error">{{error}}</p>}
+    @if(!paths.length){<p class="muted">مسیر ارتباطی ثبت‌شده‌ای برای این منبع یافت نشد.</p>}
+    @for(p of paths;track p.hash){
+        <div class="path-row"><bdi dir="ltr">{{p.path}}</bdi><p-button label="افزودن" size="small" [disabled]="saving" (onClick)="choosePath(p)"/></div>
+    }
 </p-dialog>

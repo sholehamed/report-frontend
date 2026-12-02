@@ -7,6 +7,7 @@ export default [
     {
         path: 'CreateReport', component: CreateReportComponent, canActivate: [authGuardGuard], data: { animation: StaticFunctions.GetUUID() }
     },
+    {path:'CreateReport/:ReportGUID',component:CreateReportComponent,canActivate:[authGuardGuard],data:{animation:StaticFunctions.GetUUID()}},
     {     path: 'Databases', loadChildren: () => import('./SqlDatabase/SqlDatabase.routes') },
     {     path: 'Reports', loadChildren: () => import('./Report/Report.routes') },
     { path: 'Dashboard', loadChildren: () => import('./dashboard/dashboard.routes') },
