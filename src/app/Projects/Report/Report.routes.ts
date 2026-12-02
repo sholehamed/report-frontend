@@ -11,6 +11,7 @@ export default [
     {     path: 'Databases', loadChildren: () => import('./SqlDatabase/SqlDatabase.routes') },
     {     path: 'Reports', loadChildren: () => import('./Report/Report.routes') },
     { path: 'Dashboard', loadChildren: () => import('./dashboard/dashboard.routes') },
+    { path:'SourceRelations',canActivate:[authGuardGuard],loadComponent:()=>import('./source-relations/source-relations.component').then(m=>m.SourceRelationsComponent),data:{animation:StaticFunctions.GetUUID()}},
     { path: 'FieldPermissions', canActivate: [authGuardGuard], loadComponent: () => import('./field-permissions/field-permissions.component').then(m => m.FieldPermissionsComponent), data: { animation: StaticFunctions.GetUUID() } },
     { path: 'ReportCategories', loadChildren: () => import('./ReportCategory/ReportCategory.routes') },
     { path: '**', redirectTo: '/notfound' }

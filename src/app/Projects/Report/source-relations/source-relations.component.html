@@ -1,0 +1,42 @@
+<section dir="rtl" class="relations">
+    <header><h2>مدیریت روابط منابع</h2><p>رابطه ستون‌های جداول و Viewهای ثبت‌شده را تعیین کنید. طراح گزارش مسیرهای مستقیم و چندمرحله‌ای را از این روابط پیدا می‌کند.</p></header>
+    @if(error){<p class="error" role="alert">{{error}}</p>}
+    @if(message){<p role="status" class="notice">{{message}}</p>}
+    <div class="form-card">
+        <h3>{{editing?'ویرایش رابطه':'افزودن رابطه جدید'}}</h3>
+        <div class="sides">
+            @for(side of [src,dest];track $index;let i=$index){
+                <div class="side">
+                    <strong>{{i===0?'منبع اول':'منبع دوم'}}</strong>
+                    <label>کاتالوگ<select class="p-inputtext" [(ngModel)]="side.catalog" (ngModelChange)="loadTables(side)" [disabled]="loading||saving||side.loading">
+                        <option value="">انتخاب کاتالوگ</option>@for(c of catalogs;track c.guid){<option [value]="c.guid">{{c.faName}} — {{c.enName}}</option>}
+                    </select></label>
+                    <label>جدول یا View<select class="p-inputtext" [(ngModel)]="side.table" (ngModelChange)="loadColumns(side)" [disabled]="loading||saving||side.loading">
+                        <option value="">انتخاب منبع</option>@for(t of side.tables;track t.guid){<option [value]="t.guid">{{t.name}} — {{t.schema}}.{{t.enName}}</option>}
+                    </select></label>
+                    <label>ستون ارتباط<select class="p-inputtext" [(ngModel)]="side.key" [disabled]="loading||saving||side.loading">
+                        <option value="">انتخاب ستون</option>@for(f of side.columns;track f.columnName){<option [value]="f.columnName">{{f.columnName}} ({{f.dataType}}){{f.isPrimaryKey?' · PK':''}}</option>}
+                    </select></label>
+                    @if(side.loading){<small>در حال دریافت...</small>}
+                    @if(side.error){<small class="error">{{side.error}}</small>}
+                </div>
+            }
+        </div>
+        <div class="equation" dir="ltr">{{src.key||'SourceKey'}} = {{dest.key||'DestinationKey'}}</div>
+        <div class="actions"><p-button [label]="editing?'ذخیره ویرایش':'ثبت رابطه'" icon="pi pi-check" [disabled]="!valid" [loading]="saving" (onClick)="save()"/><p-button label="پاک کردن فرم" severity="secondary" [text]="true" [disabled]="saving||loading" (onClick)="reset()"/></div>
+        <small>روابط در هر دو جهت قابل استفاده هستند. فقط ارتباط واقعی ستون‌ها را ثبت کنید؛ نوع JOIN فعلاً INNER است.</small>
+    </div>
+    <div class="list-card">
+        <div class="list-head"><h3>روابط ثبت‌شده ({{relations.length}})</h3><input pInputText [(ngModel)]="search" placeholder="جستجوی جدول یا ستون"/><p-button icon="pi pi-refresh" ariaLabel="بازخوانی" [text]="true" [disabled]="loading||saving" (onClick)="load()"/></div>
+        @if(loading){<p>در حال دریافت روابط...</p>}
+        @for(r of visible;track r.guid){
+            <div class="relation-row">
+                <div><strong>{{r.srcTableName||r.srcTableGUID}}</strong><bdi dir="ltr">{{r.srcKey}}</bdi></div>
+                <i class="pi pi-arrows-h"></i>
+                <div><strong>{{r.destTableName||r.destTableGUID}}</strong><bdi dir="ltr">{{r.destKey}}</bdi></div>
+                <p-button label="ویرایش" icon="pi pi-pencil" [text]="true" size="small" [disabled]="loading||saving" (onClick)="edit(r)"/>
+            </div>
+        }
+        @if(!loading&&!visible.length){<p class="notice">رابطه‌ای مطابق جستجو ثبت نشده است.</p>}
+    </div>
+</section>

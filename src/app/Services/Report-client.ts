@@ -7102,6 +7102,10 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
     parentTableFaName?: string | undefined;
     isActive?: boolean;
     guid?: string;
+    childTableAlias?: string;
+    childColumnName?: string;
+    parentColumnName?: string;
+    level?: number;
 
     constructor(data?: IReportTableFindByReportDTO) {
         if (data) {
@@ -7120,6 +7124,10 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
             this.parentTableFaName = _data["parentTableFaName"];
             this.isActive = _data["isActive"];
             this.guid = _data["guid"];
+            this.childTableAlias = _data["childTableAlias"];
+            this.childColumnName = _data["childColumnName"];
+            this.parentColumnName = _data["parentColumnName"];
+            this.level = _data["level"];
         }
     }
 
@@ -7138,6 +7146,10 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
         data["parentTableFaName"] = this.parentTableFaName;
         data["isActive"] = this.isActive;
         data["guid"] = this.guid;
+        data["childTableAlias"] = this.childTableAlias;
+        data["childColumnName"] = this.childColumnName;
+        data["parentColumnName"] = this.parentColumnName;
+        data["level"] = this.level;
         return data;
     }
 }
@@ -7149,6 +7161,10 @@ export interface IReportTableFindByReportDTO {
     parentTableFaName?: string | undefined;
     isActive?: boolean;
     guid?: string;
+    childTableAlias?: string;
+    childColumnName?: string;
+    parentColumnName?: string;
+    level?: number;
 }
 
 export class PaginatedListOfReportTableWithPaginationDTO implements IPaginatedListOfReportTableWithPaginationDTO {
@@ -8580,6 +8596,8 @@ export class TableRelationFindAllDTO implements ITableRelationFindAllDTO {
     srcKey?: string;
     destKey?: string;
     guid?: string;
+    srcTableName?: string;
+    destTableName?: string;
 
     constructor(data?: ITableRelationFindAllDTO) {
         if (data) {
@@ -8597,6 +8615,8 @@ export class TableRelationFindAllDTO implements ITableRelationFindAllDTO {
             this.srcKey = _data["srcKey"];
             this.destKey = _data["destKey"];
             this.guid = _data["guid"];
+            this.srcTableName = _data["srcTableName"];
+            this.destTableName = _data["destTableName"];
         }
     }
 
@@ -8614,6 +8634,8 @@ export class TableRelationFindAllDTO implements ITableRelationFindAllDTO {
         data["srcKey"] = this.srcKey;
         data["destKey"] = this.destKey;
         data["guid"] = this.guid;
+        data["srcTableName"] = this.srcTableName;
+        data["destTableName"] = this.destTableName;
         return data;
     }
 }
@@ -8624,6 +8646,8 @@ export interface ITableRelationFindAllDTO {
     srcKey?: string;
     destKey?: string;
     guid?: string;
+    srcTableName?: string;
+    destTableName?: string;
 }
 
 export class TableRelationGetRelationsDTO implements ITableRelationGetRelationsDTO {

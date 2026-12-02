@@ -23,12 +23,13 @@
     <section class="source-canvas">
         <header class="pane-title"><div><strong>منابع گزارش</strong><small>{{selectedSources.length}} منبع اضافه شده</small></div></header>
         @if(error){<p class="error" role="alert">{{error}}</p>}
+        @if(notice){<p class="muted" role="status">{{notice}}</p>}
         @if(selectedLoading){<p class="muted">در حال دریافت...</p>}
         @else if(!selectedSources.length){
             <div class="empty"><i class="pi pi-database"></i><h3>جدول یا نمای مبنا را انتخاب کنید</h3><p>از فهرست منابع روی علامت افزودن کلیک کنید. بعد از ثبت گزارش، می‌توانید منابع مرتبط را نیز اضافه کنید.</p></div>
         }
         @for(s of selectedSources;track $index;let i=$index){
-            <div class="selected-source"><span class="source-symbol"><i class="pi pi-table"></i></span><div><strong>{{s.parentTableFaName||s.parentTableEnName}}</strong><bdi dir="ltr">{{s.parentTableAlias}}</bdi></div><span class="source-kind">{{i===0?'منبع مبنا':'منبع مرتبط'}}</span></div>
+            <div class="selected-source" [style.margin-inline-start.rem]="0.75+((s.level||1)-1)*0.7"><span class="source-symbol"><i class="pi pi-table"></i></span><div><strong>{{s.parentTableFaName||s.parentTableEnName}}</strong><bdi dir="ltr">{{s.parentTableAlias}}</bdi>@if(s.childTableAlias){<bdi dir="ltr" class="join-label">{{s.childTableAlias}}.{{s.childColumnName}} = {{s.parentTableAlias}}.{{s.parentColumnName}}</bdi>}</div><span class="source-kind">{{(s.level||1)===1?'منبع مبنا':'INNER JOIN'}}</span></div>
         }
         @if(selectedSources.length){<p class="muted instruction"><i class="pi pi-info-circle"></i> برای انتخاب فیلد، گروه‌بندی و محاسبات وارد بخش «ستون‌ها و محاسبات» شوید.</p>}
     </section>
@@ -38,10 +39,19 @@
     @if(error){<p class="error">{{error}}</p>}
     <p-button label="ایجاد گزارش" icon="pi pi-check" [loading]="saving" [disabled]="!name.trim()" (onClick)="create()"/></div>
 </p-dialog>
-<p-dialog header="انتخاب مسیر ارتباطی" [(visible)]="pathDialog" [modal]="true" [style]="{width:'min(48rem,95vw)'}">
-    @if(error){<p class="error">{{error}}</p>}
-    @if(!paths.length){<p class="muted">مسیر ارتباطی ثبت‌شده‌ای برای این منبع یافت نشد.</p>}
-    @for(p of paths;track p.hash){
-        <div class="path-row"><bdi dir="ltr">{{p.path}}</bdi><p-button label="افزودن" size="small" [disabled]="saving" (onClick)="choosePath(p)"/></div>
-    }
+<p-dialog header="افزودن منبع مرتبط" [(visible)]="pathDialog" [modal]="true" [style]="{width:'min(48rem,95vw)'}">
+    <div dir="rtl" class="dialog-form">
+        <p>منبع مقصد: <strong>{{target?.name||target?.enName}}</strong></p>
+        @if(pathLoading){<p class="muted"><i class="pi pi-spin pi-spinner"></i> در حال یافتن مسیرها...</p>}
+        @else if(pathError){<p class="error" role="alert">{{pathError}}</p>}
+        @else if(!paths.length){<p class="muted">مسیر جدیدی از منابع فعلی به این منبع ثبت نشده است. اگر قبلاً اضافه نشده، مدیر باید رابطه ستون‌ها را در «مدیریت روابط منابع» ثبت کند.</p>}
+        @else {
+            <p class="muted">{{paths.length}} مسیر یافت شد. مسیر موردنظر را انتخاب کنید؛ روابط به شکل INNER JOIN اضافه می‌شوند.</p>
+            @for(p of paths;track p.hash){
+                <div class="path-row"><div><small>{{p.level}} ارتباط</small><bdi dir="ltr">{{p.path}}</bdi></div><p-button label="افزودن مسیر" size="small" [disabled]="saving" (onClick)="choosePath(p)"/></div>
+            }
+        }
+        <p-button label="بازخوانی مسیرها" icon="pi pi-refresh" severity="secondary" [outlined]="true" [disabled]="pathLoading||saving" (onClick)="loadPaths()"/>
+        <small>در رابطه یک‌به‌چند ممکن است تعداد ردیف‌ها افزایش پیدا کند؛ برای شمارش افراد یکتا COUNT DISTINCT را انتخاب کنید.</small>
+    </div>
 </p-dialog>

@@ -26,6 +26,9 @@ export class SelectTablesComponent implements OnInit {
     rootDialog=false;
     pathDialog=false;
     paths:TableRelationGetRelationsDTO[]=[];
+    pathError='';
+    pathLoading=false;
+    notice='';
     private version=0;
     constructor(private catalogsApi:SqlDatabaseClient,private sourceApi:DesignerSourcesService,private reportApi:ReportClient,
         private tableApi:ReportTableClient,private relationApi:TableRelationClient){}
@@ -59,12 +62,16 @@ export class SelectTablesComponent implements OnInit {
     }
     async add(source:TableFindAllDTO){
         if(this.saving||!source.guid)return;
-        this.target=source;this.error='';
+        this.target=source;this.error='';this.notice='';
         if(!this.reportGUID){this.name='';this.rootDialog=true;return;}
-        this.saving=true;
-        try{this.paths=await firstValueFrom(this.relationApi.tableRelationGetRelations(this.reportGUID,source.guid));this.pathDialog=true;}
-        catch{this.error='مسیر ارتباطی منبع قابل دریافت نیست.';}
-        finally{this.saving=false;}
+        this.pathDialog=true;await this.loadPaths();
+    }
+    async loadPaths(){
+        if(!this.reportGUID||!this.target?.guid||this.pathLoading||this.saving)return;
+        this.pathLoading=true;this.pathError='';this.paths=[];
+        try{this.paths=await firstValueFrom(this.relationApi.tableRelationGetRelations(this.reportGUID,this.target.guid));}
+        catch(e:any){let detail='';try{detail=JSON.parse(e?.response??'{}').detail??'';}catch{}this.pathError=detail||'دریافت مسیرهای ارتباطی ناموفق بود.';}
+        finally{this.pathLoading=false;}
     }
     async create(){
         const name=this.name.trim(),id=this.target?.guid;
@@ -79,13 +86,13 @@ export class SelectTablesComponent implements OnInit {
     }
     async choosePath(path:TableRelationGetRelationsDTO){
         if(this.saving||!this.reportGUID||!this.target?.guid||!path.hash)return;
-        this.saving=true;this.error='';
+        this.saving=true;this.pathError='';
         try{
             const cmd=new ReportTableInsertRelationsCommand();
             cmd.reportGUID=this.reportGUID;cmd.targetTableGUID=this.target.guid;cmd.hash=path.hash;
             await firstValueFrom(this.tableApi.reportTableInsertRelations(cmd));
-            this.pathDialog=false;await this.loadSelected();
-        }catch{this.error='افزودن مسیر ارتباطی ناموفق بود.';}
+            this.pathDialog=false;this.notice='منبع و فیلدهای آن اضافه شدند. ستون‌های خروجی قبلی تغییر نکردند.';await this.loadSelected();
+        }catch(e:any){let detail='';try{detail=JSON.parse(e?.response??'{}').detail??'';}catch{}this.pathError=detail||'افزودن مسیر ارتباطی ناموفق بود؛ مسیرها را بازخوانی کنید.';}
         finally{this.saving=false;}
     }
 }
