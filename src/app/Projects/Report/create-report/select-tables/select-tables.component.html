@@ -6,18 +6,32 @@
             <p-scrollpanel [style]="{ width: '100%', height: '100%' }">
 
 
-                <p-accordion [activeIndex]="0" (activeIndexChange)="LoadTables($event)">
-                    <p-accordionTab *ngFor="let Database of Databases; let i = index"
-                        [header]="Database.faName">
-                        @if(Database.Tables && !Database.Tables.length){<p class="text-muted-color text-sm p-2">هیچ منبع دارای فیلد مجاز نیست.</p>}
-                        <div *ngFor="let item of Database.Tables" class="table" pDraggable
-                            (onDragStart)="dragStart(item)" (onDragEnd)="dragEnd()">
-                            <i class="pi pi-table"
-                                style="color: rgb(82, 114, 150); margin-left: 10px;"></i><span>{{item.name}}
-                                </span>
-                        </div>
-
-                    </p-accordionTab>
+                @if(catalogsLoading){<p class="text-muted-color">در حال دریافت کاتالوگ‌ها...</p>}
+                @else if(!Databases.length && !sourceError){<p class="text-muted-color">کاتالوگی ثبت نشده است.</p>}
+                <p-accordion [value]="activeCatalog" (valueChange)="onCatalogChange($event)">
+                    @for (Database of Databases; track Database.guid) {
+                        <p-accordion-panel [value]="Database.guid || ''">
+                            <p-accordion-header>{{Database.faName}}</p-accordion-header>
+                            <p-accordion-content>
+                                @if(Database.loading){<p class="text-muted-color text-sm p-2"><i class="pi pi-spin pi-spinner"></i> در حال دریافت منابع...</p>}
+                                @else if(Database.error){
+                                    <p role="alert" class="text-red-500 text-sm">{{Database.error}}</p>
+                                    <p-button size="small" label="تلاش مجدد" (onClick)="LoadTables(Database.guid!)" />
+                                } @else if(Database.Tables){
+                                    <div class="flex justify-between items-center mb-2">
+                                        <small class="text-muted-color">{{Database.Tables.length}} منبع مجاز</small>
+                                        <p-button size="small" severity="secondary" [text]="true" icon="pi pi-refresh" label="بازخوانی" (onClick)="LoadTables(Database.guid!)" />
+                                    </div>
+                                    @if(!Database.Tables.length){<p class="text-muted-color text-sm p-2">هیچ منبع دارای فیلد مجاز نیست. دسترسی نقش جاری به فیلدهای این کاتالوگ را بررسی کنید.</p>}
+                                    @for(item of Database.Tables; track item.guid){
+                                        <div class="table" pDraggable (onDragStart)="dragStart(item)" (onDragEnd)="dragEnd()">
+                                            <i class="pi pi-table text-primary ml-2"></i><span>{{item.name || item.enName}}</span>
+                                        </div>
+                                    }
+                                }
+                            </p-accordion-content>
+                        </p-accordion-panel>
+                    }
                 </p-accordion>
 
 

@@ -15,8 +15,7 @@ import { InputStringComponent } from "../../../../Shared/Components/input-string
 import { CheckboxComponent } from "../../../../Shared/Components/checkbox/checkbox.component";
 import { ButtonModule } from 'primeng/button';
 import { TabsModule } from 'primeng/tabs';
-import { HttpClient } from '@angular/common/http';
-import { environment } from '../../../../../environments/environment';
+import { DesignerSourcesService } from './designer-sources.service';
 
 
 
@@ -38,7 +37,9 @@ export class SelectTablesComponent {
   ShowPanel = true;
   visible = false;
   SelectPathVisible = false;
-  Databases: any[] = [];
+  Databases: (SqlDatabaseFindAllDTO & {Tables?: TableFindAllDTO[]; loading?:boolean; error?:string})[] = [];
+  activeCatalog = '';
+  catalogsLoading = true;
   Query = "";
   sourceError = "";
   fieldError = "";
@@ -52,7 +53,7 @@ export class SelectTablesComponent {
     private ReportClient: ReportClient,
     private ReportTableClient: ReportTableClient,
     private ReportFieldClient: ReportFieldClient,
-    private http: HttpClient
+    private designerSources: DesignerSourcesService
   ) {
 
     this.LoadDatabases();
@@ -66,28 +67,36 @@ export class SelectTablesComponent {
   }
 
   LoadDatabases() {
-    this.SqlDatabaseClient.sqlDatabaseFindAll().subscribe(Data => {
-      this.Databases = Data;
-      this.LoadTables(0)
-    })
+    this.catalogsLoading = true;
+    this.sourceError = '';
+    this.SqlDatabaseClient.sqlDatabaseFindAll().subscribe({
+      next: data => {
+        this.Databases = data ?? [];
+        this.activeCatalog = this.Databases[0]?.guid ?? '';
+        this.catalogsLoading = false;
+        if (this.activeCatalog) this.LoadTables(this.activeCatalog);
+      },
+      error: () => { this.catalogsLoading = false; this.sourceError = 'دریافت کاتالوگ‌ها ناموفق بود.'; }
+    });
   }
 
-  LoadTables(Index: any) {
+  onCatalogChange(value: string | number | string[] | number[] | undefined): void {
+    this.activeCatalog = typeof value === 'string' ? value : '';
+    if (this.activeCatalog) this.LoadTables(this.activeCatalog);
+  }
 
-    if (this.Databases == null || this.Databases.length == 0) {
-      return;
-    }
-
-    let Database = this.Databases[Index];
-    if (Database.Tables != null) {
-      return
-    }
-
-    if (!Database?.guid) return;
-    this.sourceError = '';
-    this.http.get<TableFindAllDTO[]>(environment.devUrl + '/Report/Table/DesignerSources/' + encodeURIComponent(Database.guid)).subscribe({
-      next: Data => { Database.Tables = Data; },
-      error: () => { this.sourceError = 'دریافت منابع مجاز ناموفق بود. نقش جاری و دسترسی‌ها را بررسی کنید.'; }
+  LoadTables(catalogGuid: string): void {
+    const database = this.Databases.find(d=>d.guid===catalogGuid);
+    if (!database || database.loading) return;
+    database.loading = true;
+    database.error = '';
+    database.Tables = undefined;
+    this.designerSources.read(catalogGuid).subscribe({
+      next: data => { database.Tables = data; database.loading = false; },
+      error: () => {
+        database.loading = false;
+        database.error = 'پاسخ منابع مجاز دریافت نشد یا ساختار آن معتبر نیست.';
+      }
     });
   }
 
