@@ -7102,6 +7102,7 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
     parentTableFaName?: string | undefined;
     isActive?: boolean;
     guid?: string;
+    conditionSummary?: string;
     sourceLabel?: string;
     sourcePath?: string;
     childTableAlias?: string;
@@ -7126,6 +7127,7 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
             this.parentTableFaName = _data["parentTableFaName"];
             this.isActive = _data["isActive"];
             this.guid = _data["guid"];
+            this.conditionSummary = _data["conditionSummary"];
             this.sourceLabel = _data["sourceLabel"];
             this.sourcePath = _data["sourcePath"];
             this.childTableAlias = _data["childTableAlias"];
@@ -7150,6 +7152,7 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
         data["parentTableFaName"] = this.parentTableFaName;
         data["isActive"] = this.isActive;
         data["guid"] = this.guid;
+        data["conditionSummary"] = this.conditionSummary;
         data["sourceLabel"] = this.sourceLabel;
         data["sourcePath"] = this.sourcePath;
         data["childTableAlias"] = this.childTableAlias;
@@ -7167,6 +7170,7 @@ export interface IReportTableFindByReportDTO {
     parentTableFaName?: string | undefined;
     isActive?: boolean;
     guid?: string;
+    conditionSummary?: string;
     sourceLabel?: string;
     sourcePath?: string;
     childTableAlias?: string;
@@ -8603,6 +8607,7 @@ export class TableRelationFindAllDTO implements ITableRelationFindAllDTO {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
     guid?: string;
     srcTableName?: string;
     destTableName?: string;
@@ -8622,6 +8627,7 @@ export class TableRelationFindAllDTO implements ITableRelationFindAllDTO {
             this.destTableGUID = _data["destTableGUID"];
             this.srcKey = _data["srcKey"];
             this.destKey = _data["destKey"];
+            this.conditions = _data["conditions"];
             this.guid = _data["guid"];
             this.srcTableName = _data["srcTableName"];
             this.destTableName = _data["destTableName"];
@@ -8641,6 +8647,7 @@ export class TableRelationFindAllDTO implements ITableRelationFindAllDTO {
         data["destTableGUID"] = this.destTableGUID;
         data["srcKey"] = this.srcKey;
         data["destKey"] = this.destKey;
+        data["conditions"] = this.conditions;
         data["guid"] = this.guid;
         data["srcTableName"] = this.srcTableName;
         data["destTableName"] = this.destTableName;
@@ -8653,6 +8660,7 @@ export interface ITableRelationFindAllDTO {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
     guid?: string;
     srcTableName?: string;
     destTableName?: string;
@@ -9725,6 +9733,7 @@ export class CreateTableRelationCommand implements ICreateTableRelationCommand {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
 
     constructor(data?: ICreateTableRelationCommand) {
         if (data) {
@@ -9741,6 +9750,7 @@ export class CreateTableRelationCommand implements ICreateTableRelationCommand {
             this.destTableGUID = _data["destTableGUID"];
             this.srcKey = _data["srcKey"];
             this.destKey = _data["destKey"];
+            this.conditions = _data["conditions"];
         }
     }
 
@@ -9757,6 +9767,7 @@ export class CreateTableRelationCommand implements ICreateTableRelationCommand {
         data["destTableGUID"] = this.destTableGUID;
         data["srcKey"] = this.srcKey;
         data["destKey"] = this.destKey;
+        data["conditions"] = this.conditions;
         return data;
     }
 }
@@ -9766,6 +9777,7 @@ export interface ICreateTableRelationCommand {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
 }
 
 export class UpdateTableRelationCommand implements IUpdateTableRelationCommand {
@@ -9773,6 +9785,8 @@ export class UpdateTableRelationCommand implements IUpdateTableRelationCommand {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
+    applyToExistingReports?: boolean;
     guid?: string;
 
     constructor(data?: IUpdateTableRelationCommand) {
@@ -9790,6 +9804,8 @@ export class UpdateTableRelationCommand implements IUpdateTableRelationCommand {
             this.destTableGUID = _data["destTableGUID"];
             this.srcKey = _data["srcKey"];
             this.destKey = _data["destKey"];
+            this.conditions = _data["conditions"];
+            this.applyToExistingReports = _data["applyToExistingReports"];
             this.guid = _data["guid"];
         }
     }
@@ -9807,6 +9823,8 @@ export class UpdateTableRelationCommand implements IUpdateTableRelationCommand {
         data["destTableGUID"] = this.destTableGUID;
         data["srcKey"] = this.srcKey;
         data["destKey"] = this.destKey;
+        data["conditions"] = this.conditions;
+        data["applyToExistingReports"] = this.applyToExistingReports;
         data["guid"] = this.guid;
         return data;
     }
@@ -9817,6 +9835,8 @@ export interface IUpdateTableRelationCommand {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
+    applyToExistingReports?: boolean;
     guid?: string;
 }
 
@@ -9918,3 +9938,5 @@ function blobToText(blob: any): Observable<string> {
         }
     });
 }
+
+export interface JoinCondition {side:'src'|'dest';column:string;operator:string;kind:'column'|'value';otherSide:'src'|'dest'|null;otherColumn:string|null;values:string[]|null;}

@@ -12,6 +12,7 @@
         "src/app/Projects/Report/create-report/report-viewer/report-preview.spec.ts",
         "src/app/Projects/Report/create-report/charts/report-chart.spec.ts",
         "src/app/Projects/Report/create-report/filters/report-filter.spec.ts",
-        "src/app/Projects/Report/create-report/export/report-export.spec.ts"
+        "src/app/Projects/Report/create-report/export/report-export.spec.ts",
+        "src/app/Projects/Report/source-relations/join-condition.spec.ts"
     ]
 }
