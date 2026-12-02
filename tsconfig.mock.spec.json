@@ -10,6 +10,7 @@
         "src/app/Projects/Report/create-report/select-tables/designer-sources.service.spec.ts",
         "src/app/Projects/Report/create-report/output-design/output-design.spec.ts",
         "src/app/Projects/Report/create-report/report-viewer/report-preview.spec.ts",
-        "src/app/Projects/Report/create-report/charts/report-chart.spec.ts"
+        "src/app/Projects/Report/create-report/charts/report-chart.spec.ts",
+        "src/app/Projects/Report/create-report/filters/report-filter.spec.ts"
     ]
 }

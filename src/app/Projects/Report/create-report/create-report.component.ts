@@ -4,13 +4,13 @@ import {Location} from '@angular/common';
 import {ButtonModule} from 'primeng/button';
 import {LayoutService} from '../../../Shared/layout/service/layout.service';
 import {SelectTablesComponent} from './select-tables/select-tables.component';
-import {ConditionGroupComponent} from './condition-group/condition-group.component';
+import {FilterDesignerComponent} from './filters/filter-designer.component';
 import {OutputDesignComponent} from './output-design/output-design.component';
 import {ChartDesignerComponent} from './charts/chart-designer.component';
 import {ReportViewerComponent} from './report-viewer/report-viewer.component';
 import {ReportClient} from '../../../Services/Report-client';
 
-@Component({selector:'app-create-report',standalone:true,imports:[ButtonModule,RouterLink,SelectTablesComponent,ConditionGroupComponent,OutputDesignComponent,ChartDesignerComponent,ReportViewerComponent],
+@Component({selector:'app-create-report',standalone:true,imports:[ButtonModule,RouterLink,SelectTablesComponent,FilterDesignerComponent,OutputDesignComponent,ChartDesignerComponent,ReportViewerComponent],
 providers:[ReportClient],templateUrl:'./create-report.component.html',styleUrl:'./create-report.component.scss'})
 export class CreateReportComponent implements OnInit {
     ReportGUID:string|null=null;
@@ -18,6 +18,7 @@ export class CreateReportComponent implements OnInit {
     tab=0;
     outputDirty=false;
     chartDirty=false;
+    filterDirty=false;
     message='';
     readonly tabs=[
         {title:'منابع داده',hint:'جدول مبنا و ارتباط‌ها',icon:'pi pi-database'},
@@ -39,7 +40,7 @@ export class CreateReportComponent implements OnInit {
     go(index:number){
         if(index===this.tab)return;
         if(index>0&&!this.ReportGUID)return;
-        if(this.outputDirty||this.chartDirty){this.message='ابتدا تغییرات را ذخیره یا لغو کنید.';return;}
+        if(this.outputDirty||this.chartDirty||this.filterDirty){this.message='ابتدا تغییرات را ذخیره یا لغو کنید.';return;}
         this.message='';this.tab=index;
     }
 }

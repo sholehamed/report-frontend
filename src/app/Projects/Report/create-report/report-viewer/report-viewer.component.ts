@@ -3,14 +3,18 @@ import {FormsModule} from '@angular/forms';
 import {ButtonModule} from 'primeng/button';
 import {Subscription} from 'rxjs';
 import {WidgetViewerComponent} from '../charts/widget-viewer.component';
+import {RuntimeFilterPanelComponent} from '../filters/runtime-filter-panel.component';
+import {RuntimeValue} from '../filters/report-filter.service';
 import {ReportPreviewService,ReportPreview,displayValue} from './report-preview.service';
 
-@Component({selector:'app-report-viewer',standalone:true,imports:[FormsModule,ButtonModule,WidgetViewerComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
+@Component({selector:'app-report-viewer',standalone:true,imports:[FormsModule,ButtonModule,WidgetViewerComponent,RuntimeFilterPanelComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
 export class ReportViewerComponent implements OnChanges,OnDestroy {
     @Input() reportGUID:string|null=null;
     @Input() reportId:string|null=null;
     @Input() showCharts=true;
     chartRefresh=0;
+    appliedFilters:RuntimeValue[]=[];
+    applyFilters(values:RuntimeValue[]){this.appliedFilters=structuredClone(values);this.page=1;this.refresh();}
     get effectiveId(){return this.reportId??this.reportGUID;}
     refresh(){this.chartRefresh++;this.load();}
     result:ReportPreview|null=null;
@@ -18,14 +22,14 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
     readonly display=displayValue;
     private pending?:Subscription;
     constructor(private api:ReportPreviewService){}
-    ngOnChanges(changes:SimpleChanges){if(changes['reportGUID']||changes['reportId']){this.result=null;this.page=1;this.load();}}
+    ngOnChanges(changes:SimpleChanges){if(changes['reportGUID']||changes['reportId']){this.result=null;this.page=1;this.appliedFilters=[];this.load();}}
     ngOnDestroy(){this.pending?.unsubscribe();}
     load(){
         this.pending?.unsubscribe();
         this.result=null;this.error='';
         if(!this.effectiveId){this.loading=false;return;}
         this.loading=true;
-        this.pending=this.api.read(this.effectiveId,this.page,this.pageSize).subscribe({
+        this.pending=this.api.read(this.effectiveId,this.page,this.pageSize,this.appliedFilters).subscribe({
             next:data=>{
                 if(!Array.isArray(data?.columns)||!Array.isArray(data?.data)){this.loading=false;this.error='ساختار پاسخ گزارش معتبر نیست.';return;}
                 if(data.totalPages>0&&this.page>data.totalPages){this.page=data.totalPages;this.load();return;}

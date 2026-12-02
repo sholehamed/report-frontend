@@ -1,0 +1,33 @@
+import {Component,Input,Output,EventEmitter,OnInit,HostListener} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {ButtonModule} from 'primeng/button';
+import {InputTextModule} from 'primeng/inputtext';
+import {firstValueFrom} from 'rxjs';
+import {ConditionTreeComponent} from './condition-tree.component';
+import {ReportFilterService,FilterDesign,FilterDocument,FilterField,RuntimeFilter,FilterControl,newGroup,newId,allowedControls,controlOperators,operators} from './report-filter.service';
+@Component({selector:'app-filter-designer',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,ConditionTreeComponent],templateUrl:'./filter-designer.component.html',styleUrl:'./filter-designer.component.scss'})
+export class FilterDesignerComponent implements OnInit{
+ @Input({required:true}) reportGuid!:string;
+ @Output() dirtyChange=new EventEmitter<boolean>();
+ document:FilterDocument={root:newGroup(),filters:[]};baseline='';revision='';fields:FilterField[]=[];
+ loading=true;saving=false;error='';message='';tab:'fixed'|'runtime'='fixed';
+ constructor(private api:ReportFilterService){}
+ ngOnInit(){void this.load();}
+ @HostListener('window:beforeunload',['$event']) beforeUnload(e:BeforeUnloadEvent){if(this.dirty){e.preventDefault();e.returnValue='';}}
+ get dirty(){return !!this.revision&&JSON.stringify(this.document)!==this.baseline;}
+ get editable(){return !!this.revision&&!this.loading&&!this.saving;}
+ get filterable(){return this.fields.filter(f=>allowedControls(f.type).length>0);}
+ private accept(r:FilterDesign){this.document=structuredClone(r.document);this.baseline=JSON.stringify(this.document);this.revision=r.revision;this.fields=r.fields;this.dirtyChange.emit(false);}
+ async load(){this.loading=true;this.error='';try{this.accept(await firstValueFrom(this.api.design(this.reportGuid)));}catch(e:any){this.error=e?.error?.detail||'دریافت تنظیمات شروط ناموفق بود.';}finally{this.loading=false;}}
+ changed(){this.message='';this.dirtyChange.emit(this.dirty);}
+ reset(){if(!this.editable)return;this.document=JSON.parse(this.baseline);this.error='';this.changed();}
+ field(f:RuntimeFilter){return this.fields.find(x=>x.guid===f.fieldGuid);}
+ controls(f:RuntimeFilter){return allowedControls(this.field(f)?.type??'other');}
+ ops(f:RuntimeFilter){return controlOperators(f.control).map(value=>({value,label:operators.find(o=>o.value===value)?.label??'در فهرست'}));}
+ add(){const source=this.filterable[0];if(!source||!this.editable||this.document.filters.length>=40)return;const control=allowedControls(source.type)[0].value;this.document.filters.push({guid:newId(),fieldGuid:source.guid,label:source.label,control,operator:controlOperators(control)[0],options:[]});this.changed();}
+ changeField(f:RuntimeFilter,id:string){f.fieldGuid=id;f.label=this.field(f)?.label??'';this.changeControl(f,this.controls(f)[0]?.value??'text');}
+ changeControl(f:RuntimeFilter,control:FilterControl){f.control=control;f.operator=controlOperators(control)[0];f.options=[];this.changed();}
+ remove(i:number){this.document.filters.splice(i,1);this.changed();}
+ move(i:number,delta:number){const list=this.document.filters,j=i+delta;if(j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];this.changed();}
+ async save(){if(!this.editable||!this.dirty)return;this.saving=true;this.error='';try{this.accept(await firstValueFrom(this.api.save(this.reportGuid,this.revision,structuredClone(this.document))));this.message='شروط و فیلترها ذخیره شدند.';}catch(e:any){this.error=e?.error?.detail||'ذخیره ناموفق بود؛ تنظیمات را بررسی کنید.';}finally{this.saving=false;}}
+}
