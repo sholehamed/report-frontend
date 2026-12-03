@@ -5,7 +5,7 @@ import {InputTextModule} from 'primeng/inputtext';
 import {DialogModule} from 'primeng/dialog';
 import {DragDropModule,CdkDragDrop,moveItemInArray} from '@angular/cdk/drag-drop';
 import {DiagramCanvasComponent} from '../query-designer/diagram-canvas.component';
-import {DiagramNode} from '../query-designer/semantic-source.service';
+import {DiagramNode,SemanticItem} from '../query-designer/semantic-source.service';
 import {firstValueFrom} from 'rxjs';
 import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaKind,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue} from './output-design.service';
 
@@ -13,6 +13,8 @@ import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,Outp
 export class OutputDesignComponent implements OnInit {
     @Input({required:true}) reportGuid!:string;
     @Input() sourceBusy=false;
+    @Input() manualSource:SemanticItem|null=null;
+    @Output() manualCancelled=new EventEmitter<void>();
     nodes:DiagramNode[]=[];
     diagramBusy=false;
     setDiagramBusy(value:boolean){this.diagramBusy=value;this.dirtyChange.emit(this.dirty||this.diagramBusy);}
