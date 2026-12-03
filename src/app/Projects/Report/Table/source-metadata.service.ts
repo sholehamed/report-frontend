@@ -5,6 +5,7 @@ import { environment } from '../../../../environments/environment';
 export interface SourceColumn {
     columnName: string;
     dataType: string;
+    systemTypeId?: number;
     isPrimaryKey: boolean;
 }
 export interface SqlSourceInfo {

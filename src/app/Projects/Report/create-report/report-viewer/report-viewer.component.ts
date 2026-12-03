@@ -32,7 +32,7 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
     }
     chartRefresh=0;
     appliedFilters:RuntimeValue[]=[];
-    applyFilters(values:RuntimeValue[]){this.appliedFilters=structuredClone(values);this.page=1;this.refresh();}
+    applyFilters(values:RuntimeValue[]){this.cancelExport();this.appliedFilters=structuredClone(values);this.page=1;this.refresh();}
     get effectiveId(){return this.reportId??this.reportGUID;}
     refresh(){this.chartRefresh++;this.load();}
     result:ReportPreview|null=null;
