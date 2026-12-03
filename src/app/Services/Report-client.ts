@@ -7102,6 +7102,9 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
     parentTableFaName?: string | undefined;
     isActive?: boolean;
     guid?: string;
+    conditionSummary?: string;
+    sourceLabel?: string;
+    sourcePath?: string;
     childTableAlias?: string;
     childColumnName?: string;
     parentColumnName?: string;
@@ -7124,6 +7127,9 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
             this.parentTableFaName = _data["parentTableFaName"];
             this.isActive = _data["isActive"];
             this.guid = _data["guid"];
+            this.conditionSummary = _data["conditionSummary"];
+            this.sourceLabel = _data["sourceLabel"];
+            this.sourcePath = _data["sourcePath"];
             this.childTableAlias = _data["childTableAlias"];
             this.childColumnName = _data["childColumnName"];
             this.parentColumnName = _data["parentColumnName"];
@@ -7146,6 +7152,9 @@ export class ReportTableFindByReportDTO implements IReportTableFindByReportDTO {
         data["parentTableFaName"] = this.parentTableFaName;
         data["isActive"] = this.isActive;
         data["guid"] = this.guid;
+        data["conditionSummary"] = this.conditionSummary;
+        data["sourceLabel"] = this.sourceLabel;
+        data["sourcePath"] = this.sourcePath;
         data["childTableAlias"] = this.childTableAlias;
         data["childColumnName"] = this.childColumnName;
         data["parentColumnName"] = this.parentColumnName;
@@ -7161,6 +7170,9 @@ export interface IReportTableFindByReportDTO {
     parentTableFaName?: string | undefined;
     isActive?: boolean;
     guid?: string;
+    conditionSummary?: string;
+    sourceLabel?: string;
+    sourcePath?: string;
     childTableAlias?: string;
     childColumnName?: string;
     parentColumnName?: string;
@@ -8413,6 +8425,10 @@ export class CreateTableCommand implements ICreateTableCommand {
     keyName?: string;
     schema?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
     fields?: { columnName: string; label: string }[];
 
     constructor(data?: ICreateTableCommand) {
@@ -8432,6 +8448,10 @@ export class CreateTableCommand implements ICreateTableCommand {
             this.keyName = _data["keyName"];
             this.schema = _data["schema"];
             this.categoryGUID = _data["categoryGUID"];
+            this.enableSoftDeleteFilter = _data["enableSoftDeleteFilter"];
+            this.softDeleteColumn = _data["softDeleteColumn"];
+            this.enableOrgLocationFilter = _data["enableOrgLocationFilter"];
+            this.orgLocationColumn = _data["orgLocationColumn"];
             this.fields = _data["fields"];
         }
     }
@@ -8451,6 +8471,10 @@ export class CreateTableCommand implements ICreateTableCommand {
         data["keyName"] = this.keyName;
         data["schema"] = this.schema;
         data["categoryGUID"] = this.categoryGUID;
+        data["enableSoftDeleteFilter"] = this.enableSoftDeleteFilter;
+        data["softDeleteColumn"] = this.softDeleteColumn;
+        data["enableOrgLocationFilter"] = this.enableOrgLocationFilter;
+        data["orgLocationColumn"] = this.orgLocationColumn;
         data["fields"] = this.fields;
         return data;
     }
@@ -8463,6 +8487,10 @@ export interface ICreateTableCommand {
     keyName?: string;
     schema?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
     fields?: { columnName: string; label: string }[];
 }
 
@@ -8474,6 +8502,11 @@ export class UpdateTableCommand implements IUpdateTableCommand {
     schema?: string;
     guid?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
+    updateSystemFilters?: boolean;
     fields?: { columnName: string; label: string }[];
 
     constructor(data?: IUpdateTableCommand) {
@@ -8494,6 +8527,11 @@ export class UpdateTableCommand implements IUpdateTableCommand {
             this.schema = _data["schema"];
             this.guid = _data["guid"];
             this.categoryGUID = _data["categoryGUID"];
+            this.enableSoftDeleteFilter = _data["enableSoftDeleteFilter"];
+            this.softDeleteColumn = _data["softDeleteColumn"];
+            this.enableOrgLocationFilter = _data["enableOrgLocationFilter"];
+            this.orgLocationColumn = _data["orgLocationColumn"];
+            this.updateSystemFilters = _data["updateSystemFilters"];
             this.fields = _data["fields"];
         }
     }
@@ -8514,6 +8552,11 @@ export class UpdateTableCommand implements IUpdateTableCommand {
         data["schema"] = this.schema;
         data["guid"] = this.guid;
         data["categoryGUID"] = this.categoryGUID;
+        data["enableSoftDeleteFilter"] = this.enableSoftDeleteFilter;
+        data["softDeleteColumn"] = this.softDeleteColumn;
+        data["enableOrgLocationFilter"] = this.enableOrgLocationFilter;
+        data["orgLocationColumn"] = this.orgLocationColumn;
+        data["updateSystemFilters"] = this.updateSystemFilters;
         data["fields"] = this.fields;
         return data;
     }
@@ -8527,6 +8570,11 @@ export interface IUpdateTableCommand {
     schema?: string;
     guid?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
+    updateSystemFilters?: boolean;
     fields?: { columnName: string; label: string }[];
 }
 
@@ -8538,6 +8586,10 @@ export class TableFindByIdDTO implements ITableFindByIdDTO {
     schema?: string;
     guid?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
 
     constructor(data?: ITableFindByIdDTO) {
         if (data) {
@@ -8557,6 +8609,10 @@ export class TableFindByIdDTO implements ITableFindByIdDTO {
             this.schema = _data["schema"];
             this.guid = _data["guid"];
             this.categoryGUID = _data["categoryGUID"];
+            this.enableSoftDeleteFilter = _data["enableSoftDeleteFilter"];
+            this.softDeleteColumn = _data["softDeleteColumn"];
+            this.enableOrgLocationFilter = _data["enableOrgLocationFilter"];
+            this.orgLocationColumn = _data["orgLocationColumn"];
         }
     }
 
@@ -8576,6 +8632,10 @@ export class TableFindByIdDTO implements ITableFindByIdDTO {
         data["schema"] = this.schema;
         data["guid"] = this.guid;
         data["categoryGUID"] = this.categoryGUID;
+        data["enableSoftDeleteFilter"] = this.enableSoftDeleteFilter;
+        data["softDeleteColumn"] = this.softDeleteColumn;
+        data["enableOrgLocationFilter"] = this.enableOrgLocationFilter;
+        data["orgLocationColumn"] = this.orgLocationColumn;
         return data;
     }
 }
@@ -8588,6 +8648,10 @@ export interface ITableFindByIdDTO {
     schema?: string;
     guid?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
 }
 
 export class TableRelationFindAllDTO implements ITableRelationFindAllDTO {
@@ -8595,6 +8659,7 @@ export class TableRelationFindAllDTO implements ITableRelationFindAllDTO {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
     guid?: string;
     srcTableName?: string;
     destTableName?: string;
@@ -8614,6 +8679,7 @@ export class TableRelationFindAllDTO implements ITableRelationFindAllDTO {
             this.destTableGUID = _data["destTableGUID"];
             this.srcKey = _data["srcKey"];
             this.destKey = _data["destKey"];
+            this.conditions = _data["conditions"];
             this.guid = _data["guid"];
             this.srcTableName = _data["srcTableName"];
             this.destTableName = _data["destTableName"];
@@ -8633,6 +8699,7 @@ export class TableRelationFindAllDTO implements ITableRelationFindAllDTO {
         data["destTableGUID"] = this.destTableGUID;
         data["srcKey"] = this.srcKey;
         data["destKey"] = this.destKey;
+        data["conditions"] = this.conditions;
         data["guid"] = this.guid;
         data["srcTableName"] = this.srcTableName;
         data["destTableName"] = this.destTableName;
@@ -8645,6 +8712,7 @@ export interface ITableRelationFindAllDTO {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
     guid?: string;
     srcTableName?: string;
     destTableName?: string;
@@ -8652,6 +8720,7 @@ export interface ITableRelationFindAllDTO {
 
 export class TableRelationGetRelationsDTO implements ITableRelationGetRelationsDTO {
     hash?: string;
+    displayPath?: string;
     path?: string;
     level?: number;
     start?: string;
@@ -8669,6 +8738,7 @@ export class TableRelationGetRelationsDTO implements ITableRelationGetRelationsD
     init(_data?: any) {
         if (_data) {
             this.hash = _data["hash"];
+            this.displayPath = _data["displayPath"];
             this.path = _data["path"];
             this.level = _data["level"];
             this.start = _data["start"];
@@ -8690,6 +8760,7 @@ export class TableRelationGetRelationsDTO implements ITableRelationGetRelationsD
     toJSON(data?: any) {
         data = typeof data === 'object' ? data : {};
         data["hash"] = this.hash;
+        data["displayPath"] = this.displayPath;
         data["path"] = this.path;
         data["level"] = this.level;
         data["start"] = this.start;
@@ -8704,6 +8775,7 @@ export class TableRelationGetRelationsDTO implements ITableRelationGetRelationsD
 
 export interface ITableRelationGetRelationsDTO {
     hash?: string;
+    displayPath?: string;
     path?: string;
     level?: number;
     start?: string;
@@ -9713,6 +9785,7 @@ export class CreateTableRelationCommand implements ICreateTableRelationCommand {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
 
     constructor(data?: ICreateTableRelationCommand) {
         if (data) {
@@ -9729,6 +9802,7 @@ export class CreateTableRelationCommand implements ICreateTableRelationCommand {
             this.destTableGUID = _data["destTableGUID"];
             this.srcKey = _data["srcKey"];
             this.destKey = _data["destKey"];
+            this.conditions = _data["conditions"];
         }
     }
 
@@ -9745,6 +9819,7 @@ export class CreateTableRelationCommand implements ICreateTableRelationCommand {
         data["destTableGUID"] = this.destTableGUID;
         data["srcKey"] = this.srcKey;
         data["destKey"] = this.destKey;
+        data["conditions"] = this.conditions;
         return data;
     }
 }
@@ -9754,6 +9829,7 @@ export interface ICreateTableRelationCommand {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
 }
 
 export class UpdateTableRelationCommand implements IUpdateTableRelationCommand {
@@ -9761,6 +9837,8 @@ export class UpdateTableRelationCommand implements IUpdateTableRelationCommand {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
+    applyToExistingReports?: boolean;
     guid?: string;
 
     constructor(data?: IUpdateTableRelationCommand) {
@@ -9778,6 +9856,8 @@ export class UpdateTableRelationCommand implements IUpdateTableRelationCommand {
             this.destTableGUID = _data["destTableGUID"];
             this.srcKey = _data["srcKey"];
             this.destKey = _data["destKey"];
+            this.conditions = _data["conditions"];
+            this.applyToExistingReports = _data["applyToExistingReports"];
             this.guid = _data["guid"];
         }
     }
@@ -9795,6 +9875,8 @@ export class UpdateTableRelationCommand implements IUpdateTableRelationCommand {
         data["destTableGUID"] = this.destTableGUID;
         data["srcKey"] = this.srcKey;
         data["destKey"] = this.destKey;
+        data["conditions"] = this.conditions;
+        data["applyToExistingReports"] = this.applyToExistingReports;
         data["guid"] = this.guid;
         return data;
     }
@@ -9805,6 +9887,8 @@ export interface IUpdateTableRelationCommand {
     destTableGUID?: string;
     srcKey?: string;
     destKey?: string;
+    conditions?: JoinCondition[];
+    applyToExistingReports?: boolean;
     guid?: string;
 }
 
@@ -9906,3 +9990,5 @@ function blobToText(blob: any): Observable<string> {
         }
     });
 }
+
+export interface JoinCondition {side:'src'|'dest';column:string;operator:string;kind:'column'|'value';otherSide:'src'|'dest'|null;otherColumn:string|null;values:string[]|null;}

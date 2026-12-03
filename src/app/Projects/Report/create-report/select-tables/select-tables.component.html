@@ -1,57 +1,29 @@
-<div class="source-workspace">
-    <aside class="source-browser">
-        <header class="pane-title"><div><strong>منابع قابل انتخاب</strong><small>فقط منابع مجاز نقش جاری</small></div><p-button icon="pi pi-refresh" ariaLabel="بازخوانی منابع" [text]="true" severity="secondary" (onClick)="loadSources()" [disabled]="loading"/></header>
-        <div class="source-filters">
-            <label for="catalog">کاتالوگ</label>
-            <select id="catalog" class="p-inputtext w-full" [(ngModel)]="catalogId" (ngModelChange)="loadSources()" [disabled]="loading||saving">
-                <option value="">انتخاب کاتالوگ</option>
-                @for(c of catalogs;track c.guid){<option [value]="c.guid">{{c.faName}} — {{c.enName}}</option>}
-            </select>
-            <label for="source-search">جستجوی منبع</label>
-            <input pInputText id="source-search" class="w-full" [(ngModel)]="search" placeholder="نام جدول یا View"/>
-        </div>
-        <div class="source-list">
-            @if(loading){<p class="muted"><i class="pi pi-spin pi-spinner"></i> دریافت منابع...</p>}
-            @else if(!visibleSources.length){<p class="muted">منبع مجازی مطابق جستجو وجود ندارد.</p>}
-            @for(s of visibleSources;track s.guid){
-                <button class="source-row" type="button" (click)="add(s)" [disabled]="saving">
-                    <i class="pi pi-table source-symbol"></i><span><strong>{{s.name||s.enName}}</strong><bdi dir="ltr">{{s.schema}}.{{s.enName}}</bdi></span><i class="pi pi-plus add-symbol"></i>
-                </button>
-            }
-        </div>
-    </aside>
-    <section class="source-canvas">
-        <header class="pane-title"><div><strong>منابع گزارش</strong><small>{{selectedSources.length}} منبع اضافه شده</small></div></header>
-        @if(error){<p class="error" role="alert">{{error}}</p>}
-        @if(notice){<p class="muted" role="status">{{notice}}</p>}
-        @if(selectedLoading){<p class="muted">در حال دریافت...</p>}
-        @else if(!selectedSources.length){
-            <div class="empty"><i class="pi pi-database"></i><h3>جدول یا نمای مبنا را انتخاب کنید</h3><p>از فهرست منابع روی علامت افزودن کلیک کنید. بعد از ثبت گزارش، می‌توانید منابع مرتبط را نیز اضافه کنید.</p></div>
-        }
-        @for(s of selectedSources;track $index;let i=$index){
-            <div class="selected-source" [style.margin-inline-start.rem]="0.75+((s.level||1)-1)*0.7"><span class="source-symbol"><i class="pi pi-table"></i></span><div><strong>{{s.parentTableFaName||s.parentTableEnName}}</strong><bdi dir="ltr">{{s.parentTableAlias}}</bdi>@if(s.childTableAlias){<bdi dir="ltr" class="join-label">{{s.childTableAlias}}.{{s.childColumnName}} = {{s.parentTableAlias}}.{{s.parentColumnName}}</bdi>}</div><span class="source-kind">{{(s.level||1)===1?'منبع مبنا':'INNER JOIN'}}</span></div>
-        }
-        @if(selectedSources.length){<p class="muted instruction"><i class="pi pi-info-circle"></i> برای انتخاب فیلد، گروه‌بندی و محاسبات وارد بخش «ستون‌ها و محاسبات» شوید.</p>}
-    </section>
-</div>
-<p-dialog header="ایجاد گزارش با منبع انتخابی" [(visible)]="rootDialog" [modal]="true" [style]="{width:'min(32rem,95vw)'}">
-    <div dir="rtl" class="dialog-form"><p>منبع مبنا: <strong>{{target?.name}}</strong></p><label for="report-name">عنوان گزارش</label><input id="report-name" pInputText [(ngModel)]="name" maxlength="256" placeholder="مثلاً آمار کارکنان" (keyup.enter)="create()"/>
-    @if(error){<p class="error">{{error}}</p>}
-    <p-button label="ایجاد گزارش" icon="pi pi-check" [loading]="saving" [disabled]="!name.trim()" (onClick)="create()"/></div>
+<aside class="source-browser" dir="rtl">
+ <header class="pane-title"><div><strong>منابع اطلاعاتی</strong><small>منابع قابل استفاده شما</small></div><p-button icon="pi pi-refresh" ariaLabel="بازخوانی منابع" [text]="true" severity="secondary" (onClick)="loadSources()" [disabled]="loading||saving"/></header>
+ <div class="source-filters">
+  <label for="catalog">مجموعه اطلاعات</label>
+  <select id="catalog" class="p-inputtext w-full" [(ngModel)]="catalogId" (ngModelChange)="loadSources()" [disabled]="loading||saving"><option value="">انتخاب مجموعه</option>@for(c of catalogs;track c.guid){<option [value]="c.guid">{{c.name}}</option>}</select>
+  <label for="source-search">جستجوی منبع</label><input pInputText id="source-search" class="w-full" [(ngModel)]="search" placeholder="عنوان منبع"/>
+ </div>
+ @if(error){<p class="error" role="alert">{{error}}</p>}
+ @if(notice){<p class="muted" role="status">{{notice}}</p>}
+ @if(locked){<p class="muted">ابتدا تغییرات ستون‌ها را ذخیره یا لغو کنید.</p>}
+ <div class="source-list">
+  @if(loading){<p class="muted">دریافت منابع...</p>}
+  @else if(!visibleSources.length){<p class="muted">منبعی یافت نشد.</p>}
+  @for(s of visibleSources;track s.guid){<button class="source-row" type="button" (click)="add(s)" [disabled]="locked||saving||pathLoading"><i class="pi pi-table source-symbol"></i><span><strong>{{s.name}}</strong></span><i class="pi pi-plus add-symbol"></i></button>}
+ </div>
+</aside>
+<p-dialog header="ایجاد گزارش" [(visible)]="rootDialog" [modal]="true" [style]="{width:'min(32rem,95vw)'}">
+ <div dir="rtl" class="dialog-form"><p>منبع اصلی: <strong>{{target?.name}}</strong></p><label for="report-name">عنوان گزارش</label><input id="report-name" pInputText [(ngModel)]="name" maxlength="256" placeholder="مثلاً آمار کارکنان" (keyup.enter)="create()"/>
+ @if(error){<p class="error">{{error}}</p>}<p-button label="ایجاد گزارش" icon="pi pi-check" [loading]="saving" [disabled]="!name.trim()||locked" (onClick)="create()"/></div>
 </p-dialog>
 <p-dialog header="افزودن منبع مرتبط" [(visible)]="pathDialog" [modal]="true" [style]="{width:'min(48rem,95vw)'}">
-    <div dir="rtl" class="dialog-form">
-        <p>منبع مقصد: <strong>{{target?.name||target?.enName}}</strong></p>
-        @if(pathLoading){<p class="muted"><i class="pi pi-spin pi-spinner"></i> در حال یافتن مسیرها...</p>}
-        @else if(pathError){<p class="error" role="alert">{{pathError}}</p>}
-        @else if(!paths.length){<p class="muted">مسیر جدیدی از منابع فعلی به این منبع ثبت نشده است. اگر قبلاً اضافه نشده، مدیر باید رابطه ستون‌ها را در «مدیریت روابط منابع» ثبت کند.</p>}
-        @else {
-            <p class="muted">{{paths.length}} مسیر یافت شد. مسیر موردنظر را انتخاب کنید؛ روابط به شکل INNER JOIN اضافه می‌شوند.</p>
-            @for(p of paths;track p.hash){
-                <div class="path-row"><div><small>{{p.level}} ارتباط</small><bdi dir="ltr">{{p.path}}</bdi></div><p-button label="افزودن مسیر" size="small" [disabled]="saving" (onClick)="choosePath(p)"/></div>
-            }
-        }
-        <p-button label="بازخوانی مسیرها" icon="pi pi-refresh" severity="secondary" [outlined]="true" [disabled]="pathLoading||saving" (onClick)="loadPaths()"/>
-        <small>در رابطه یک‌به‌چند ممکن است تعداد ردیف‌ها افزایش پیدا کند؛ برای شمارش افراد یکتا COUNT DISTINCT را انتخاب کنید.</small>
-    </div>
+ <div dir="rtl" class="dialog-form"><p>منبع مقصد: <strong>{{target?.name}}</strong></p>
+  @if(pathLoading){<p class="muted">در حال یافتن ارتباط‌ها...</p>}
+  @else if(pathError){<p class="error" role="alert">{{pathError}}</p>}
+  @else if(!paths.length){<p class="muted">ارتباط جدیدی برای این منبع یافت نشد. از مدیر منابع بخواهید ارتباط لازم را تعریف کند.</p>}
+  @else{@for(p of paths;track p.hash){<div class="path-row"><div><strong class="relation-title">{{p.title}}</strong><small>{{p.level}} ارتباط</small></div><p-button label="افزودن" size="small" [disabled]="locked||saving" (onClick)="choosePath(p)"/></div>}}
+  <p-button label="بازخوانی" icon="pi pi-refresh" severity="secondary" [outlined]="true" [disabled]="pathLoading||saving" (onClick)="loadPaths()"/>
+ </div>
 </p-dialog>

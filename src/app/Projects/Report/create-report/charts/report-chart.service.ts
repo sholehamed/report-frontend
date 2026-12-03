@@ -2,10 +2,11 @@ import {Injectable,Inject} from '@angular/core';
 import {HttpClient,HttpParams} from '@angular/common/http';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 
+import {RuntimeValue} from '../filters/report-filter.service';
 export type ChartKind='bar'|'horizontal'|'line'|'pie'|'doughnut'|'stacked'|'kpi';
 export interface ChartDefinition {guid:string;title:string;type:ChartKind;dimensionGuid:string|null;measureGuids:string[];showLegend:boolean;showValues:boolean}
 export interface ChartColumn {outputGuid:string;name:string;persianName:string;isNumeric:boolean}
-export interface ChartDesign {revision:string;columns:ChartColumn[];charts:ChartDefinition[]}
+export interface ChartDesign {revision:string;columns:ChartColumn[];charts:ChartDefinition[];hiddenColumnCount?:number}
 export interface ChartSeries {label:string;values:(number|null)[]}
 export interface ChartData {definition:ChartDefinition;labels:string[];series:ChartSeries[];error:string|null}
 export const chartKinds:{value:ChartKind;label:string;icon:string}[]=[
@@ -39,5 +40,5 @@ export class ReportChartService {
     design(id:string){return this.http.get<ChartDesign>(this.url+'/ChartDesign/'+encodeURIComponent(id));}
     save(id:string,revision:string,charts:ChartDefinition[]){return this.http.put<ChartDesign>(this.url+'/ChartDesign',{reportGuid:id,revision,charts});}
     preview(id:string,chart:ChartDefinition){return this.http.post<ChartData>(this.url+'/ChartPreview/'+encodeURIComponent(id),chart);}
-    read(id:string,chartId?:string|null){return this.http.get<ChartData[]>(this.url+'/Charts/'+encodeURIComponent(id),{params:chartId?new HttpParams().set('chartGuid',chartId):new HttpParams()});}
+    read(id:string,chartId?:string|null,filters?:RuntimeValue[]){if(filters)return this.http.post<ChartData[]>(this.url+'/Charts/'+encodeURIComponent(id),{chartGuid:chartId??null,filters});return this.http.get<ChartData[]>(this.url+'/Charts/'+encodeURIComponent(id),{params:chartId?new HttpParams().set('chartGuid',chartId):new HttpParams()});}
 }
