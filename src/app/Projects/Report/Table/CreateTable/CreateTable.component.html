@@ -91,13 +91,45 @@
             @if (inspectionError) { <p class="text-red-500 mt-3" role="alert">{{ inspectionError }}</p> }
             @if (verifiedSource && sourceInfo; as info) {
                 <div class="grid grid-cols-12 gap-3 mt-4">
-                    <div class="col-span-12 md:col-span-4 border border-surface rounded p-3"><small>نوع منبع</small><div class="font-semibold">{{info.objectType}}</div></div>
-                    <div class="col-span-12 md:col-span-4 border border-surface rounded p-3"><small>حذف منطقی</small><div class="font-semibold">{{info.softDeleteColumnName || 'ستون یافت نشد'}}</div></div>
-                    <div class="col-span-12 md:col-span-4 border border-surface rounded p-3"><small>محدودیت سازمان</small><div class="font-semibold">{{info.orgColumnName || 'ستون یافت نشد'}}</div></div>
+                    <div class="col-span-12 border border-surface rounded p-3"><small>نوع منبع</small><div class="font-semibold">{{info.objectType}}</div></div>
+                    <div class="col-span-12 md:col-span-6 border border-surface rounded p-3">
+                        <h5 class="font-semibold mb-2">فیلتر حذف منطقی</h5>
+                        <label for="soft-mode" class="block mb-1 text-sm">روش اعمال</label>
+                        <select id="soft-mode" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [ngModel]="softMode" (ngModelChange)="changeSoftMode($event)" [disabled]="saving">
+                            <option value="auto">تشخیص خودکار (رفتار قبلی)</option><option value="column">انتخاب ستون</option><option value="off">غیرفعال</option>
+                        </select>
+                        @if(softMode==='auto'){<p class="text-sm text-muted-color mt-2">ستون تشخیص‌داده‌شده: {{info.softDeleteColumnName || 'وجود ندارد'}}</p>}
+                        @if(softMode==='column'){
+                            <label for="soft-column" class="block mt-3 mb-1 text-sm">ستون حذف منطقی (bit)</label>
+                            <select id="soft-column" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [(ngModel)]="CreateTableCommand.softDeleteColumn" [disabled]="saving">
+                                <option [ngValue]="null">انتخاب ستون</option>@for(col of softColumns;track col.columnName){<option [ngValue]="col.columnName">{{col.columnName}}</option>}
+                            </select>
+                            @if(!softColumns.length){<small class="text-red-500">ستون سازگار یافت نشد.</small>}
+                        }
+                        @if(softMode==='off'){<p class="text-sm text-orange-500 mt-2">رکوردهای حذف‌شده نیز ممکن است در گزارش‌ها نمایش داده شوند.</p>}
+                    </div>
+                    <div class="col-span-12 md:col-span-6 border border-surface rounded p-3">
+                        <h5 class="font-semibold mb-2">محدودیت سازمانی</h5>
+                        <label for="org-mode" class="block mb-1 text-sm">روش اعمال</label>
+                        <select id="org-mode" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [ngModel]="orgMode" (ngModelChange)="changeOrgMode($event)" [disabled]="saving">
+                            <option value="auto">تشخیص خودکار (رفتار قبلی)</option><option value="column">انتخاب ستون</option><option value="off">غیرفعال</option>
+                        </select>
+                        @if(orgMode==='auto'){<p class="text-sm text-muted-color mt-2">ستون تشخیص‌داده‌شده: {{info.orgColumnName || 'وجود ندارد'}}</p>}
+                        @if(orgMode==='column'){
+                            <label for="org-column" class="block mt-3 mb-1 text-sm">ستون سازمانی (uniqueidentifier)</label>
+                            <select id="org-column" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [(ngModel)]="CreateTableCommand.orgLocationColumn" [disabled]="saving">
+                                <option [ngValue]="null">انتخاب ستون</option>@for(col of orgColumns;track col.columnName){<option [ngValue]="col.columnName">{{col.columnName}}</option>}
+                            </select>
+                            @if(!orgColumns.length){<small class="text-red-500">ستون سازگار یافت نشد.</small>}
+                        }
+                        @if(orgMode==='off'){<p class="text-sm text-red-500 mt-2">هشدار: محدودیت سازمانی این منبع اعمال نمی‌شود. فقط برای منابع مشترک یا دارای کنترل دسترسی مستقل استفاده کنید.</p>}
+                    </div>
                 </div>
-                @if (info.objectType === 'View' && !info.orgColumnName) {
-                    <p class="mt-3 text-sm text-orange-500">این View ستون سازمان ندارد؛ تعریف SQL آن باید محدودیت‌های موردنیاز را رعایت کند.</p>
+                @if(info.objectType==='View' && (orgMode==='off'||orgMode==='auto'&&!info.orgColumnName)){
+                    <p class="mt-3 text-sm text-orange-500">تعریف SQL این View باید محدودیت‌های سازمانی موردنیاز را رعایت کند.</p>
                 }
+                @if(!validPolicies){<p class="text-red-500 mt-2 text-sm">ستون تنظیم‌شده وجود ندارد یا نوع آن معتبر نیست؛ قبل از ذخیره اصلاح کنید.</p>}
+                @if(ChangePage){<p class="text-sm text-orange-500 mt-2">تغییر این تنظیمات روی تمام گزارش‌های استفاده‌کننده از منبع اثر می‌گذارد.</p>}
                 <div class="flex flex-wrap items-center justify-between gap-3 mt-4">
                     <div>
                         <h4 class="font-semibold">ثبت فیلدهای منبع</h4>

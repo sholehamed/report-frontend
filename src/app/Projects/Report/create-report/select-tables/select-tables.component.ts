@@ -1,261 +1,93 @@
-import { IUserRoleGetCurrentUserRolesDTO } from './../../../../Services/api-client';
-import { FormsModule } from '@angular/forms';
-import { DragDropModule } from 'primeng/dragdrop';
-import { PanelModule } from 'primeng/panel';
-import { ScrollPanelModule } from 'primeng/scrollpanel';
-import { StepperModule } from 'primeng/stepper';
-import { TableClient, TableFindAllDTO, SqlDatabaseClient, SqlDatabaseFindAllDTO, ReportClient, ReportTableClient, ReportTableFindByReportDTO, ReportFieldClient, ReportFieldUpdateIsActiveCommand, ReportFieldUpdateAllIsActiveCommand, TableRelationClient, ReportCreateFromDesignerCommand, TableRelationGetRelationsDTO, ReportTableInsertRelationsCommand } from './../../../../Services/Report-client';
-import { SplitterModule } from 'primeng/splitter';
-import { NgClass, NgFor, NgIf } from '@angular/common';
-import { AccordionModule } from 'primeng/accordion';
-import { Component, EventEmitter, Input, input, Output } from '@angular/core';
-import { QueryBuilderComponent } from "../query-builder/query-builder.component";
-import { DialogModule } from 'primeng/dialog';
-import { InputStringComponent } from "../../../../Shared/Components/input-string/input-string.component";
-import { CheckboxComponent } from "../../../../Shared/Components/checkbox/checkbox.component";
-import { ButtonModule } from 'primeng/button';
-import { TabsModule } from 'primeng/tabs';
-import { DesignerSourcesService } from './designer-sources.service';
+import {Component,Input,Output,EventEmitter,OnInit} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {ButtonModule} from 'primeng/button';
+import {DialogModule} from 'primeng/dialog';
+import {InputTextModule} from 'primeng/inputtext';
+import {firstValueFrom} from 'rxjs';
+import {ReportClient,ReportTableClient,ReportCreateFromDesignerCommand,ReportTableInsertRelationsCommand} from '../../../../Services/Report-client';
+import {SemanticSourceService,SemanticItem,SemanticPath} from '../query-designer/semantic-source.service';
 
-
-
-
-
-@Component({
-  selector: 'app-select-tables',
-  imports: [SplitterModule, TabsModule, PanelModule, NgClass, NgIf, ButtonModule, DialogModule, FormsModule, AccordionModule, FormsModule, NgFor, ScrollPanelModule, DragDropModule, QueryBuilderComponent, InputStringComponent, CheckboxComponent],
-  providers: [TableClient, TableRelationClient, SqlDatabaseClient, ReportClient, ReportTableClient, ReportFieldClient
-
-
-  ],
-  templateUrl: './select-tables.component.html',
-  styleUrl: './select-tables.component.scss',
-  standalone: true
-})
-export class SelectTablesComponent {
-
-  ShowPanel = true;
-  visible = false;
-  SelectPathVisible = false;
-  Databases: (SqlDatabaseFindAllDTO & {Tables?: TableFindAllDTO[]; loading?:boolean; error?:string})[] = [];
-  activeCatalog = '';
-  catalogsLoading = true;
-  Query = "";
-  sourceError = "";
-  fieldError = "";
-  tabIndex: any = 0;
-  @Input() reportGUID: any;
-  @Output() OnCreateReport = new EventEmitter();
-  constructor(
-    private TableRelationClient: TableRelationClient,
-    private TableClient: TableClient,
-    private SqlDatabaseClient: SqlDatabaseClient,
-    private ReportClient: ReportClient,
-    private ReportTableClient: ReportTableClient,
-    private ReportFieldClient: ReportFieldClient,
-    private designerSources: DesignerSourcesService
-  ) {
-
-    this.LoadDatabases();
-
-  }
-
-  ngOnInit(): void {
-    if (this.reportGUID != null && this.reportGUID != '') {
-      this.RefreshQuery();
+@Component({selector:'app-select-tables',standalone:true,imports:[FormsModule,ButtonModule,DialogModule,InputTextModule],
+providers:[ReportClient,ReportTableClient],templateUrl:'./select-tables.component.html',styleUrl:'./select-tables.component.scss'})
+export class SelectTablesComponent implements OnInit {
+    @Input() reportGUID:string|null=null;
+    @Input() locked=false;
+    @Output() sourcesChanged=new EventEmitter<void>();
+    @Output() busyChange=new EventEmitter<boolean>();
+    @Output() OnCreateReport=new EventEmitter<{guid:string;name:string}>();
+    catalogs:SemanticItem[]=[];
+    sources:SemanticItem[]=[];
+    catalogId='';
+    search='';
+    loading=false;
+    saving=false;
+    error='';
+    target:SemanticItem|null=null;
+    name='';
+    rootDialog=false;
+    pathDialog=false;
+    paths:SemanticPath[]=[];
+    pathError='';
+    pathLoading=false;
+    notice='';
+    private version=0;
+    constructor(private sourceApi:SemanticSourceService,private reportApi:ReportClient,
+        private tableApi:ReportTableClient){}
+    ngOnInit(){void this.initialize();}
+    async initialize(){
+        this.loading=true;this.error='';
+        try{
+            this.catalogs=await firstValueFrom(this.sourceApi.catalogs());
+            this.catalogId=this.catalogs[0]?.guid??'';
+            
+            if(this.catalogId)await this.loadSources();else this.loading=false;
+        }catch{this.error='دریافت اطلاعات اولیه ناموفق بود.';this.loading=false;}
     }
-  }
-
-  LoadDatabases() {
-    this.catalogsLoading = true;
-    this.sourceError = '';
-    this.SqlDatabaseClient.sqlDatabaseFindAll().subscribe({
-      next: data => {
-        this.Databases = data ?? [];
-        this.activeCatalog = this.Databases[0]?.guid ?? '';
-        this.catalogsLoading = false;
-        if (this.activeCatalog) this.LoadTables(this.activeCatalog);
-      },
-      error: () => { this.catalogsLoading = false; this.sourceError = 'دریافت کاتالوگ‌ها ناموفق بود.'; }
-    });
-  }
-
-  onCatalogChange(value: string | number | string[] | number[] | undefined): void {
-    this.activeCatalog = typeof value === 'string' ? value : '';
-    if (this.activeCatalog) this.LoadTables(this.activeCatalog);
-  }
-
-  LoadTables(catalogGuid: string): void {
-    const database = this.Databases.find(d=>d.guid===catalogGuid);
-    if (!database || database.loading) return;
-    database.loading = true;
-    database.error = '';
-    database.Tables = undefined;
-    this.designerSources.read(catalogGuid).subscribe({
-      next: data => { database.Tables = data; database.loading = false; },
-      error: () => {
-        database.loading = false;
-        database.error = 'پاسخ منابع مجاز دریافت نشد یا ساختار آن معتبر نیست.';
-      }
-    });
-  }
-
-  ReportTables: any[] = []
-  LoadReportTables() {
-    if (this.reportGUID == null || this.reportGUID == '') {
-      return
+    async loadSources(){
+        const id=this.catalogId,version=++this.version;
+        this.loading=true;this.error='';this.sources=[];
+        try{if(id){const data=await firstValueFrom(this.sourceApi.sources(id));if(version===this.version)this.sources=data;}}
+        catch{if(version===this.version)this.error='دریافت منابع مجاز ناموفق بود.';}
+        finally{if(version===this.version)this.loading=false;}
     }
-    this.ReportTableClient.reportTableFindByReport(this.reportGUID).subscribe(Data => {
-      this.ReportTables = Data
-      this.LoadFields(0)
-    })
-  }
-  LoadFields(index: any) {
-
-    if (this.reportGUID == null || this.reportGUID == '' || this.ReportTables == null || this.ReportTables.length == 0) {
-      return
+    get visibleSources(){
+        const term=this.search.trim().toLocaleLowerCase();
+        return this.sources.filter(s=>!term||[s.name].some(v=>v?.toLocaleLowerCase().includes(term)));
     }
-
-    let ReportTable = this.ReportTables[index]
-    if (ReportTable == null) {
-      return;
+    async loadSelected(){if(this.reportGUID)this.sourcesChanged.emit();}
+    async add(source:SemanticItem){
+        if(this.locked||this.saving||this.pathLoading||!source.guid)return;
+        this.target=source;this.error='';this.notice='';
+        if(!this.reportGUID){this.name='';this.rootDialog=true;return;}
+        this.pathDialog=true;await this.loadPaths();
     }
-    if (ReportTable.Fields != null) {
-      return
+    async loadPaths(){
+        if(!this.reportGUID||!this.target?.guid||this.pathLoading||this.saving)return;
+        this.pathLoading=true;this.pathError='';this.paths=[];
+        try{this.paths=await firstValueFrom(this.sourceApi.paths(this.reportGUID,this.target.guid));}
+        catch{this.pathError='دریافت مسیرهای ارتباطی ناموفق بود.';}
+        finally{this.pathLoading=false;}
     }
-    this.fieldError = '';
-    this.ReportFieldClient.getByTable(this.reportGUID, ReportTable.guid || '00000000-0000-0000-0000-000000000000').subscribe({
-      next: Data => { ReportTable.Fields = Data; ReportTable.isActive = Data.length > 0 && Data.every(f=>f.isActive); },
-      error: () => { this.fieldError = 'دریافت فیلدهای مجاز گزارش ناموفق بود.'; }
-    });
-  }
-
-  drop() {
-    if (this.dragData != null) {
-      if (this.reportGUID == null || this.reportGUID == '') {
-        this.visible = true;
-      } else {
-        this.GetRelations();
-      }
-
+    async create(){
+        const name=this.name.trim(),id=this.target?.guid;
+        if(this.locked||this.saving||!id||!name||name.length>256)return;
+        this.saving=true;this.busyChange.emit(true);this.error='';
+        try{
+            const cmd=new ReportCreateFromDesignerCommand();cmd.name=name;cmd.childTableGUID=id;
+            const guid=await firstValueFrom(this.reportApi.createFromDesigner(cmd));
+            this.reportGUID=guid;this.rootDialog=false;this.OnCreateReport.emit({guid,name});await this.loadSelected();
+        }catch{this.error='ایجاد گزارش ناموفق بود.';}
+        finally{this.saving=false;this.busyChange.emit(false);}
     }
-
-  }
-
-  RelationsPath: TableRelationGetRelationsDTO[] = [];
-  GetRelations() {
-    this.TableRelationClient.tableRelationGetRelations(this.reportGUID, this.dragData!.guid!).subscribe(Data => {
-      this.RelationsPath = Data;
-      this.SelectPathVisible = true;
-    })
-  }
-
-  ReportCreateFromDesignerCommand = new ReportCreateFromDesignerCommand();
-  createFromDesigner() {
-    if (this.dragData != null) {
-
-
-      this.ReportCreateFromDesignerCommand.childTableGUID = this.dragData.guid;
-      this.ReportCreateFromDesignerCommand.reportGUID = this.reportGUID;
-      this.ReportClient.createFromDesigner(this.ReportCreateFromDesignerCommand).subscribe(Data => {
-        this.reportGUID = Data;
-        this.visible = false
-        this.OnCreateReport.emit(this.reportGUID)
-        this.RefreshQuery();
-      });
+    async choosePath(path:SemanticPath){
+        if(this.locked||this.saving||!this.reportGUID||!this.target?.guid||!path.hash)return;
+        this.saving=true;this.busyChange.emit(true);this.pathError='';
+        try{
+            const cmd=new ReportTableInsertRelationsCommand();
+            cmd.reportGUID=this.reportGUID;cmd.targetTableGUID=this.target.guid;cmd.hash=path.hash;
+            await firstValueFrom(this.tableApi.reportTableInsertRelations(cmd));
+            this.pathDialog=false;this.notice='منبع و فیلدهای آن اضافه شدند. ستون‌های خروجی قبلی تغییر نکردند.';await this.loadSelected();
+        }catch{this.pathError='افزودن مسیر ارتباطی ناموفق بود؛ مسیرها را بازخوانی کنید.';}
+        finally{this.saving=false;this.busyChange.emit(false);}
     }
-
-  }
-
-  reportTableInsertRelations(hash: string) {
-    if (this.dragData != null) {
-
-      let sendData = new ReportTableInsertRelationsCommand()
-      sendData.reportGUID = this.reportGUID;
-      sendData.targetTableGUID = this.dragData.guid;
-      sendData.hash = hash;
-      this.ReportTableClient.reportTableInsertRelations(sendData).subscribe(Data => {
-        this.SelectPathVisible = false
-        this.OnCreateReport.emit(this.reportGUID)
-        this.RefreshQuery();
-      });
-    }
-
-  }
-
-  ChangeFieldStatus(Field: any, status: boolean) {
-
-    let _ReportFieldUpdateIsActiveCommand = new ReportFieldUpdateIsActiveCommand();
-    _ReportFieldUpdateIsActiveCommand.guid = Field.guid;
-    _ReportFieldUpdateIsActiveCommand.isActive = status;
-    this.fieldError = '';
-    this.ReportFieldClient.updateIsActive(_ReportFieldUpdateIsActiveCommand).subscribe({
-      next: () => { Field.isActive = status; },
-      error: () => { Field.isActive = !status; this.fieldError = 'تغییر وضعیت فیلد ناموفق بود.'; }
-    });
-
-  }
-  ChangeReportTableFieldStatus(ReportTable: any, status: boolean) {
-
-
-    let _ReportFieldUpdateAllIsActiveCommand = new ReportFieldUpdateAllIsActiveCommand();
-    _ReportFieldUpdateAllIsActiveCommand.reportGUID = this.reportGUID;
-    _ReportFieldUpdateAllIsActiveCommand.reportTableGUID = ReportTable.guid || '00000000-0000-0000-0000-000000000000';
-    _ReportFieldUpdateAllIsActiveCommand.isActive = status
-    this.fieldError = '';
-    this.ReportFieldClient.updateAllIsActive(_ReportFieldUpdateAllIsActiveCommand).subscribe({
-      next: () => { ReportTable.isActive = status; ReportTable.Fields.forEach((element: any) => { element.isActive = status; }); },
-      error: () => { ReportTable.isActive = !status; this.fieldError = 'تغییر گروهی وضعیت فیلدها ناموفق بود.'; }
-    });
-
-  }
-
-
-  dragData: TableFindAllDTO | null;
-  DragStart = false;
-  dragStart(TableFindAllDTO: TableFindAllDTO) {
-    this.dragData = TableFindAllDTO;
-    this.DragStart = true;
-  }
-  dragEnd() {
-    this.DragStart = false;
-  }
-
-
-  onDragEnter() {
-
-  }
-
-  onDragLeave() {
-
-  }
-
-  onDrop() {
-
-  }
-
-
-  RefreshQuery() {
-    if (this.reportGUID == null || this.reportGUID == '') {
-      return
-    }
-    this.ShowPanel = false;
-    this.LoadReportTables();
-    setTimeout(() => {
-      this.ShowPanel = true;
-    }, 500);
-  }
-
-  GetQuery(Index: any) {
-    if (Index == 1) {
-      this.Query = '';
-      this.ReportClient.getQuery(this.reportGUID).subscribe(Data => {
-        this.Query = Data.query!;
-        this.visible = false;
-      })
-    }
-
-  }
 }
-
-

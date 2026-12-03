@@ -1,76 +1,63 @@
-import { TableConfig, BaseComponent } from './../../../../Shared/base/base.component';
-import { IUserRoleGetCurrentUserRolesDTO } from './../../../../Services/api-client';
-import { FormsModule } from '@angular/forms';
-import { DragDropModule } from 'primeng/dragdrop';
-import { PanelModule } from 'primeng/panel';
-import { ScrollPanelModule } from 'primeng/scrollpanel';
-import { StepperModule } from 'primeng/stepper';
-import { TableClient, TableFindAllDTO, SqlDatabaseClient, SqlDatabaseFindAllDTO, ReportClient, ReportTableClient, ReportTableFindByReportDTO, ReportFieldClient, ReportFieldUpdateIsActiveCommand, ReportFieldUpdateAllIsActiveCommand, TableRelationClient, ReportCreateFromDesignerCommand, TableRelationGetRelationsDTO, ReportTableInsertRelationsCommand } from './../../../../Services/Report-client';
-import { SplitterModule } from 'primeng/splitter';
-import { NgClass, NgFor, NgIf } from '@angular/common';
-import { AccordionModule } from 'primeng/accordion';
-import { Component, EventEmitter, Input, input, Output, ViewChild } from '@angular/core';
-import { QueryBuilderComponent } from "../query-builder/query-builder.component";
-import { DialogModule } from 'primeng/dialog';
-import { InputStringComponent } from "../../../../Shared/Components/input-string/input-string.component";
-import { CheckboxComponent } from "../../../../Shared/Components/checkbox/checkbox.component";
-import { ButtonModule } from 'primeng/button';
-import { TabsModule } from 'primeng/tabs';
-import { RouterModule } from '@angular/router';
+import {Component,Input,OnChanges,OnDestroy,SimpleChanges} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+import {ButtonModule} from 'primeng/button';
+import {Subscription} from 'rxjs';
+import {WidgetViewerComponent} from '../charts/widget-viewer.component';
+import {RuntimeFilterPanelComponent} from '../filters/runtime-filter-panel.component';
+import {RuntimeValue} from '../filters/report-filter.service';
+import {ReportExportService,ExportFormat,attachmentName,safeName,saveBlob,exportError} from '../export/report-export.service';
+import {renderReportPdf} from '../export/report-pdf';
+import {ReportPreviewService,ReportPreview,displayValue} from './report-preview.service';
 
-
-
-
-
-@Component({
-  selector: 'app-report-viewer',
-  imports: [BaseComponent, RouterModule, ButtonModule, DialogModule, FormsModule, AccordionModule, FormsModule, ScrollPanelModule, DragDropModule],
-  providers: [ReportClient
-  ],
-  templateUrl: './report-viewer.component.html',
-  styleUrl: './report-viewer.component.scss',
-  standalone: true
-})
-export class ReportViewerComponent {
-@ViewChild(BaseComponent)table:BaseComponent
-  ShowPanel = true;
-  visible = false;
-  SelectPathVisible = false;
-  Databases: any[] = [];
-  Query = "";
-  reportError = '';
-  tabIndex: any = 0;
-  _config: TableConfig[]=[]
-  @Input() reportGUID: any;
-  @Output() OnCreateReport = new EventEmitter();
-  constructor(
-    private ReportClient: ReportClient
-  ) {
-
-
-  }
-
-  public ngOnInit(): void {
-    if (this.reportGUID != null && this.reportGUID != '') {
-        this.reportError = ''; this._config = [];
-        this.ReportClient.getTableConfig(this.reportGUID).subscribe({next:data=>{
-            for (let index = 0; index < data.length; index++) {
-                const element = data[index];
-                const tmp=new     TableConfig()
-                tmp.PersianName=element.persianName?.toString() as string
-                tmp.Name=element.name?.toString() as string
-                tmp.FilterTypeBy=element.filterTypeBy?.toString() as string
-                this._config.push(tmp)
-            }
-            this.table.DataUrl='Report/Report/GetQueryResult/'+this.reportGUID
-            this.table.LoadData()
-        },error:()=>{this.reportError='نمایش گزارش ممکن نیست؛ دسترسی فیلدهای خروجی یا شرط را بررسی کنید.';}})
+@Component({selector:'app-report-viewer',standalone:true,imports:[FormsModule,ButtonModule,WidgetViewerComponent,RuntimeFilterPanelComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
+export class ReportViewerComponent implements OnChanges,OnDestroy {
+    @Input() reportGUID:string|null=null;
+    @Input() reportId:string|null=null;
+    @Input() showCharts=true;
+    @Input() showExports=true;
+    exporting:ExportFormat|null=null;
+    exportMessage='';
+    private exportPending?:Subscription;
+    private exportAbort?:AbortController;
+    private exportVersion=0;
+    cancelExport(){this.exportVersion++;this.exportPending?.unsubscribe();this.exportAbort?.abort();this.exporting=null;this.exportMessage='';}
+    download(format:ExportFormat){
+        const id=this.effectiveId;if(!id||this.exporting||this.loading||!this.result)return;
+        const filters=structuredClone(this.appliedFilters),version=++this.exportVersion;
+        this.exporting=format;this.exportMessage='';const abort=new AbortController();this.exportAbort=abort;
+        const finish=(blob:Blob,name:string)=>{if(version!==this.exportVersion)return;saveBlob(blob,name);this.exporting=null;this.exportMessage='فایل خروجی آماده شد.';};
+        const fail=async(e:unknown)=>{const message=e instanceof Error?e.message:'دریافت فایل ناموفق بود. حجم داده، فیلترها و دسترسی گزارش را بررسی کنید.';if(version!==this.exportVersion)return;this.exporting=null;this.exportMessage=message;};
+        if(format==='pdf')this.exportPending=this.exports.pdf(id,filters).subscribe({next:data=>{void renderReportPdf(data,abort.signal).then(blob=>finish(blob,safeName(data.title,'pdf'))).catch(fail);},error:fail});
+        else this.exportPending=this.exports.file(id,format,filters).subscribe({next:r=>{try{if(!r.body?.size)throw new Error('فایل خروجی خالی است.');const mime=r.body.type.toLowerCase();if(format==='xlsx'&&!mime.includes('spreadsheetml')||format==='csv'&&!mime.includes('csv'))throw new Error('نوع فایل دریافتی معتبر نیست.');finish(r.body,attachmentName(r.headers.get('Content-Disposition'),'report-'+id,format));}catch(e){void fail(e);}},error:fail});
     }
-  }
-
-
-
-  }
-
-
-
+    chartRefresh=0;
+    appliedFilters:RuntimeValue[]=[];
+    applyFilters(values:RuntimeValue[]){this.cancelExport();this.appliedFilters=structuredClone(values);this.page=1;this.refresh();}
+    get effectiveId(){return this.reportId??this.reportGUID;}
+    refresh(){this.chartRefresh++;this.load();}
+    result:ReportPreview|null=null;
+    loading=false;error='';page=1;pageSize=25;
+    readonly display=displayValue;
+    private pending?:Subscription;
+    constructor(private api:ReportPreviewService,private exports:ReportExportService){}
+    ngOnChanges(changes:SimpleChanges){if(changes['reportGUID']||changes['reportId']){this.cancelExport();this.result=null;this.page=1;this.appliedFilters=[];this.load();}}
+    ngOnDestroy(){this.pending?.unsubscribe();this.cancelExport();}
+    load(){
+        this.pending?.unsubscribe();
+        this.result=null;this.error='';
+        if(!this.effectiveId){this.loading=false;return;}
+        this.loading=true;
+        this.pending=this.api.read(this.effectiveId,this.page,this.pageSize,this.appliedFilters).subscribe({
+            next:data=>{
+                if(!Array.isArray(data?.columns)||!Array.isArray(data?.data)){this.loading=false;this.error='ساختار پاسخ گزارش معتبر نیست.';return;}
+                if(data.totalPages>0&&this.page>data.totalPages){this.page=data.totalPages;this.load();return;}
+                this.result=data;this.loading=false;
+            },
+            error:e=>{this.loading=false;this.error='اجرای گزارش ناموفق بود. تنظیمات و دسترسی ستون‌ها را بررسی کنید.';}
+        });
+    }
+    changePage(delta:number){const next=this.page+delta;if(this.loading||next<1||next>(this.result?.totalPages??0))return;this.page=next;this.load();}
+    changeSize(size:number){this.pageSize=Number(size);this.page=1;this.load();}
+    get first(){return this.result?.data.length?(this.page-1)*this.pageSize+1:0;}
+    get last(){return this.result?.data.length?this.first+this.result.data.length-1:0;}
+}
