@@ -12,6 +12,7 @@ providers:[ReportClient,ReportTableClient],templateUrl:'./select-tables.componen
 export class SelectTablesComponent implements OnInit {
     @Input() reportGUID:string|null=null;
     @Input() locked=false;
+    @Output() manualSource=new EventEmitter<SemanticItem>();
     @Output() sourcesChanged=new EventEmitter<void>();
     @Output() busyChange=new EventEmitter<boolean>();
     @Output() OnCreateReport=new EventEmitter<{guid:string;name:string}>();
@@ -78,6 +79,10 @@ export class SelectTablesComponent implements OnInit {
             this.reportGUID=guid;this.rootDialog=false;this.OnCreateReport.emit({guid,name});await this.loadSelected();
         }catch{this.error='ایجاد گزارش ناموفق بود.';}
         finally{this.saving=false;this.busyChange.emit(false);}
+    }
+    manual(){
+        if(this.locked||this.saving||this.pathLoading||!this.reportGUID||!this.target)return;
+        this.manualSource.emit(this.target);this.pathDialog=false;this.notice='فیلد منبع موجود را به فیلد منبع جدید در نقشه متصل کنید.';
     }
     async choosePath(path:SemanticPath){
         if(this.locked||this.saving||!this.reportGUID||!this.target?.guid||!path.hash)return;
