@@ -1,4 +1,4 @@
-<aside class="source-browser" dir="rtl">
+<p-panel header="منابع اطلاعاتی" styleClass="report-content-panel"><div class="source-browser" dir="rtl">
  <header class="pane-title"><div><strong>منابع اطلاعاتی</strong><small>منابع قابل استفاده شما</small></div><p-button icon="pi pi-refresh" ariaLabel="بازخوانی منابع" [text]="true" severity="secondary" (onClick)="loadSources()" [disabled]="loading||saving"/></header>
  <div class="source-filters">
   <label for="catalog">مجموعه اطلاعات</label>
@@ -13,7 +13,7 @@
   @else if(!visibleSources.length){<p class="muted">منبعی یافت نشد.</p>}
   @for(s of visibleSources;track s.guid){<button class="source-row" type="button" (click)="add(s)" [disabled]="locked||saving||pathLoading"><i class="pi pi-table source-symbol"></i><span><strong>{{s.name}}</strong></span><i class="pi pi-plus add-symbol"></i></button>}
  </div>
-</aside>
+</div></p-panel>
 <p-dialog header="ایجاد گزارش" [(visible)]="rootDialog" [modal]="true" [style]="{width:'min(32rem,95vw)'}">
  <div dir="rtl" class="dialog-form"><p>منبع اصلی: <strong>{{target?.name}}</strong></p><label for="report-name">عنوان گزارش</label><input id="report-name" pInputText [(ngModel)]="name" maxlength="256" placeholder="مثلاً آمار کارکنان" (keyup.enter)="create()"/>
  @if(error){<p class="error">{{error}}</p>}<p-button label="ایجاد گزارش" icon="pi pi-check" [loading]="saving" [disabled]="!name.trim()||locked" (onClick)="create()"/></div>
