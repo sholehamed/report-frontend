@@ -2,7 +2,7 @@ import {Component,Input,Output,EventEmitter,OnChanges,SimpleChanges,ViewChild,El
 import {FormsModule} from '@angular/forms';
 import {DragDropModule,CdkDragMove,CdkDragEnd} from '@angular/cdk/drag-drop';
 import {ButtonModule} from 'primeng/button';
-import {DiagramNode,DiagramSettingsDto,SemanticSourceService} from './semantic-source.service';
+import {DiagramNode,DiagramSettingsDto,SemanticSourceService,SemanticItem,RelationMutation} from './semantic-source.service';
 import {firstValueFrom} from 'rxjs';
 import {SourceField,OutputColumn} from '../output-design/output-design.service';
 import {Layout,Point,autoLayout,mergeLayout,edgePath,NODE_WIDTH,NODE_HEIGHT,CLOSED_HEIGHT} from './diagram-layout';
@@ -11,6 +11,12 @@ import {Layout,Point,autoLayout,mergeLayout,edgePath,NODE_WIDTH,NODE_HEIGHT,CLOS
 export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  @Input() reportId='';@Input() nodes:DiagramNode[]=[];@Input() fields:SourceField[]=[];@Input() columns:OutputColumn[]=[];@Input() disabled=false;
  @Input() relationDisabled=false;
+ @Input() manualSource:SemanticItem|null=null;
+ @Output() manualCancelled=new EventEmitter<void>();
+ @Output() relationChanged=new EventEmitter<void>();
+ manualFields:SemanticItem[]=[];manualLoading=false;manualError='';
+ private manualVersion=0;
+ fromField='';relationDraft?:{change:RelationMutation;fromLabel:string;toLabel:string};
  @Output() settingsBusy=new EventEmitter<boolean>();
  @Output() toggleAll=new EventEmitter<{ids:string[];checked:boolean}>();
  @Output() toggleField=new EventEmitter<string>();@Output() addField=new EventEmitter<string>();
@@ -22,7 +28,7 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  private resizing?:{id:string;pointer:number;x:number;y:number;width:number;height:number};
  private anchorOffsets:Record<string,number>={};private frame=0;
  constructor(private semantic:SemanticSourceService){}
- ngOnDestroy(){this.version++;if(this.frame)cancelAnimationFrame(this.frame);}
+ ngOnDestroy(){this.version++;this.manualVersion++;if(this.frame)cancelAnimationFrame(this.frame);}
  @HostListener('window:resize') resize(){this.measureSoon();}
  private fieldGroups=new Map<string,SourceField[]>();
  get key(){return 'report.semantic.layout.v1.'+this.reportId;}
@@ -38,7 +44,74 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
    const root=this.nodes.find(n=>n.isRoot)?.guid??'';
    for(const f of this.fields){const id=f.reportTableGuid??root;const group=this.fieldGroups.get(id)??[];group.push(f);this.fieldGroups.set(id,group);}
   }
+  if(c['manualSource']||c['reportId'])void this.loadManual();
   this.measureSoon();
+ }
+ async loadManual(){
+  const v=++this.manualVersion;this.manualFields=[];this.manualError='';this.manualLoading=false;
+  if(!this.manualSource||!this.reportId)return;
+  this.manualLoading=true;
+  try{const fields=await firstValueFrom(this.semantic.relationFields(this.reportId,this.manualSource.guid));if(v===this.manualVersion)this.manualFields=fields;}
+  catch{if(v===this.manualVersion)this.manualError='فیلدهای مجاز منبع جدید دریافت نشدند.';}
+  finally{if(v===this.manualVersion)this.manualLoading=false;}
+ }
+ get draftX(){return Math.max(32,...this.nodes.map(n=>this.visiblePoint(n.guid).x+this.nodeWidth(n.guid)+70));}
+ get relationOrigin(){return this.fields.find(f=>f.guid===this.fromField);}
+ cancelRelation(){this.fromField='';this.relationDraft=undefined;}
+ cancelManual(){this.cancelRelation();this.manualCancelled.emit();}
+ portClick(f:SourceField){
+  if(!this.canSaveSettings)return;
+  if(this.fromField&&this.fromField!==f.guid){this.chooseExisting(f);return;}
+  this.fromField=this.fromField===f.guid?'':f.guid;this.relationDraft=undefined;
+ }
+ dragPort(f:SourceField,e:DragEvent){
+  if(!this.canSaveSettings){e.preventDefault();return;}
+  this.fromField=f.guid;this.relationDraft=undefined;
+  e.dataTransfer?.setData('text/plain',f.guid);if(e.dataTransfer)e.dataTransfer.effectAllowed='link';
+ }
+ overPort(e:DragEvent){if(this.fromField&&this.canSaveSettings){e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect='link';}}
+ dropExisting(f:SourceField,e:DragEvent){e.preventDefault();e.stopPropagation();if(this.fromField)this.chooseExisting(f);}
+ dropManual(f:SemanticItem,e:DragEvent){e.preventDefault();e.stopPropagation();if(this.fromField)this.chooseManual(f);}
+ chooseExisting(f:SourceField){
+  if(!this.canSaveSettings)return;
+  const from=this.relationOrigin,target=this.nodes.find(n=>n.guid===f.reportTableGuid);
+  if(!from||!target||target.isRoot||(from.reportTableGuid??'')===(f.reportTableGuid??'')){
+   this.settingsError='مقصد باید فیلدی از یک منبع مرتبط دیگر باشد.';return;
+  }
+  this.settingsError='';
+  this.relationDraft={change:{operation:'connect',joinGuid:target.guid,fromFieldGuid:from.guid,toFieldGuid:f.guid,joinMode:this.mode(target)},fromLabel:from.sourceName+' — '+from.name,toLabel:f.sourceName+' — '+f.name};
+  this.fromField='';
+ }
+ chooseManual(f:SemanticItem){
+  const from=this.relationOrigin;
+  if(!this.canSaveSettings||!from||!this.manualSource)return;
+  this.settingsError='';
+  this.relationDraft={change:{operation:'connect',fromFieldGuid:from.guid,toFieldGuid:f.guid,targetTableGuid:this.manualSource.guid,joinMode:'inner'},fromLabel:from.sourceName+' — '+from.name,toLabel:this.manualSource.name+' — '+f.name};
+  this.fromField='';
+ }
+ editRelation(n:DiagramNode){
+  if(!this.canSaveSettings)return;
+  this.cancelRelation();this.selectedEdge=n.guid;
+  if(n.parentFieldGuid&&this.fields.some(f=>f.guid===n.parentFieldGuid))this.fromField=n.parentFieldGuid;
+  this.settingsMessage='فیلد مبدا و سپس فیلد مقصد را با علامت اتصال انتخاب کنید یا روی هم بکشید.';
+ }
+ removeRelation(n:DiagramNode){
+  if(!this.canSaveSettings||n.isRoot)return;
+  if(!window.confirm('منبع «'+n.title+'» و ارتباط آن از این گزارش حذف شود؟ حذف فقط در صورت نداشتن وابستگی انجام می‌شود.'))return;
+  void this.mutateRelation({operation:'delete',joinGuid:n.guid});
+ }
+ applyRelation(){if(this.relationDraft)void this.mutateRelation(this.relationDraft.change);}
+ async mutateRelation(change:RelationMutation){
+  if(!this.canSaveSettings||!this.settings)return;
+  this.settingsSaving=true;this.settingsBusy.emit(true);this.settingsError='';this.settingsMessage='';
+  let success=false;
+  try{
+   await firstValueFrom(this.semantic.mutateRelation(this.reportId,this.settings.revision,change));success=true;
+   this.cancelRelation();this.selectedEdge='';
+   if(change.targetTableGuid)this.manualCancelled.emit();
+  }catch{this.settingsError=change.operation==='delete'?'حذف انجام نشد. ابتدا ستون‌ها، شروط و منابع وابسته را حذف کنید یا دسترسی و نسخه نقشه را بررسی کنید.':'ارتباط ذخیره نشد. سازگاری نوع فیلدها، مسیر بدون حلقه، دسترسی و شروط ثابت را بررسی کنید.';}
+  finally{this.settingsSaving=false;this.settingsBusy.emit(false);}
+  if(success)this.relationChanged.emit();
  }
  async loadSettings(){
   const version=++this.version;this.settingsLoading=true;this.settingsError='';
@@ -97,7 +170,7 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  resizeDown(id:string,e:PointerEvent){if(e.button!==0)return;e.preventDefault();e.stopPropagation();(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);this.resizing={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,width:this.nodeWidth(id),height:this.height(id)};}
  resizeMove(e:PointerEvent){const r=this.resizing;if(!r||r.pointer!==e.pointerId)return;e.stopPropagation();const width=Math.max(300,Math.min(1200,r.width+(e.clientX-r.x)/this.zoom)),height=Math.max(220,Math.min(1000,r.height+(e.clientY-r.y)/this.zoom));this.positions={...this.positions,[r.id]:{...this.point(r.id),width,height}};this.measureSoon();}
  resizeEnd(e:PointerEvent){if(this.resizing?.pointer!==e.pointerId)return;this.resizing=undefined;this.layoutTouched=true;this.persist();this.measureSoon();}
- get width(){return Math.max(720,...this.nodes.map(n=>this.visiblePoint(n.guid).x+this.nodeWidth(n.guid)+64));}
+ get width(){return Math.max(720,this.manualSource?this.draftX+NODE_WIDTH+64:0,...this.nodes.map(n=>this.visiblePoint(n.guid).x+this.nodeWidth(n.guid)+64));}
  get heightAll(){return Math.max(400,...this.nodes.map(n=>this.visiblePoint(n.guid).y+this.height(n.guid)+64));}
  get edges(){return this.nodes.filter(n=>!!n.parentGuid&&this.nodes.some(p=>p.guid===n.parentGuid));}
  get selected(){return this.nodes.find(n=>n.guid===this.selectedEdge);}
