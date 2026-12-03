@@ -12,12 +12,14 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  @Input() reportId='';@Input() nodes:DiagramNode[]=[];@Input() fields:SourceField[]=[];@Input() columns:OutputColumn[]=[];@Input() disabled=false;
  @Input() relationDisabled=false;
  @Output() settingsBusy=new EventEmitter<boolean>();
+ @Output() toggleAll=new EventEmitter<{ids:string[];checked:boolean}>();
  @Output() toggleField=new EventEmitter<string>();@Output() addField=new EventEmitter<string>();
  @ViewChild('viewport') viewport?:ElementRef<HTMLDivElement>;
  positions:Layout={};live:Layout={};closed=new Set<string>();zoom=1;search='';expanded=false;selectedEdge='';panStart?:{id:number;x:number;y:number;left:number;top:number};
  settings?:DiagramSettingsDto;
  settingsLoading=false;settingsSaving=false;settingsError='';settingsMessage='';
  private version=0;private layoutTouched=false;
+ private resizing?:{id:string;pointer:number;x:number;y:number;width:number;height:number};
  private anchorOffsets:Record<string,number>={};private frame=0;
  constructor(private semantic:SemanticSourceService){}
  ngOnDestroy(){this.version++;if(this.frame)cancelAnimationFrame(this.frame);}
@@ -80,23 +82,31 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
   });
  }
  isAnchor(id:string){return this.edges.some(n=>n.parentFieldGuid===id||n.childFieldGuid===id);}
+ allFields(id:string){return this.fieldGroups.get(id)??[];}
+ allChecked(id:string){const fields=this.allFields(id);return fields.length>0&&fields.every(f=>this.plain(f.guid));}
+ someChecked(id:string){return !this.allChecked(id)&&this.allFields(id).some(f=>this.plain(f.guid));}
+ selectAll(id:string,checked:boolean){this.toggleAll.emit({ids:this.allFields(id).map(f=>f.guid),checked});}
  nodeFields(id:string){const q=this.search.trim().toLocaleLowerCase();return (this.fieldGroups.get(id)??[]).filter(f=>!q||f.name.toLocaleLowerCase().includes(q)||f.sourceName.toLocaleLowerCase().includes(q));}
  plain(id:string){return this.columns.some(c=>c.reportFieldGuid===id&&c.mode==='raw'&&!c.caseDefinition);}
  count(id:string){return this.columns.filter(c=>c.reportFieldGuid===id).length;}
  kind(f:SourceField){return ({number:'عدد',text:'متن',date:'تاریخ',boolean:'بله / خیر',identifier:'شناسه',other:'سایر'} as Record<string,string>)[f.fieldType]??'سایر';}
  point(id:string):Point{return this.positions[id]??{x:32,y:32};}
  visiblePoint(id:string):Point{return this.live[id]??this.point(id);}
- height(id:string){return this.closed.has(id)?CLOSED_HEIGHT:NODE_HEIGHT;}
- get width(){return Math.max(720,...this.nodes.map(n=>this.visiblePoint(n.guid).x+NODE_WIDTH+64));}
+ nodeWidth(id:string){return this.point(id).width??NODE_WIDTH;}
+ height(id:string){return this.closed.has(id)?CLOSED_HEIGHT:this.point(id).height??NODE_HEIGHT;}
+ resizeDown(id:string,e:PointerEvent){if(e.button!==0)return;e.preventDefault();e.stopPropagation();(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);this.resizing={id,pointer:e.pointerId,x:e.clientX,y:e.clientY,width:this.nodeWidth(id),height:this.height(id)};}
+ resizeMove(e:PointerEvent){const r=this.resizing;if(!r||r.pointer!==e.pointerId)return;e.stopPropagation();const width=Math.max(300,Math.min(1200,r.width+(e.clientX-r.x)/this.zoom)),height=Math.max(220,Math.min(1000,r.height+(e.clientY-r.y)/this.zoom));this.positions={...this.positions,[r.id]:{...this.point(r.id),width,height}};this.measureSoon();}
+ resizeEnd(e:PointerEvent){if(this.resizing?.pointer!==e.pointerId)return;this.resizing=undefined;this.layoutTouched=true;this.persist();this.measureSoon();}
+ get width(){return Math.max(720,...this.nodes.map(n=>this.visiblePoint(n.guid).x+this.nodeWidth(n.guid)+64));}
  get heightAll(){return Math.max(400,...this.nodes.map(n=>this.visiblePoint(n.guid).y+this.height(n.guid)+64));}
  get edges(){return this.nodes.filter(n=>!!n.parentGuid&&this.nodes.some(p=>p.guid===n.parentGuid));}
  get selected(){return this.nodes.find(n=>n.guid===this.selectedEdge);}
  parent(n:DiagramNode){return this.nodes.find(p=>p.guid===n.parentGuid);}
  path(n:DiagramNode){return edgePath(this.visiblePoint(n.parentGuid!),this.visiblePoint(n.guid),this.height(n.parentGuid!),this.height(n.guid),this.closed.has(n.parentGuid!)?undefined:this.anchorOffsets[n.parentFieldGuid??''],this.closed.has(n.guid)?undefined:this.anchorOffsets[n.childFieldGuid??'']);}
- moved(id:string,event:CdkDragMove){const p=event.source.getFreeDragPosition();this.live={...this.live,[id]:{x:Math.max(0,p.x),y:Math.max(0,p.y)}};}
- ended(id:string,event:CdkDragEnd){const p=event.source.getFreeDragPosition();const next={x:Math.max(0,p.x),y:Math.max(0,p.y)};event.source.setFreeDragPosition(next);this.positions={...this.positions,[id]:next};this.live={};this.layoutTouched=true;this.persist();this.measureSoon();}
+ moved(id:string,event:CdkDragMove){const p=event.source.getFreeDragPosition();this.live={...this.live,[id]:{...this.point(id),x:Math.max(0,p.x),y:Math.max(0,p.y)}};}
+ ended(id:string,event:CdkDragEnd){const p=event.source.getFreeDragPosition();const next={...this.point(id),x:Math.max(0,p.x),y:Math.max(0,p.y)};event.source.setFreeDragPosition(next);this.positions={...this.positions,[id]:next};this.live={};this.layoutTouched=true;this.persist();this.measureSoon();}
  persist(){if(!this.reportId)return;try{localStorage.setItem(this.key,JSON.stringify(this.positions));}catch{}}
- arrange(){this.positions=autoLayout(this.nodes);this.live={};this.layoutTouched=true;this.persist();this.measureSoon();this.zoom=1;this.viewport?.nativeElement.scrollTo(0,0);}
+ arrange(){const layout=autoLayout(this.nodes);for(const n of this.nodes){const p=this.point(n.guid);layout[n.guid]={...layout[n.guid],width:p.width,height:p.height};}this.positions=mergeLayout(this.nodes,{});for(const n of this.nodes){this.positions[n.guid]={...this.positions[n.guid],width:layout[n.guid].width,height:layout[n.guid].height};}this.live={};this.layoutTouched=true;this.persist();this.measureSoon();this.zoom=1;this.viewport?.nativeElement.scrollTo(0,0);}
  changeZoom(delta:number){this.zoom=Math.round(Math.max(.35,Math.min(1.75,this.zoom+delta))*100)/100;this.measureSoon();}
  fit(){const v=this.viewport?.nativeElement;if(!v)return;this.zoom=Math.max(.35,Math.min(1,(v.clientWidth-12)/this.width,(v.clientHeight-12)/this.heightAll));v.scrollTo(0,0);this.measureSoon();}
  toggleClosed(id:string){const next=new Set(this.closed);if(next.has(id))next.delete(id);else next.add(id);this.closed=next;this.measureSoon();}
