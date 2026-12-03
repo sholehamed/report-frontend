@@ -7,7 +7,7 @@ import {DragDropModule,CdkDragDrop,moveItemInArray} from '@angular/cdk/drag-drop
 import {DiagramCanvasComponent} from '../query-designer/diagram-canvas.component';
 import {DiagramNode} from '../query-designer/semantic-source.service';
 import {firstValueFrom} from 'rxjs';
-import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber} from './output-design.service';
+import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaKind,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue} from './output-design.service';
 
 @Component({selector:'app-output-design',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
 export class OutputDesignComponent implements OnInit {
@@ -32,6 +32,12 @@ export class OutputDesignComponent implements OnInit {
     caseDraft:FieldCase={branches:[],else:''};
     caseVisible=false;
     aggregateVisible=false;
+    formulaVisible=false;
+    formulaEditingId='';
+    formulaPrimary='';
+    formulaDraft:ReportFormula={kind:'add',otherFieldGuid:null,conditions:[]};
+    readonly formulaKinds=formulaKinds;
+    get conditionOperators(){return [...this.aggregateOperators,{value:'contains',label:'شامل'},{value:'starts',label:'شروع با'},{value:'ends',label:'پایان با'}];}
     aggregateEditingId='';
     aggregateDraft:AggregateCondition[]=[];
     readonly aggregateOperators=[{value:'gt',label:'بیشتر از'},{value:'gte',label:'حداقل'},{value:'lt',label:'کمتر از'},{value:'lte',label:'حداکثر'},{value:'eq',label:'مساوی'},{value:'ne',label:'نامساوی'},{value:'between',label:'بین دو مقدار'},{value:'isNull',label:'بدون مقدار'},{value:'isNotNull',label:'دارای مقدار'}];
@@ -60,7 +66,7 @@ export class OutputDesignComponent implements OnInit {
         finally{if(version===this.loadVersion)this.loading=false;}
     }
     get dirty(){return columnsChanged(this.columns,this.baseline);}
-    get aggregateCount(){return this.columns.filter(c=>!['raw','group'].includes(c.mode)).length;}
+    get aggregateCount(){return this.columns.filter(c=>isAggregate(c)).length;}
     get grouped(){return this.aggregateCount>0||this.columns.some(c=>c.mode==='group');}
     get sources(){return groupSourceFields(this.fields);}
     get visibleGroups(){return groupSourceFields(this.visibleFields);}
@@ -72,7 +78,31 @@ export class OutputDesignComponent implements OnInit {
     }
     get editable(){return !this.sourceBusy&&!this.diagramBusy&&!this.loading&&!this.saving&&!this.hiddenColumnCount&&!!this.revision;}
     get sortValid(){return validSort(this.columns);}
-    get valid(){return this.sortValid&&this.columns.every(c=>!!c.label?.trim()&&c.label.trim().length<=256&&(!c.sortDirection||this.canSort(c))&&(!(c.aggregateConditions?.length)||this.isAggregate(c)&&c.aggregateConditions.length<=20&&c.aggregateConditions.every(a=>validAggregateCondition(a,this.numericResult(c)))));}
+    get valid(){return this.sortValid&&this.columns.every(c=>!!c.label?.trim()&&c.label.trim().length<=256&&(c.mode!=='formula'||validFormula(c.formula,this.field(c.reportFieldGuid),this.fields))&&(!c.sortDirection||this.canSort(c))&&(!(c.aggregateConditions?.length)||this.isAggregate(c)&&c.aggregateConditions.length<=20&&c.aggregateConditions.every(a=>validAggregateCondition(a,this.numericResult(c)))));}
+    get formulaEditing(){return this.columns.find(c=>c.guid===this.formulaEditingId);}
+    get formulaConditional(){return conditionalFormula(this.formulaDraft.kind);}
+    get formulaDescription(){return formulaKinds.find(k=>k.value===this.formulaDraft.kind)?.description??'';}
+    get formulaPrimaryFields(){return needsNumericPrimary(this.formulaDraft.kind)?this.fields.filter(f=>f.fieldType==='number'):this.fields;}
+    get formulaNumericFields(){return this.fields.filter(f=>f.fieldType==='number');}
+    get formulaValid(){return validFormula(this.formulaDraft,this.field(this.formulaPrimary),this.fields);}
+    formulaLabel(c:OutputColumn){return formulaKinds.find(k=>k.value===c.formula?.kind)?.label??'محاسبه پیشرفته';}
+    editFormula(c:OutputColumn){if(!this.editable||this.hasAggregateConditions(c))return;this.formulaEditingId=c.guid;this.formulaPrimary=c.reportFieldGuid;this.formulaDraft=structuredClone(c.formula??{kind:'countWhere',otherFieldGuid:null,conditions:[]});this.formulaVisible=true;}
+    changeFormulaKind(kind:FormulaKind){
+        this.formulaDraft={kind,otherFieldGuid:null,conditions:[]};
+        if(!this.formulaPrimaryFields.some(f=>f.guid===this.formulaPrimary))this.formulaPrimary=this.formulaPrimaryFields[0]?.guid??'';
+    }
+    formulaChoices(c:FormulaCondition){return this.conditionOperators.filter(o=>formulaOperators(this.field(c.fieldGuid)).includes(o.value));}
+    addFormulaCondition(){if(this.formulaDraft.conditions.length<20){const f=this.field(this.formulaPrimary)??this.fields[0];if(f)this.formulaDraft.conditions.push({fieldGuid:f.guid,operator:'isNotNull',values:[]});}}
+    changeFormulaField(c:FormulaCondition,id:string){c.fieldGuid=id;c.operator='isNotNull';c.values=[];}
+    changeFormulaOperator(c:FormulaCondition,op:string){c.operator=op;c.values=['isNull','isNotNull'].includes(op)?[]:op==='between'?['','']:[''];}
+    setFormulaValue(c:FormulaCondition,i:number,value:string){c.values[i]=value;}
+    removeFormulaCondition(i:number){this.formulaDraft.conditions.splice(i,1);}
+    applyFormula(){
+        const c=this.formulaEditing;if(!c||!this.editable||!this.formulaValid)return;
+        c.reportFieldGuid=this.formulaPrimary;c.mode='formula';c.caseDefinition=null;
+        c.formula={...structuredClone(this.formulaDraft),conditions:this.formulaDraft.conditions.map(a=>({...a,values:a.values.map(v=>normalizeFormulaValue(this.field(a.fieldGuid),v))}))};
+        this.formulaVisible=false;this.changed();
+    }
     get sortedColumns(){return this.columns.filter(c=>c.sortDirection).slice().sort((a,b)=>(a.sortPriority??501)-(b.sortPriority??501));}
     isAggregate(c:OutputColumn){return isAggregate(c);}
     numericResult(c:OutputColumn){return numericResult(c,this.field(c.reportFieldGuid));}
@@ -100,7 +130,7 @@ export class OutputDesignComponent implements OnInit {
     numeric(field:SourceField|undefined){return !!field&&(field.fieldType==='number'||/^(tinyint|smallint|int|bigint|decimal|numeric|money|smallmoney|real|float)$/i.test(field.fieldType.split('(')[0]));}
     availableModes(id:string,definition:FieldCase|null=null){return this.modes.filter(m=>(!['sum','avg'].includes(m.value)||(!definition&&this.numeric(this.field(id))))&&(!definition||m.value!=='countRows'));}
     changed(){this.message='';this.dirtyChange.emit(this.dirty||this.diagramBusy);}
-    reset(){this.columns=copyColumns(this.baseline);this.error='';this.caseVisible=false;this.aggregateVisible=false;this.changed();}
+    reset(){this.columns=copyColumns(this.baseline);this.error='';this.caseVisible=false;this.aggregateVisible=false;this.formulaVisible=false;this.changed();}
     selectField(id:string){this.selectedField=id;if(!this.availableModes(id).some(m=>m.value===this.newMode))this.newMode='raw';}
     private newId(){
         if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
@@ -116,9 +146,9 @@ export class OutputDesignComponent implements OnInit {
     duplicate(c:OutputColumn){if(!this.editable||this.columns.length>=500)return;const copy=structuredClone(c);copy.guid=this.newId();copy.sortDirection=null;copy.sortPriority=null;copy.aggregateConditions=null;copy.label=(c.label+' (۲)').slice(0,256);this.columns.splice(this.columns.indexOf(c)+1,0,copy);this.changed();}
     remove(c:OutputColumn){if(!this.editable)return;this.columns=this.columns.filter(x=>x.guid!==c.guid);this.changed();}
     move(i:number,delta:number){const j=i+delta;if(!this.editable||j<0||j>=this.columns.length)return;[this.columns[i],this.columns[j]]=[this.columns[j],this.columns[i]];this.changed();}
-    changeSource(c:OutputColumn,id:string){if(this.hasAggregateConditions(c))return;c.reportFieldGuid=id;c.caseDefinition=null;if(!this.availableModes(id).some(m=>m.value===c.mode))c.mode='raw';if(!this.canSort(c)){c.sortDirection=null;c.sortPriority=null;}this.changed();}
-    changeMode(c:OutputColumn,mode:OutputMode){if(this.hasAggregateConditions(c))return;c.mode=mode;if(!this.canSort(c)){c.sortDirection=null;c.sortPriority=null;}this.changed();}
-    editCase(c:OutputColumn){if(!this.editable||c.mode==='countRows'||this.hasAggregateConditions(c))return;this.editingId=c.guid;this.caseDraft=structuredClone(c.caseDefinition??{branches:[{operator:'eq',value:'',then:''}],else:''});this.caseVisible=true;}
+    changeSource(c:OutputColumn,id:string){if(c.mode==='formula'||this.hasAggregateConditions(c))return;c.reportFieldGuid=id;c.caseDefinition=null;if(!this.availableModes(id).some(m=>m.value===c.mode))c.mode='raw';if(!this.canSort(c)){c.sortDirection=null;c.sortPriority=null;}this.changed();}
+    changeMode(c:OutputColumn,mode:OutputMode){if(this.hasAggregateConditions(c)||mode==='formula')return;c.mode=mode;c.formula=null;if(!this.canSort(c)){c.sortDirection=null;c.sortPriority=null;}this.changed();}
+    editCase(c:OutputColumn){if(!this.editable||c.mode==='countRows'||c.mode==='formula'||this.hasAggregateConditions(c))return;this.editingId=c.guid;this.caseDraft=structuredClone(c.caseDefinition??{branches:[{operator:'eq',value:'',then:''}],else:''});this.caseVisible=true;}
     addBranch(){if(this.caseDraft.branches.length<20)this.caseDraft.branches.push({operator:'eq',value:'',then:''});}
     removeBranch(i:number){if(this.caseDraft.branches.length>1)this.caseDraft.branches.splice(i,1);}
     applyCase(saveAll=false){

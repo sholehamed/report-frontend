@@ -10,6 +10,7 @@ export class ChartDesignerComponent implements OnInit,OnDestroy{
     @Input({required:true}) reportGuid!:string;
     @Output() dirtyChange=new EventEmitter<boolean>();
     columns:ChartColumn[]=[];charts:ChartDefinition[]=[];baseline:ChartDefinition[]=[];revision='';selected='';
+    hiddenColumnCount=0;
     loading=true;saving=false;previewLoading=false;error='';message='';previewError='';preview:ChartData|null=null;
     private request?:Subscription;
     readonly kinds=chartKinds;
@@ -20,11 +21,11 @@ export class ChartDesignerComponent implements OnInit,OnDestroy{
     get dirty(){return JSON.stringify(this.charts)!==JSON.stringify(this.baseline);}
     get current(){return this.charts.find(c=>c.guid===this.selected);}
     get valid(){return this.charts.every(c=>validChart(c,this.columns));}
-    get canEdit(){return !!this.revision&&!this.loading&&!this.saving;}
+    get canEdit(){return !!this.revision&&!this.loading&&!this.saving&&!this.hiddenColumnCount;}
     get canPreview(){return !!this.current&&validChart(this.current,this.columns)&&!this.previewLoading&&!this.saving;}
     get measures(){return this.columns.filter(c=>c.isNumeric&&c.outputGuid!==this.current?.dimensionGuid);}
     get single(){return ['pie','doughnut','kpi'].includes(this.current?.type??'');}
-    private accept(d:ChartDesign){this.columns=d.columns;this.charts=structuredClone(d.charts);this.baseline=structuredClone(d.charts);this.revision=d.revision;if(!this.current)this.selected=this.charts[0]?.guid??'';this.dirtyChange.emit(false);}
+    private accept(d:ChartDesign){this.hiddenColumnCount=d.hiddenColumnCount??0;this.columns=d.columns;this.charts=structuredClone(d.charts);this.baseline=structuredClone(d.charts);this.revision=d.revision;if(!this.current)this.selected=this.charts[0]?.guid??'';this.dirtyChange.emit(false);}
     async load(){this.loading=true;this.error='';try{this.accept(await firstValueFrom(this.api.design(this.reportGuid)));}catch{this.error='تنظیمات نمودار دریافت نشد. ابتدا ستون‌های گزارش را ذخیره کنید.';}finally{this.loading=false;}}
     select(id:string){this.selected=id;this.clearPreview();}
     clearPreview(){this.request?.unsubscribe();this.preview=null;this.previewLoading=false;this.previewError='';}
