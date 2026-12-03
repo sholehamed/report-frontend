@@ -40,9 +40,9 @@
         @for(f of nodeFields(n.guid);track f.guid){
          <div class="node-field" [class.selected]="count(f.guid)>0" [class.anchor-field]="isAnchor(f.guid)" [attr.data-field-id]="f.guid">
           <label><input type="checkbox" [checked]="plain(f.guid)" [disabled]="disabled" (change)="toggleField.emit(f.guid)"/><span [title]="f.name">{{f.name}}</span></label>
-          @if(isAnchor(f.guid)){<i class="pi pi-link anchor-symbol" title="فیلد ارتباطی"></i>}<small class="field-kind">{{kind(f)}}</small>
+          <small class="field-kind">{{kind(f)}}</small>
           @if(count(f.guid)>0){<span class="field-count" [attr.title]="'تعداد ستون‌های خروجی: '+count(f.guid)">{{count(f.guid)}}</span>}
-          <button type="button" class="field-port" [class.port-active]="fromField===f.guid" [disabled]="!canSaveSettings" [attr.draggable]="canSaveSettings" title="ایجاد یا ویرایش ارتباط: انتخاب یا کشیدن فیلد" [attr.aria-label]="'اتصال '+f.name" (click)="portClick(f)" (dragstart)="dragPort(f,$event)" (dragover)="overPort($event)" (drop)="dropExisting(f,$event)"><i class="pi pi-link"></i></button>
+          <button type="button" class="field-port" [class.port-active]="fromField===f.guid" [class.anchor-port]="isAnchor(f.guid)" [disabled]="!canSaveSettings" [attr.draggable]="canSaveSettings" title="ایجاد یا ویرایش ارتباط: انتخاب یا کشیدن فیلد" [attr.aria-label]="'اتصال '+f.name" (click)="portClick(f)" (dragstart)="dragPort(f,$event)" (dragover)="overPort($event)" (drop)="dropExisting(f,$event)"><i class="pi pi-link"></i></button>
           <button type="button" class="field-add" [disabled]="disabled" aria-label="افزودن ستون دیگر" (click)="addField.emit(f.guid)"><i class="pi pi-plus"></i></button>
          </div>
         }
