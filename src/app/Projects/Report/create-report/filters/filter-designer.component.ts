@@ -18,7 +18,7 @@ export class FilterDesignerComponent implements OnInit{
  get editable(){return !!this.revision&&!this.loading&&!this.saving;}
  get filterable(){return this.fields.filter(f=>allowedControls(f.type).length>0);}
  private accept(r:FilterDesign){this.document=structuredClone(r.document);this.baseline=JSON.stringify(this.document);this.revision=r.revision;this.fields=r.fields;this.dirtyChange.emit(false);}
- async load(){this.loading=true;this.error='';try{this.accept(await firstValueFrom(this.api.design(this.reportGuid)));}catch(e:any){this.error=e?.error?.detail||'دریافت تنظیمات شروط ناموفق بود.';}finally{this.loading=false;}}
+ async load(){this.loading=true;this.error='';try{this.accept(await firstValueFrom(this.api.design(this.reportGuid)));}catch(e:any){this.error='دریافت تنظیمات شروط ناموفق بود.';}finally{this.loading=false;}}
  changed(){this.message='';this.dirtyChange.emit(this.dirty);}
  reset(){if(!this.editable)return;this.document=JSON.parse(this.baseline);this.error='';this.changed();}
  field(f:RuntimeFilter){return this.fields.find(x=>x.guid===f.fieldGuid);}
@@ -29,5 +29,5 @@ export class FilterDesignerComponent implements OnInit{
  changeControl(f:RuntimeFilter,control:FilterControl){f.control=control;f.operator=controlOperators(control)[0];f.options=[];this.changed();}
  remove(i:number){this.document.filters.splice(i,1);this.changed();}
  move(i:number,delta:number){const list=this.document.filters,j=i+delta;if(j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];this.changed();}
- async save(){if(!this.editable||!this.dirty)return;this.saving=true;this.error='';try{this.accept(await firstValueFrom(this.api.save(this.reportGuid,this.revision,structuredClone(this.document))));this.message='شروط و فیلترها ذخیره شدند.';}catch(e:any){this.error=e?.error?.detail||'ذخیره ناموفق بود؛ تنظیمات را بررسی کنید.';}finally{this.saving=false;}}
+ async save(){if(!this.editable||!this.dirty)return;this.saving=true;this.error='';try{this.accept(await firstValueFrom(this.api.save(this.reportGuid,this.revision,structuredClone(this.document))));this.message='شروط و فیلترها ذخیره شدند.';}catch(e:any){this.error='ذخیره ناموفق بود؛ تنظیمات را بررسی کنید.';}finally{this.saving=false;}}
 }

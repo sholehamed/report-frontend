@@ -2,7 +2,7 @@ import {Injectable,Inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 export type FieldType='text'|'number'|'date'|'guid'|'boolean'|'other';
-export interface FilterField {guid:string;label:string;source:string;enName:string;type:FieldType}
+export interface FilterField {guid:string;label:string;source:string;enName?:string;type:FieldType}
 export interface FilterRule {guid:string;kind:'group'|'rule';logic:'and'|'or'|null;fieldGuid:string|null;operator:string|null;values:string[]|null;children:FilterRule[]|null}
 export interface FilterOption {value:string;label:string}
 export type FilterControl='text'|'number'|'date'|'range'|'select'|'multi';
@@ -33,7 +33,7 @@ export function validRuntime(definitions:RuntimeFilterDto[],draft:Record<string,
 export class ReportFilterService {
  constructor(private http:HttpClient,@Inject(Report_BASE_URL) private base:string){}
  private get url(){return this.base.replace(/\/$/,'')+'/Report/Report';}
- design(id:string){return this.http.get<FilterDesign>(this.url+'/FilterDesign/'+encodeURIComponent(id));}
- save(id:string,revision:string,document:FilterDocument){return this.http.put<FilterDesign>(this.url+'/FilterDesign',{reportGuid:id,revision,document});}
+ design(id:string){return this.http.get<FilterDesign>(this.url+'/Designer/Filters/'+encodeURIComponent(id));}
+ save(id:string,revision:string,document:FilterDocument){return this.http.put<FilterDesign>(this.url+'/Designer/Filters',{reportGuid:id,revision,document});}
  runtime(id:string){return this.http.get<RuntimeFilterDto[]>(this.url+'/Filters/'+encodeURIComponent(id));}
 }

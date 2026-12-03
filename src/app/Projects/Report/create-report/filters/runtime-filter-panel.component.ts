@@ -14,7 +14,7 @@ export class RuntimeFilterPanelComponent implements OnChanges,OnDestroy{
  ngOnChanges(){this.load();}
  ngOnDestroy(){this.pending?.unsubscribe();}
  load(){this.pending?.unsubscribe();this.definitions=[];this.draft={};this.error='';this.loading=false;if(!this.reportId)return;this.loading=true;
- this.pending=this.api.runtime(this.reportId).subscribe({next:data=>{this.definitions=data;this.loading=false;},error:e=>{this.error=e?.error?.detail||'دریافت فیلترهای گزارش ناموفق بود.';this.loading=false;}});}
+ this.pending=this.api.runtime(this.reportId).subscribe({next:data=>{this.definitions=data;this.loading=false;},error:e=>{this.error='دریافت فیلترهای گزارش ناموفق بود.';this.loading=false;}});}
  get valid(){return validRuntime(this.definitions,this.draft);}
  get(id:string,i=0){return this.draft[id]?.[i]??'';}
  set(id:string,i:number,value:unknown){const values=[...(this.draft[id]??[])];while(values.length<=i)values.push('');values[i]=value==null?'':String(value);this.draft[id]=values;}

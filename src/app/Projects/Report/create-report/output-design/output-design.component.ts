@@ -3,12 +3,20 @@ import {FormsModule} from '@angular/forms';
 import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
 import {DialogModule} from 'primeng/dialog';
+import {DragDropModule,CdkDragDrop,moveItemInArray} from '@angular/cdk/drag-drop';
+import {DiagramCanvasComponent} from '../query-designer/diagram-canvas.component';
+import {DiagramNode} from '../query-designer/semantic-source.service';
 import {firstValueFrom} from 'rxjs';
 import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey} from './output-design.service';
 
-@Component({selector:'app-output-design',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,DialogModule],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
+@Component({selector:'app-output-design',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
 export class OutputDesignComponent implements OnInit {
     @Input({required:true}) reportGuid!:string;
+    @Input() sourceBusy=false;
+    nodes:DiagramNode[]=[];
+    private loadVersion=0;
+    togglePlain(id:string){if(!this.editable)return;const existing=this.columns.find(c=>c.reportFieldGuid===id&&c.mode==='raw'&&!c.caseDefinition);if(existing)this.remove(existing);else this.add(id,'raw');}
+    drop(event:CdkDragDrop<OutputColumn[]>){if(!this.editable)return;moveItemInArray(this.columns,event.previousIndex,event.currentIndex);this.changed();}
     @Output() dirtyChange=new EventEmitter<boolean>();
     fields:SourceField[]=[];
     columns:OutputColumn[]=[];
@@ -22,17 +30,17 @@ export class OutputDesignComponent implements OnInit {
     caseDraft:FieldCase={branches:[],else:''};
     caseVisible=false;
     readonly modes:{value:OutputMode;label:string}[]=[
-        {value:'raw',label:'مقدار اصلی'},{value:'group',label:'گروه‌بندی · GROUP BY'},
-        {value:'count',label:'COUNT · تعداد غیرخالی'},{value:'countDistinct',label:'COUNT DISTINCT · تعداد یکتا'},
-        {value:'countRows',label:'COUNT(*) · تعداد ردیف‌ها'},
-        {value:'sum',label:'SUM · مجموع'},{value:'avg',label:'AVG · میانگین'},{value:'min',label:'MIN · کمینه'},{value:'max',label:'MAX · بیشینه'}
+        {value:'raw',label:'مقدار اصلی'},{value:'group',label:'گروه‌بندی'},
+        {value:'count',label:'تعداد دارای مقدار'},{value:'countDistinct',label:'تعداد یکتا'},
+        {value:'countRows',label:'تعداد ردیف‌ها'},
+        {value:'sum',label:'مجموع'},{value:'avg',label:'میانگین'},{value:'min',label:'کمینه'},{value:'max',label:'بیشینه'}
     ];
-    readonly operators=[{value:'eq',label:'مساوی'},{value:'ne',label:'نامساوی'},{value:'gt',label:'بزرگ‌تر'},{value:'gte',label:'بزرگ‌تر یا مساوی'},{value:'lt',label:'کوچک‌تر'},{value:'lte',label:'کوچک‌تر یا مساوی'},{value:'isNull',label:'خالی (NULL)'},{value:'isNotNull',label:'غیرخالی'}];
+    readonly operators=[{value:'eq',label:'مساوی'},{value:'ne',label:'نامساوی'},{value:'gt',label:'بزرگ‌تر'},{value:'gte',label:'بزرگ‌تر یا مساوی'},{value:'lt',label:'کوچک‌تر'},{value:'lte',label:'کوچک‌تر یا مساوی'},{value:'isNull',label:'بدون مقدار'},{value:'isNotNull',label:'غیرخالی'}];
     constructor(private api:OutputDesignService){}
     ngOnInit(){void this.load();}
     @HostListener('window:beforeunload',['$event']) beforeUnload(event:BeforeUnloadEvent){if(this.dirty){event.preventDefault();event.returnValue='';}}
     private accept(data:OutputDesign){
-        this.fields=data.fields;this.columns=copyColumns(data.columns);this.baseline=copyColumns(data.columns);
+        this.nodes=data.nodes??[];this.fields=data.fields;this.columns=copyColumns(data.columns);this.baseline=copyColumns(data.columns);
         this.revision=data.revision;this.hiddenColumnCount=data.hiddenColumnCount;
         if(!this.fields.some(f=>f.guid===this.selectedField))this.selectedField=this.fields[0]?.guid??'';
         if(this.source&&!this.sources.some(s=>s.id===this.source))this.source='';
@@ -40,10 +48,10 @@ export class OutputDesignComponent implements OnInit {
     }
     async load(){
         if(this.saving)return;
-        this.loading=true;this.error='';
-        try{this.accept(await firstValueFrom(this.api.get(this.reportGuid)));}
-        catch{this.error='دریافت ستون‌های گزارش ناموفق بود.';}
-        finally{this.loading=false;}
+        const version=++this.loadVersion;this.loading=true;this.error='';
+        try{const data=await firstValueFrom(this.api.get(this.reportGuid));if(version===this.loadVersion)this.accept(data);}
+        catch{if(version===this.loadVersion)this.error='دریافت ستون‌های گزارش ناموفق بود.';}
+        finally{if(version===this.loadVersion)this.loading=false;}
     }
     get dirty(){return columnsChanged(this.columns,this.baseline);}
     get aggregateCount(){return this.columns.filter(c=>!['raw','group'].includes(c.mode)).length;}
@@ -54,13 +62,13 @@ export class OutputDesignComponent implements OnInit {
     ensureVisibleSelection(){if(!this.visibleFields.some(f=>f.guid===this.selectedField))this.selectField(this.visibleFields[0]?.guid??'');}
     get visibleFields(){
         const q=this.search.trim().toLocaleLowerCase();
-        return this.fields.filter(f=>(!this.source||sourceInstanceKey(f)===this.source)&&(!q||[f.name,f.enName,f.fieldType,f.sourceName,f.sourceLabel??'',f.sourceAlias??''].some(v=>v.toLocaleLowerCase().includes(q))));
+        return this.fields.filter(f=>(!this.source||sourceInstanceKey(f)===this.source)&&(!q||[f.name,f.enName??'',f.fieldType,f.sourceName,f.sourceLabel??'',f.sourceAlias??''].some(v=>v.toLocaleLowerCase().includes(q))));
     }
-    get editable(){return !this.loading&&!this.saving&&!this.hiddenColumnCount&&!!this.revision;}
+    get editable(){return !this.sourceBusy&&!this.loading&&!this.saving&&!this.hiddenColumnCount&&!!this.revision;}
     get valid(){return this.columns.every(c=>!!c.label.trim()&&c.label.trim().length<=256);}
     get editing(){return this.columns.find(c=>c.guid===this.editingId);}
     field(id:string){return this.fields.find(f=>f.guid===id);}
-    numeric(field:SourceField|undefined){return !!field&&/^(tinyint|smallint|int|bigint|decimal|numeric|money|smallmoney|real|float)$/i.test(field.fieldType.split('(')[0]);}
+    numeric(field:SourceField|undefined){return !!field&&(field.fieldType==='number'||/^(tinyint|smallint|int|bigint|decimal|numeric|money|smallmoney|real|float)$/i.test(field.fieldType.split('(')[0]));}
     availableModes(id:string,definition:FieldCase|null=null){return this.modes.filter(m=>(!['sum','avg'].includes(m.value)||(!definition&&this.numeric(this.field(id))))&&(!definition||m.value!=='countRows'));}
     changed(){this.message='';this.dirtyChange.emit(this.dirty);}
     reset(){this.columns=copyColumns(this.baseline);this.error='';this.caseVisible=false;this.changed();}
@@ -95,9 +103,9 @@ export class OutputDesignComponent implements OnInit {
         this.saving=true;this.error='';
         try{
             const saved=await firstValueFrom(this.api.save(this.reportGuid,this.revision,copyColumns(this.columns)));
-            this.accept(saved);this.message='ستون‌ها و تنظیمات CASE در سرور ذخیره شدند.';
+            this.accept(saved);this.message='ستون‌ها و مقادیر شرطی در سرور ذخیره شدند.';
         }
-        catch(e:any){this.error=typeof e?.error?.detail==='string'?e.error.detail:'ذخیره ناموفق بود؛ تغییرات حفظ شدند.';}
+        catch(e:any){this.error='ذخیره ناموفق بود؛ عنوان، نوع محاسبه و شروط ستون‌ها را بررسی کنید. تغییرات حفظ شدند.';}
         finally{this.saving=false;}
     }
 }

@@ -24,7 +24,7 @@ describe('Independent report output columns',()=>{
         expect(groupSourceFields([gender,{...employment,sourceName:gender.sourceName}]).length).toBe(2);
     });
     it('sends CASE and independent ids then restores them from GET',async()=>{
-        const base='http://127.0.0.1:1006',url=base+'/Report/Report/OutputColumns';
+        const base='http://127.0.0.1:1006',url=base+'/Report/Report/Designer/Output';
         TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]});
         const api=TestBed.inject(OutputDesignService),http=TestBed.inject(HttpTestingController);
         const a=createColumn(field,'a','group');a.caseDefinition={branches:[{operator:'eq',value:'1',then:'فعال'}],else:'سایر'};
