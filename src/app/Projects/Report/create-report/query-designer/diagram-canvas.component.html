@@ -1,0 +1,60 @@
+<section class="diagram" [class.expanded]="expanded" dir="rtl">
+ <header class="diagram-toolbar">
+  <div><strong>نقشه منابع اطلاعاتی</strong><small>{{nodes.length}} منبع · {{edges.length}} ارتباط</small></div>
+  <div class="diagram-tools">
+   <input class="p-inputtext search" [(ngModel)]="search" (ngModelChange)="measureSoon()" placeholder="جستجوی فیلد" aria-label="جستجوی فیلد در نقشه"/>
+   <p-button icon="pi pi-minus" ariaLabel="کوچک‌نمایی" [text]="true" severity="secondary" size="small" (onClick)="changeZoom(-.1)"/>
+   <small>{{(zoom*100).toFixed(0)}}٪</small>
+   <p-button icon="pi pi-plus" ariaLabel="بزرگ‌نمایی" [text]="true" severity="secondary" size="small" (onClick)="changeZoom(.1)"/>
+   <p-button label="جا دادن" [text]="true" size="small" severity="secondary" (onClick)="fit()"/>
+   <p-button label="چیدمان" icon="pi pi-sitemap" [text]="true" size="small" severity="secondary" (onClick)="arrange()"/>
+   <p-button label="ذخیره چیدمان" icon="pi pi-save" size="small" [outlined]="true" [disabled]="!canSaveSettings" [loading]="settingsSaving" (onClick)="saveLayout()"/>
+   <p-button [icon]="expanded?'pi pi-window-minimize':'pi pi-window-maximize'" [ariaLabel]="expanded?'خروج از تمام صفحه':'تمام صفحه'" [text]="true" size="small" (onClick)="expanded=!expanded"/>
+  </div>
+ </header>
+ @if(settingsError){<div class="settings-notice error" role="alert">{{settingsError}} <p-button label="بازخوانی تنظیمات" size="small" [text]="true" [disabled]="settingsLoading||settingsSaving" (onClick)="loadSettings()"/></div>}
+ @if(settingsMessage){<div class="settings-notice" role="status">{{settingsMessage}}</div>}
+ <div #viewport class="viewport" dir="ltr" (pointerdown)="panDown($event)" (pointermove)="panMove($event)" (pointerup)="panEnd($event)" (pointercancel)="panEnd($event)">
+  <div class="extent" [style.width.px]="width*zoom" [style.height.px]="heightAll*zoom">
+   <div class="plane" [style.width.px]="width" [style.height.px]="heightAll" [style.transform]="'scale('+zoom+')'">
+    <svg class="connections" [attr.width]="width" [attr.height]="heightAll" aria-label="ارتباط منابع">
+     @for(n of edges;track n.guid){
+      <path class="edge-visible" [class.active]="selectedEdge===n.guid" [class.optional]="mode(n)==='left'" [attr.d]="path(n)"/>
+      <path class="edge-hit" [attr.d]="path(n)" (click)="selectedEdge=n.guid"><title>{{parent(n)?.title}} — {{n.title}}</title></path>
+     }
+    </svg>
+    @for(n of nodes;track n.guid){
+     <article class="diagram-node" [class.root]="n.isRoot" [class.closed]="closed.has(n.guid)" [style.height.px]="height(n.guid)" dir="rtl"
+       cdkDrag [cdkDragFreeDragPosition]="point(n.guid)" [cdkDragScale]="zoom" (cdkDragMoved)="moved(n.guid,$event)" (cdkDragEnded)="ended(n.guid,$event)">
+      <header class="node-head" cdkDragHandle>
+       <i class="pi pi-table"></i><div><strong>{{n.title}}</strong><small>{{n.isRoot?'منبع اصلی':n.hasFields?'منبع مرتبط':'منبع میانی'}}</small></div>
+       <button type="button" class="collapse" [attr.aria-label]="closed.has(n.guid)?'باز کردن':'جمع کردن'" (click)="toggleClosed(n.guid)" (pointerdown)="$event.stopPropagation()"><i [class]="closed.has(n.guid)?'pi pi-chevron-down':'pi pi-chevron-up'"></i></button>
+      </header>
+      @if(!closed.has(n.guid)){
+       <div class="node-fields" (scroll)="measureSoon()">
+        @for(f of nodeFields(n.guid);track f.guid){
+         <div class="node-field" [class.selected]="count(f.guid)>0" [class.anchor-field]="isAnchor(f.guid)" [attr.data-field-id]="f.guid">
+          <label><input type="checkbox" [checked]="plain(f.guid)" [disabled]="disabled" (change)="toggleField.emit(f.guid)"/><span>{{f.name}}</span></label>
+          @if(isAnchor(f.guid)){<i class="pi pi-link anchor-symbol" title="فیلد ارتباطی"></i>}<small>{{kind(f)}}</small>
+          @if(count(f.guid)>0){<span class="field-count" [attr.title]="'تعداد ستون‌های خروجی: '+count(f.guid)">{{count(f.guid)}}</span>}
+          <button type="button" class="field-add" [disabled]="disabled" aria-label="افزودن ستون دیگر" (click)="addField.emit(f.guid)"><i class="pi pi-plus"></i></button>
+         </div>
+        }
+        @if(!nodeFields(n.guid).length){<p class="empty">{{n.hasFields?'فیلدی مطابق جستجو وجود ندارد.':'فیلد قابل انتخاب ندارد.'}}</p>}
+       </div>
+       @if(!n.isRoot){<button class="node-relation" type="button" (click)="selectedEdge=n.guid"><i class="pi pi-link"></i> مشخصات ارتباط @if(n.conditionCount){<span>· {{n.conditionCount}} شرط</span>}</button>}
+      }
+     </article>
+    }
+   </div>
+  </div>
+ </div>
+ @if(selected;as n){
+  <aside class="edge-inspector"><div><strong>ارتباط {{parent(n)?.title}} و {{n.title}}</strong><label class="relation-mode">نوع ارتباط<select class="p-inputtext" [ngModel]="mode(n)" (ngModelChange)="changeMode(n,$event)" [disabled]="!canSaveSettings"><option value="inner">فقط موارد دارای ارتباط</option><option value="left">حفظ همه موارد منبع قبلی</option></select></label>
+   @if(mode(n)==='left'){<small>موارد بدون ارتباط نیز باقی می‌مانند؛ فیلدهای منبع مرتبط ممکن است بدون مقدار باشند. شروط گزارش یا ارتباط‌های بعدی می‌توانند این موارد را حذف کنند.</small>}
+   @if(n.parentFieldTitle||n.childFieldTitle){<p>{{n.parentFieldTitle||'فیلد ارتباطی'}} ↔ {{n.childFieldTitle||'فیلد ارتباطی'}}</p>}
+   <small>{{n.conditionCount?'شروط تکمیلی: '+n.conditionCount:'بدون شرط تکمیلی'}} · شروط ثابت ارتباط توسط مدیر منابع تعیین می‌شود.</small>
+  </div><p-button icon="pi pi-times" ariaLabel="بستن مشخصات ارتباط" size="small" [text]="true" (onClick)="selectedEdge=''"/></aside>
+ }
+ <footer>برای جابه‌جایی، عنوان منبع را بکشید. فضای خالی را برای پیمایش بکشید؛ انتخاب فیلد، ستون ساده می‌سازد و علامت + ستون مستقل دیگری اضافه می‌کند.</footer>
+</section>
