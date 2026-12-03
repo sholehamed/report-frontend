@@ -1,7 +1,7 @@
 name: RPT-00 mock identity
 on:
   pull_request:
-    branches: [main, 'rpt-00/mock-identity', 'rpt-02/field-permissions-ui', 'rpt-03/source-policies', 'rpt-04/field-permission-storage', 'rpt-05/field-permission-enforcement', 'rpt-06/designer-workspace', 'rpt-07/source-relations', 'rpt-08/chart-designer', 'rpt-09/condition-filters', 'rpt-10/export-engine', 'rpt-11/semantic-designer']
+    branches: [main, 'rpt-00/mock-identity', 'rpt-02/field-permissions-ui', 'rpt-03/source-policies', 'rpt-04/field-permission-storage', 'rpt-05/field-permission-enforcement', 'rpt-06/designer-workspace', 'rpt-07/source-relations', 'rpt-08/chart-designer', 'rpt-09/condition-filters', 'rpt-10/export-engine', 'rpt-11/semantic-designer', 'rpt-12/diagram-relations']
   workflow_dispatch:
 permissions:
   contents: read

@@ -4,7 +4,7 @@ import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
 import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
-import {SourceField,OutputDesign,OutputDesignService,columnsChanged,copyColumns,createColumn,groupSourceFields} from './output-design.service';
+import {SourceField,OutputDesign,OutputDesignService,columnsChanged,copyColumns,createColumn,groupSourceFields,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,numericResult} from './output-design.service';
 describe('Independent report output columns',()=>{
     const field:SourceField={guid:'source',fieldGuid:'physical',reportTableGuid:null,sourceName:'Root',name:'Amount',enName:'Amount',fieldType:'int'};
     it('creates independent columns from one source and copies CASE without mutating baseline',()=>{
@@ -28,12 +28,31 @@ describe('Independent report output columns',()=>{
         TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]});
         const api=TestBed.inject(OutputDesignService),http=TestBed.inject(HttpTestingController);
         const a=createColumn(field,'a','group');a.caseDefinition={branches:[{operator:'eq',value:'1',then:'فعال'}],else:'سایر'};
-        const columns=[a,createColumn(field,'b','countDistinct')];
+        const b=createColumn(field,'b','countDistinct');b.sortDirection='desc';b.sortPriority=1;b.aggregateConditions=[{operator:'gt',values:['10']}];
+        const columns=[a,b];
         const response:OutputDesign={reportGuid:'report',reportName:'Test',revision:'new',fields:[field],columns,hiddenColumnCount:0};
         const saved=firstValueFrom(api.save('report','old',columns));const put=http.expectOne(url);
         expect(put.request.body).toEqual({reportGuid:'report',revision:'old',columns});
         put.flush(response);expect((await saved).columns[0].caseDefinition?.branches[0].then).toBe('فعال');
         const loaded=firstValueFrom(api.get('report'));http.expectOne(url+'/report').flush(response);
-        expect((await loaded).columns[0].caseDefinition?.else).toBe('سایر');http.verify();
+        const restored=await loaded;expect(restored.columns[0].caseDefinition?.else).toBe('سایر');expect(restored.columns[1].sortPriority).toBe(1);expect(restored.columns[1].aggregateConditions?.[0].values).toEqual(['10']);http.verify();
     });
+});
+
+describe('Result rules',()=>{
+ const field:SourceField={guid:'f',reportTableGuid:null,sourceName:'پرسنل',name:'نام',fieldType:'text'};
+ it('keeps sorting independent of display order and disallows duplicate priorities',()=>{
+  const a=createColumn(field,'a'),b=createColumn(field,'b','count');
+  a.sortDirection='asc';a.sortPriority=2;b.sortDirection='desc';b.sortPriority=1;
+  expect(validSort([a,b])).toBeTrue();expect(validSort([b,a])).toBeTrue();expect(nextSortPriority([a,b])).toBe(3);
+  b.sortPriority=2;expect(validSort([a,b])).toBeFalse();
+ });
+ it('supports count of text and numeric comparisons including Persian digits',()=>{
+  const count=createColumn(field,'a','count');expect(numericResult(count,field)).toBeTrue();
+  expect(normalizeNumber('۱۲٫۵')).toBe('12.5');
+  expect(validAggregateCondition({operator:'between',values:['۱','۲۰']},true)).toBeTrue();
+  expect(validAggregateCondition({operator:'gt',values:['x']},true)).toBeFalse();
+  expect(validAggregateCondition({operator:'gt',values:['1']},false)).toBeFalse();
+  expect(validAggregateCondition({operator:'isNull',values:[]},false)).toBeTrue();
+ });
 });
