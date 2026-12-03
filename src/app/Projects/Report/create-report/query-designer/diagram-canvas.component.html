@@ -24,18 +24,19 @@
      }
     </svg>
     @for(n of nodes;track n.guid){
-     <article class="diagram-node" [class.root]="n.isRoot" [class.closed]="closed.has(n.guid)" [style.height.px]="height(n.guid)" dir="rtl"
+     <article class="diagram-node" [class.root]="n.isRoot" [class.closed]="closed.has(n.guid)" [style.width.px]="nodeWidth(n.guid)" [style.height.px]="height(n.guid)" dir="rtl"
        cdkDrag [cdkDragFreeDragPosition]="point(n.guid)" [cdkDragScale]="zoom" (cdkDragMoved)="moved(n.guid,$event)" (cdkDragEnded)="ended(n.guid,$event)">
       <header class="node-head" cdkDragHandle>
-       <i class="pi pi-table"></i><div><strong>{{n.title}}</strong><small>{{n.isRoot?'منبع اصلی':n.hasFields?'منبع مرتبط':'منبع میانی'}}</small></div>
+       <i class="pi pi-table"></i><div><strong [title]="n.title">{{n.title}}</strong><small>{{n.isRoot?'منبع اصلی':n.hasFields?'منبع مرتبط':'منبع میانی'}}</small></div>
        <button type="button" class="collapse" [attr.aria-label]="closed.has(n.guid)?'باز کردن':'جمع کردن'" (click)="toggleClosed(n.guid)" (pointerdown)="$event.stopPropagation()"><i [class]="closed.has(n.guid)?'pi pi-chevron-down':'pi pi-chevron-up'"></i></button>
       </header>
       @if(!closed.has(n.guid)){
+       <label class="select-all"><input type="checkbox" [checked]="allChecked(n.guid)" [indeterminate]="someChecked(n.guid)" [disabled]="disabled||!allFields(n.guid).length" (change)="selectAll(n.guid,$any($event.target).checked)"/> انتخاب همه فیلدها <small>{{allFields(n.guid).length}}</small></label>
        <div class="node-fields" (scroll)="measureSoon()">
         @for(f of nodeFields(n.guid);track f.guid){
          <div class="node-field" [class.selected]="count(f.guid)>0" [class.anchor-field]="isAnchor(f.guid)" [attr.data-field-id]="f.guid">
-          <label><input type="checkbox" [checked]="plain(f.guid)" [disabled]="disabled" (change)="toggleField.emit(f.guid)"/><span>{{f.name}}</span></label>
-          @if(isAnchor(f.guid)){<i class="pi pi-link anchor-symbol" title="فیلد ارتباطی"></i>}<small>{{kind(f)}}</small>
+          <label><input type="checkbox" [checked]="plain(f.guid)" [disabled]="disabled" (change)="toggleField.emit(f.guid)"/><span [title]="f.name">{{f.name}}</span></label>
+          @if(isAnchor(f.guid)){<i class="pi pi-link anchor-symbol" title="فیلد ارتباطی"></i>}<small class="field-kind">{{kind(f)}}</small>
           @if(count(f.guid)>0){<span class="field-count" [attr.title]="'تعداد ستون‌های خروجی: '+count(f.guid)">{{count(f.guid)}}</span>}
           <button type="button" class="field-add" [disabled]="disabled" aria-label="افزودن ستون دیگر" (click)="addField.emit(f.guid)"><i class="pi pi-plus"></i></button>
          </div>
@@ -44,6 +45,7 @@
        </div>
        @if(!n.isRoot){<button class="node-relation" type="button" (click)="selectedEdge=n.guid"><i class="pi pi-link"></i> مشخصات ارتباط @if(n.conditionCount){<span>· {{n.conditionCount}} شرط</span>}</button>}
       }
+      @if(!closed.has(n.guid)){<button type="button" class="resize-handle" aria-label="تغییر عرض و ارتفاع کارت" title="تغییر اندازه" (pointerdown)="resizeDown(n.guid,$event)" (pointermove)="resizeMove($event)" (pointerup)="resizeEnd($event)" (pointercancel)="resizeEnd($event)"><i class="pi pi-arrows-alt"></i></button>}
      </article>
     }
    </div>
@@ -56,5 +58,5 @@
    <small>{{n.conditionCount?'شروط تکمیلی: '+n.conditionCount:'بدون شرط تکمیلی'}} · شروط ثابت ارتباط توسط مدیر منابع تعیین می‌شود.</small>
   </div><p-button icon="pi pi-times" ariaLabel="بستن مشخصات ارتباط" size="small" [text]="true" (onClick)="selectedEdge=''"/></aside>
  }
- <footer>برای جابه‌جایی، عنوان منبع را بکشید. فضای خالی را برای پیمایش بکشید؛ انتخاب فیلد، ستون ساده می‌سازد و علامت + ستون مستقل دیگری اضافه می‌کند.</footer>
+ <footer>برای جابه‌جایی، عنوان منبع را بکشید و برای تغییر اندازه از گوشه پایین سمت راست استفاده کنید. فضای خالی را برای پیمایش بکشید؛ انتخاب فیلد، ستون ساده می‌سازد و علامت + ستون مستقل دیگری اضافه می‌کند.</footer>
 </section>
