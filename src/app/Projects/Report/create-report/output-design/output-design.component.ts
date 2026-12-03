@@ -14,6 +14,8 @@ export class OutputDesignComponent implements OnInit {
     @Input({required:true}) reportGuid!:string;
     @Input() sourceBusy=false;
     nodes:DiagramNode[]=[];
+    diagramBusy=false;
+    setDiagramBusy(value:boolean){this.diagramBusy=value;this.dirtyChange.emit(this.dirty||this.diagramBusy);}
     private loadVersion=0;
     togglePlain(id:string){if(!this.editable)return;const existing=this.columns.find(c=>c.reportFieldGuid===id&&c.mode==='raw'&&!c.caseDefinition);if(existing)this.remove(existing);else this.add(id,'raw');}
     drop(event:CdkDragDrop<OutputColumn[]>){if(!this.editable)return;moveItemInArray(this.columns,event.previousIndex,event.currentIndex);this.changed();}
@@ -64,13 +66,13 @@ export class OutputDesignComponent implements OnInit {
         const q=this.search.trim().toLocaleLowerCase();
         return this.fields.filter(f=>(!this.source||sourceInstanceKey(f)===this.source)&&(!q||[f.name,f.enName??'',f.fieldType,f.sourceName,f.sourceLabel??'',f.sourceAlias??''].some(v=>v.toLocaleLowerCase().includes(q))));
     }
-    get editable(){return !this.sourceBusy&&!this.loading&&!this.saving&&!this.hiddenColumnCount&&!!this.revision;}
+    get editable(){return !this.sourceBusy&&!this.diagramBusy&&!this.loading&&!this.saving&&!this.hiddenColumnCount&&!!this.revision;}
     get valid(){return this.columns.every(c=>!!c.label?.trim()&&c.label.trim().length<=256);}
     get editing(){return this.columns.find(c=>c.guid===this.editingId);}
     field(id:string){return this.fields.find(f=>f.guid===id);}
     numeric(field:SourceField|undefined){return !!field&&(field.fieldType==='number'||/^(tinyint|smallint|int|bigint|decimal|numeric|money|smallmoney|real|float)$/i.test(field.fieldType.split('(')[0]));}
     availableModes(id:string,definition:FieldCase|null=null){return this.modes.filter(m=>(!['sum','avg'].includes(m.value)||(!definition&&this.numeric(this.field(id))))&&(!definition||m.value!=='countRows'));}
-    changed(){this.message='';this.dirtyChange.emit(this.dirty);}
+    changed(){this.message='';this.dirtyChange.emit(this.dirty||this.diagramBusy);}
     reset(){this.columns=copyColumns(this.baseline);this.error='';this.caseVisible=false;this.changed();}
     selectField(id:string){this.selectedField=id;if(!this.availableModes(id).some(m=>m.value===this.newMode))this.newMode='raw';}
     private newId(){

@@ -4,7 +4,7 @@
  @if(hiddenColumnCount){<p class="notice">بخشی از تنظیمات این گزارش خارج از دسترسی شماست. برای حفظ تنظیمات، ویرایش ستون‌ها غیرفعال است.</p>}
  @if(loading){<p class="notice">در حال دریافت نقشه گزارش...</p>}
  @else if(revision){
-  <app-diagram-canvas [reportId]="reportGuid" [nodes]="nodes" [fields]="fields" [columns]="columns" [disabled]="!editable" (toggleField)="togglePlain($event)" (addField)="add($event,'raw')"/>
+  <app-diagram-canvas [reportId]="reportGuid" [nodes]="nodes" [fields]="fields" [columns]="columns" [disabled]="!editable" [relationDisabled]="dirty" (settingsBusy)="setDiagramBusy($event)" (toggleField)="togglePlain($event)" (addField)="add($event,'raw')"/>
   <div class="output-header grid-header">
    <div><h2>ستون‌ها و محاسبات</h2><p>{{columns.length}} ستون · {{aggregateCount}} محاسبه تجمیعی @if(dirty){<span class="pending"> · ذخیره نشده</span>}</p></div>
    <div class="actions"><p-button label="لغو تغییرات" severity="secondary" [text]="true" [disabled]="!dirty||saving" (onClick)="reset()"/><p-button label="ذخیره ستون‌ها" icon="pi pi-check" [disabled]="!editable||!dirty||!valid" [loading]="saving" (onClick)="save()"/></div>

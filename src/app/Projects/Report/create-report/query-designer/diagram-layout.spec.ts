@@ -10,3 +10,5 @@ describe('Semantic diagram layout',()=>{
   expect(edgePath(layout['root'],layout['a'])).not.toEqual(edgePath(layout['root'],layout['b']));
  });
 });
+
+describe('Field anchors',()=>{it('uses visible field offsets instead of default node boundary points',()=>{expect(edgePath({x:0,y:10},{x:350,y:20},248,248,105,145)).toContain('M 256 115');expect(edgePath({x:0,y:10},{x:350,y:20},248,248,105,145)).toMatch(/350 165$/);});});

@@ -19,9 +19,9 @@ export function mergeLayout(nodes:DiagramNode[],previous:Layout):Layout{
  }
  return generated;
 }
-export function edgePath(a:Point,b:Point,aHeight=NODE_HEIGHT,bHeight=NODE_HEIGHT):string{
+export function edgePath(a:Point,b:Point,aHeight=NODE_HEIGHT,bHeight=NODE_HEIGHT,aOffset?:number,bOffset?:number):string{
  const right=b.x>=a.x,ax=a.x+(right?NODE_WIDTH:0),bx=b.x+(right?0:NODE_WIDTH);
- const ay=a.y+Math.min(aHeight/2,80),by=b.y+Math.min(bHeight/2,80);
+ const ay=a.y+(aOffset??Math.min(aHeight/2,80)),by=b.y+(bOffset??Math.min(bHeight/2,80));
  const bend=Math.max(28,Math.abs(bx-ax)*.45)*(right?1:-1);
  return 'M '+ax+' '+ay+' C '+(ax+bend)+' '+ay+', '+(bx-bend)+' '+by+', '+bx+' '+by;
 }
