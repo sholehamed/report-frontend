@@ -4,7 +4,7 @@ import {Report_BASE_URL} from '../../../../Services/Report-client';
 export interface SemanticItem {guid:string;name:string}
 export interface SemanticPath {hash:string;title:string;level:number}
 export interface DiagramNode {guid:string;parentGuid:string|null;title:string;path:string;level:number;isRoot:boolean;hasFields:boolean;parentFieldGuid:string|null;childFieldGuid:string|null;parentFieldTitle:string|null;childFieldTitle:string|null;conditionCount:number}
-export interface DiagramSettings {positions:Record<string,{x:number;y:number}>;joinModes:Record<string,'inner'|'left'>}
+export interface DiagramSettings {positions:Record<string,{x:number;y:number;width?:number;height?:number}>;joinModes:Record<string,'inner'|'left'>}
 export interface DiagramSettingsDto {revision:string;settings:DiagramSettings}
 @Injectable({providedIn:'root'})
 export class SemanticSourceService {
