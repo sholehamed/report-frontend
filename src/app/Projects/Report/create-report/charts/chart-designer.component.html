@@ -1,4 +1,4 @@
-<section class="designer-charts" dir="rtl">
+<p-panel header="نمودارهای گزارش" styleClass="report-content-panel"><div class="designer-charts" dir="rtl">
  <header class="heading"><div><h2>طراحی نمودارها</h2><p>ستون‌های ذخیره‌شده گزارش را به نمودار تبدیل کنید.</p></div><div class="actions">
  @if(dirty){<small>تغییرات ذخیره‌نشده</small>}
  <p-button label="لغو تغییرات" severity="secondary" [outlined]="true" [disabled]="!dirty||saving" (onClick)="reset()"/>
@@ -28,4 +28,4 @@
  @if(preview){<app-chart-renderer [value]="preview"/>}
  }@else{<div class="empty"><i class="pi pi-chart-pie"></i><h3>نمودار جدید بسازید</h3><p>با علامت + نمودار را اضافه کنید.</p></div>}
  </main></div>}
-</section>
+</div></p-panel>
