@@ -40,7 +40,7 @@
        <label>مقایسه با<select class="p-inputtext" [ngModel]="c.otherFieldGuid!==null" (ngModelChange)="changeKind(c,$event)" aria-label="نوع شرط"><option [ngValue]="false">مقدار ثابت</option><option [ngValue]="true" [disabled]="!others(c).length">فیلد منبع مقابل</option></select></label>
        <label>عملگر<select class="p-inputtext" [ngModel]="c.operator" (ngModelChange)="changeOperator(c,$event)" aria-label="عملگر شرط">@for(op of ops(c);track op){<option [value]="op">{{opLabel(op)}}</option>}</select></label>
        @if(c.otherFieldGuid!==null){<label>فیلد مقابل<select class="p-inputtext" [(ngModel)]="c.otherFieldGuid" aria-label="فیلد مقابل">@for(f of others(c);track f.guid){<option [value]="f.guid">{{label(f)}}</option>}</select></label>}
-       @else if(c.values;as values){
+       @else { @if(c.values;as values){
         @for(v of values;track $index;let j=$index){
          <label>{{c.operator==='between'?(j===0?'از مقدار':'تا مقدار'):'مقدار '+(j+1)}}
           @if(field(c.fieldGuid)?.fieldType==='boolean'){<select class="p-inputtext" [ngModel]="v" (ngModelChange)="setValue(c,j,$event)" aria-label="مقدار شرط"><option value="">انتخاب کنید</option><option value="true">بله</option><option value="false">خیر</option></select>}
@@ -49,7 +49,7 @@
          </label>
         }
         @if(c.operator==='in'){<p-button label="مقدار دیگر" size="small" [text]="true" [disabled]="saving||values.length>=100" (onClick)="values.push('')"/>}
-       }
+       } }
       </div>
      </div>
     }
