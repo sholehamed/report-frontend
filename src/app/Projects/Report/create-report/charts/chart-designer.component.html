@@ -4,6 +4,7 @@
  <p-button label="لغو تغییرات" severity="secondary" [outlined]="true" [disabled]="!dirty||saving" (onClick)="reset()"/>
  <p-button label="ذخیره نمودارها" icon="pi pi-check" [loading]="saving" [disabled]="!canEdit||!dirty||!valid" (onClick)="save()"/></div></header>
  @if(error){<p class="error" role="alert">{{error}} @if(!revision){<p-button label="تلاش مجدد" size="small" (onClick)="load()"/>}</p>}
+ @if(hiddenColumnCount){<p class="notice">بخشی از ستون‌های گزارش خارج از دسترسی شماست. برای حفظ تنظیمات، ویرایش نمودارها غیرفعال است.</p>}
  @if(message){<p role="status" class="notice">{{message}}</p>}
  @if(loading){<p>در حال دریافت تنظیمات...</p>}
  @else{
@@ -19,7 +20,7 @@
  <label>نوع نمودار</label><div class="kinds">@for(k of kinds;track k.value){<button type="button" [class.selected]="c.type===k.value" [disabled]="!canEdit" (click)="changeType(k.value)"><i [class]="k.icon"></i><span>{{k.label}}</span></button>}</div>
  @if(c.type!=='kpi'){<label>ستون دسته‌بندی<select class="p-inputtext" [ngModel]="c.dimensionGuid" (ngModelChange)="dimension($event)" [disabled]="!canEdit"><option [ngValue]="null">انتخاب ستون</option>@for(x of columns;track x.outputGuid){<option [ngValue]="x.outputGuid">{{x.persianName}}</option>}</select></label>}
  <label>ستون‌های عددی ({{c.measureGuids.length}})</label><div class="measure-list">@for(x of measures;track x.outputGuid){<label class="check"><input type="checkbox" [checked]="c.measureGuids.includes(x.outputGuid)" (change)="toggle(x.outputGuid,$any($event.target).checked)" [disabled]="!canEdit||(!single&&c.measureGuids.length>=8&&!c.measureGuids.includes(x.outputGuid))"/>{{x.persianName}}</label>}
- @if(!measures.length){<p class="muted">ستون عددی مناسبی موجود نیست؛ در بخش ستون‌ها COUNT یا SUM تعریف کنید.</p>}</div>
+ @if(!measures.length){<p class="muted">ستون عددی مناسبی موجود نیست؛ در بخش ستون‌ها شمارش یا مجموع تعریف کنید.</p>}</div>
  <div class="actions"><label class="check"><input type="checkbox" [(ngModel)]="c.showLegend" (ngModelChange)="changed()" [disabled]="!canEdit"/> راهنما</label><label class="check"><input type="checkbox" [(ngModel)]="c.showValues" (ngModelChange)="changed()" [disabled]="!canEdit"/> مقادیر</label></div>
  <p class="notice">نمودار از کل نتیجه گزارش استفاده می‌کند؛ دسته‌بندی تکراری یا بیش از ۱۰۰۰ ردیف نیاز به اصلاح گروه‌بندی دارد. KPI فقط برای گزارش تک‌ردیفی است.</p>
  <p-button label="پیش‌نمایش نمودار" icon="pi pi-play" [loading]="previewLoading" [disabled]="!canPreview" (onClick)="run()"/>

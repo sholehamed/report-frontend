@@ -6,7 +6,7 @@ import {RuntimeValue} from '../filters/report-filter.service';
 export type ChartKind='bar'|'horizontal'|'line'|'pie'|'doughnut'|'stacked'|'kpi';
 export interface ChartDefinition {guid:string;title:string;type:ChartKind;dimensionGuid:string|null;measureGuids:string[];showLegend:boolean;showValues:boolean}
 export interface ChartColumn {outputGuid:string;name:string;persianName:string;isNumeric:boolean}
-export interface ChartDesign {revision:string;columns:ChartColumn[];charts:ChartDefinition[]}
+export interface ChartDesign {revision:string;columns:ChartColumn[];charts:ChartDefinition[];hiddenColumnCount?:number}
 export interface ChartSeries {label:string;values:(number|null)[]}
 export interface ChartData {definition:ChartDefinition;labels:string[];series:ChartSeries[];error:string|null}
 export const chartKinds:{value:ChartKind;label:string;icon:string}[]=[
