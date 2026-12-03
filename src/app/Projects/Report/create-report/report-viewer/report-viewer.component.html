@@ -1,4 +1,4 @@
-<section class="preview" dir="rtl">
+<p-panel header="پیش‌نمایش گزارش" styleClass="report-content-panel"><div class="preview" dir="rtl">
     <header class="preview-header">
         <div><div class="eyebrow">خروجی واقعی گزارش</div><h2>پیش‌نمایش داده‌ها</h2><p>نتیجه تنظیمات ذخیره‌شده، پس از اعمال شروط و مجوزها</p></div>
         <div class="viewer-actions"><p-button label="اجرای مجدد" icon="pi pi-refresh" [loading]="loading" [disabled]="!effectiveId" (onClick)="refresh()"/></div>
@@ -42,4 +42,4 @@
         </footer>
     }
     @else{<div class="preview-state">ابتدا گزارش را انتخاب و ستون‌های خروجی را ذخیره کنید.</div>}
-</section>
+</div></p-panel>
