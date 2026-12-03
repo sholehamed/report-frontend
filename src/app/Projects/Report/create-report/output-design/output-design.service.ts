@@ -89,3 +89,13 @@ export class OutputDesignService {
     get(report:string){return this.http.get<OutputDesign>(this.url+'/'+encodeURIComponent(report));}
     save(report:string,revision:string,columns:OutputColumn[]){return this.http.put<OutputDesign>(this.url,{reportGuid:report,revision,columns});}
 }
+
+// Bulk plain selection is atomic; computed and conditional columns are never removed.
+export function setPlainSelection(columns:OutputColumn[],fields:SourceField[],checked:boolean,newId:()=>string):OutputColumn[]|null{
+ const unique=[...new Map(fields.map(f=>[f.guid,f])).values()];const ids=new Set(unique.map(f=>f.guid));
+ const plain=(c:OutputColumn)=>c.mode==='raw'&&!c.caseDefinition;
+ if(!checked)return columns.filter(c=>!ids.has(c.reportFieldGuid)||!plain(c));
+ const missing=unique.filter(f=>!columns.some(c=>c.reportFieldGuid===f.guid&&plain(c)));
+ if(columns.length+missing.length>500)return null;
+ return [...columns,...missing.map(f=>createColumn(f,newId(),'raw'))];
+}

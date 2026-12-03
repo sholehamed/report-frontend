@@ -8,6 +8,7 @@ import {FilterDesignerComponent} from './filters/filter-designer.component';
 import {OutputDesignComponent} from './output-design/output-design.component';
 import {ChartDesignerComponent} from './charts/chart-designer.component';
 import {ReportViewerComponent} from './report-viewer/report-viewer.component';
+import {SemanticItem} from './query-designer/semantic-source.service';
 import {ReportClient} from '../../../Services/Report-client';
 
 @Component({selector:'app-create-report',standalone:true,imports:[ButtonModule,RouterLink,SelectTablesComponent,FilterDesignerComponent,OutputDesignComponent,ChartDesignerComponent,ReportViewerComponent],
@@ -19,6 +20,7 @@ export class CreateReportComponent implements OnInit {
     @ViewChild(OutputDesignComponent) outputDesigner?:OutputDesignComponent;
     sourceBusy=false;
     browserOpen=true;
+    manualSource:SemanticItem|null=null;
     sourcesChanged(){void this.outputDesigner?.load();}
     outputDirty=false;
     chartDirty=false;
@@ -44,6 +46,6 @@ export class CreateReportComponent implements OnInit {
         if(index===this.tab)return;
         if(index>0&&!this.ReportGUID)return;
         if(this.sourceBusy||this.outputDirty||this.chartDirty||this.filterDirty){this.message='ابتدا تغییرات را ذخیره یا لغو کنید.';return;}
-        this.message='';this.tab=index;
+        this.message='';this.manualSource=null;this.tab=index;
     }
 }

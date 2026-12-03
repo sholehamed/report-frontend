@@ -5,19 +5,29 @@ import {InputTextModule} from 'primeng/inputtext';
 import {DialogModule} from 'primeng/dialog';
 import {DragDropModule,CdkDragDrop,moveItemInArray} from '@angular/cdk/drag-drop';
 import {DiagramCanvasComponent} from '../query-designer/diagram-canvas.component';
-import {DiagramNode} from '../query-designer/semantic-source.service';
+import {DiagramNode,SemanticItem} from '../query-designer/semantic-source.service';
 import {firstValueFrom} from 'rxjs';
-import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaKind,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue} from './output-design.service';
+import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaKind,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue,setPlainSelection} from './output-design.service';
 
 @Component({selector:'app-output-design',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
 export class OutputDesignComponent implements OnInit {
     @Input({required:true}) reportGuid!:string;
     @Input() sourceBusy=false;
+    @Input() manualSource:SemanticItem|null=null;
+    @Output() manualCancelled=new EventEmitter<void>();
+    @Output() manualDetached=new EventEmitter<SemanticItem>();
     nodes:DiagramNode[]=[];
     diagramBusy=false;
     setDiagramBusy(value:boolean){this.diagramBusy=value;this.dirtyChange.emit(this.dirty||this.diagramBusy);}
     private loadVersion=0;
-    togglePlain(id:string){if(!this.editable)return;const existing=this.columns.find(c=>c.reportFieldGuid===id&&c.mode==='raw'&&!c.caseDefinition);if(existing)this.remove(existing);else this.add(id,'raw');}
+    toggleAllPlain(event:{ids:string[];checked:boolean}){
+        if(!this.editable)return;
+        const fields=this.fields.filter(f=>event.ids.includes(f.guid));
+        const next=setPlainSelection(this.columns,fields,event.checked,()=>this.newId());
+        if(!next){this.error='حداکثر ۵۰۰ ستون خروجی قابل انتخاب است.';return;}
+        this.columns=next;this.changed();
+    }
+    togglePlain(id:string){this.toggleAllPlain({ids:[id],checked:!this.columns.some(c=>c.reportFieldGuid===id&&c.mode==='raw'&&!c.caseDefinition)});}
     drop(event:CdkDragDrop<OutputColumn[]>){if(!this.editable)return;moveItemInArray(this.columns,event.previousIndex,event.currentIndex);this.changed();}
     @Output() dirtyChange=new EventEmitter<boolean>();
     fields:SourceField[]=[];

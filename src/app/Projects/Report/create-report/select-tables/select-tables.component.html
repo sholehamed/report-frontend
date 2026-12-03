@@ -22,8 +22,9 @@
  <div dir="rtl" class="dialog-form"><p>منبع مقصد: <strong>{{target?.name}}</strong></p>
   @if(pathLoading){<p class="muted">در حال یافتن ارتباط‌ها...</p>}
   @else if(pathError){<p class="error" role="alert">{{pathError}}</p>}
-  @else if(!paths.length){<p class="muted">ارتباط جدیدی برای این منبع یافت نشد. از مدیر منابع بخواهید ارتباط لازم را تعریف کند.</p>}
+  @else if(!paths.length){<p class="muted">ارتباط آماده‌ای یافت نشد. می‌توانید ارتباط اختصاصی این گزارش را در نقشه بسازید.</p>}
   @else{@for(p of paths;track p.hash){<div class="path-row"><div><strong class="relation-title">{{p.title}}</strong><small>{{p.level}} ارتباط</small></div><p-button label="افزودن" size="small" [disabled]="locked||saving" (onClick)="choosePath(p)"/></div>}}
+  <p-button label="تعریف ارتباط دستی روی نقشه" icon="pi pi-link" [disabled]="locked||saving||pathLoading" (onClick)="manual()"/>
   <p-button label="بازخوانی" icon="pi pi-refresh" severity="secondary" [outlined]="true" [disabled]="pathLoading||saving" (onClick)="loadPaths()"/>
  </div>
 </p-dialog>

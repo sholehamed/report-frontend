@@ -11,4 +11,6 @@ describe('Semantic diagram layout',()=>{
  });
 });
 
-describe('Field anchors',()=>{it('uses visible field offsets instead of default node boundary points',()=>{expect(edgePath({x:0,y:10},{x:350,y:20},248,248,105,145)).toContain('M 256 115');expect(edgePath({x:0,y:10},{x:350,y:20},248,248,105,145)).toMatch(/350 165$/);});});
+describe('Resizable nodes',()=>{it('keeps bounded dimensions and connects to the actual right edge',()=>{const n:DiagramNode={guid:'r',parentGuid:null,level:1,title:'منبع',path:'منبع',isRoot:true,hasFields:true,parentFieldGuid:null,childFieldGuid:null,parentFieldTitle:null,childFieldTitle:null,conditionCount:0};expect(mergeLayout([n],{r:{x:0,y:0,width:500,height:400}})['r']).toEqual({x:0,y:0,width:500,height:400});expect(mergeLayout([n],{r:{x:0,y:0,width:50,height:5000}})['r']).toEqual({x:0,y:0});expect(edgePath({x:0,y:0,width:500},{x:600,y:0})).toContain('M 500 ');});});
+
+describe('Field anchors',()=>{it('uses visible field offsets instead of default node boundary points',()=>{expect(edgePath({x:0,y:10},{x:350,y:20},248,248,105,145)).toContain('M 360 115');expect(edgePath({x:0,y:10},{x:350,y:20},248,248,105,145)).toMatch(/350 165$/);});});
