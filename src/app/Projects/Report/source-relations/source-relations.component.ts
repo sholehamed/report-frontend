@@ -1,5 +1,6 @@
 import {Component,OnInit} from '@angular/core';
 import {FormsModule} from '@angular/forms';
+import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
 import {firstValueFrom} from 'rxjs';
@@ -10,7 +11,7 @@ import {newJoinCondition,joinOperators,setJoinKind,setJoinSide,setJoinOperator,c
 
 interface Side {catalog:string;table:string;key:string;tables:TableFindAllDTO[];columns:SourceColumn[];loading:boolean;version:number;error:string}
 const blank=():Side=>({catalog:'',table:'',key:'',tables:[],columns:[],loading:false,version:0,error:''});
-@Component({selector:'app-source-relations',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule],
+@Component({selector:'app-source-relations',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule],
 providers:[SqlDatabaseClient,TableClient,TableRelationClient],templateUrl:'./source-relations.component.html',styleUrl:'./source-relations.component.scss'})
 export class SourceRelationsComponent implements OnInit {
     catalogs:SqlDatabaseFindAllDTO[]=[];relations:TableRelationFindAllDTO[]=[];
