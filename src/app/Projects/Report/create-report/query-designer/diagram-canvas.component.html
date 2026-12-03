@@ -22,7 +22,7 @@
     <svg class="connections" [attr.width]="width" [attr.height]="heightAll" aria-label="ارتباط منابع">
      @for(n of edges;track n.guid){
       <path class="edge-visible" [class.limited]="selectionSummary(n)?.limit!=null" [class.active]="selectedEdge===n.guid" [class.optional]="mode(n)==='left'" [attr.d]="path(n)"/>
-      <path class="edge-hit" [attr.d]="path(n)" (click)="selectedEdge=n.guid"><title>{{parent(n)?.title}} — {{n.title}} · {{edgeLabel(n)}}</title></path>
+      <path class="edge-hit" [attr.d]="path(n)" (click)="selectedEdge=n.guid"><title>{{parentDisplay(n)}} — {{displayNode(n)}} · {{edgeLabel(n)}}</title></path>
       @if(selectionSummary(n)?.limit!=null||selectedEdge===n.guid){<text class="edge-label" [attr.x]="edgeMid(n).x" [attr.y]="edgeMid(n).y" text-anchor="middle" direction="rtl">{{edgeLabel(n)}}</text>}
      }
     </svg>
@@ -71,7 +71,7 @@
   </div>
  </div>
  @if(selected;as n){
-  <aside class="edge-inspector"><div><strong>ارتباط {{parent(n)?displayNode(parent(n)!):'منبع مبدا'}} و {{displayNode(n)}}</strong><label class="relation-mode">نوع ارتباط<select class="p-inputtext" [ngModel]="mode(n)" (ngModelChange)="changeMode(n,$event)" [disabled]="!canSaveSettings"><option value="inner">فقط موارد دارای ارتباط</option><option value="left">حفظ همه موارد منبع قبلی</option></select></label>
+  <aside class="edge-inspector"><div><strong>ارتباط {{parentDisplay(n)}} و {{displayNode(n)}}</strong><label class="relation-mode">نوع ارتباط<select class="p-inputtext" [ngModel]="mode(n)" (ngModelChange)="changeMode(n,$event)" [disabled]="!canSaveSettings"><option value="inner">فقط موارد دارای ارتباط</option><option value="left">حفظ همه موارد منبع قبلی</option></select></label>
    @if(mode(n)==='left'){<small>موارد بدون ارتباط نیز باقی می‌مانند؛ فیلدهای منبع مرتبط ممکن است بدون مقدار باشند. شروط گزارش یا ارتباط‌های بعدی می‌توانند این موارد را حذف کنند.</small>}
    @if(n.parentFieldTitle||n.childFieldTitle){<p>{{n.parentFieldTitle||'فیلد ارتباطی'}} ↔ {{n.childFieldTitle||'فیلد ارتباطی'}}</p>}
    <div class="edge-actions"><p-button label="تنظیمات پیشرفته ارتباط" icon="pi pi-sliders-h" size="small" [outlined]="true" [disabled]="!canSaveSettings" (onClick)="openAdvanced(n)"/><p-button label="ویرایش اتصال فیلدها" size="small" [text]="true" icon="pi pi-pencil" [disabled]="!canSaveSettings" (onClick)="editRelation(n)"/><p-button label="قطع ارتباط" size="small" severity="danger" [text]="true" icon="pi pi-unlink" [disabled]="!canSaveSettings||!!manualSource" (onClick)="removeRelation(n,true)"/></div>
@@ -81,4 +81,4 @@
  }
  <footer>برای جابه‌جایی، عنوان منبع را بکشید و برای تغییر اندازه از گوشه پایین سمت راست استفاده کنید. فضای خالی را برای پیمایش بکشید؛ انتخاب فیلد، ستون ساده می‌سازد و علامت + ستون مستقل دیگری اضافه می‌کند. برای ارتباط، علامت اتصال کنار فیلد مبدا را روی علامت اتصال فیلد مقصد بکشید یا هر دو را به ترتیب انتخاب کنید.</footer>
 </section>
-@if(advancedNode;as n){<app-related-selection-editor [reportId]="reportId" [node]="n" [root]="rootId" [fields]="fields" [mode]="mode(n)" [parentTitle]="parent(n)?displayNode(parent(n)!):'منبع مبدا'" (closed)="closeAdvanced($event)"/>}
+@if(advancedNode;as n){<app-related-selection-editor [reportId]="reportId" [node]="n" [root]="rootId" [fields]="fields" [mode]="mode(n)" [parentTitle]="parentDisplay(n)" (closed)="closeAdvanced($event)"/>}
