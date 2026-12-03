@@ -65,7 +65,7 @@ export class OutputDesignComponent implements OnInit {
         return this.fields.filter(f=>(!this.source||sourceInstanceKey(f)===this.source)&&(!q||[f.name,f.enName??'',f.fieldType,f.sourceName,f.sourceLabel??'',f.sourceAlias??''].some(v=>v.toLocaleLowerCase().includes(q))));
     }
     get editable(){return !this.sourceBusy&&!this.loading&&!this.saving&&!this.hiddenColumnCount&&!!this.revision;}
-    get valid(){return this.columns.every(c=>!!c.label.trim()&&c.label.trim().length<=256);}
+    get valid(){return this.columns.every(c=>!!c.label?.trim()&&c.label.trim().length<=256);}
     get editing(){return this.columns.find(c=>c.guid===this.editingId);}
     field(id:string){return this.fields.find(f=>f.guid===id);}
     numeric(field:SourceField|undefined){return !!field&&(field.fieldType==='number'||/^(tinyint|smallint|int|bigint|decimal|numeric|money|smallmoney|real|float)$/i.test(field.fieldType.split('(')[0]));}

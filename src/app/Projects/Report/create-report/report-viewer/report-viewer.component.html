@@ -23,7 +23,7 @@
         <div class="preview-metrics"><div><small>تعداد ردیف‌های نتیجه</small><strong>{{result.totalCount}}</strong></div><div><small>ستون‌های خروجی</small><strong>{{result.columns.length}}</strong></div><div><small>صفحه</small><strong>{{result.totalPages?page:0}} / {{result.totalPages}}</strong></div></div>
         <div class="result-scroll">
             <table>
-                <thead><tr><th class="row-number">ردیف</th>@for(c of result.columns;track c.name){<th>{{c.persianName||c.name}}</th>}</tr></thead>
+                <thead><tr><th class="row-number">ردیف</th>@for(c of result.columns;track c.name){<th>{{c.persianName||'ستون خروجی'}}</th>}</tr></thead>
                 <tbody>
                     @for(row of result.data;track $index;let i=$index){
                         <tr><td class="row-number">{{first+i}}</td>@for(c of result.columns;track c.name){<td [class.null-value]="row[c.name]===null||row[c.name]===undefined"><bdi>{{display(row[c.name])}}</bdi></td>}</tr>

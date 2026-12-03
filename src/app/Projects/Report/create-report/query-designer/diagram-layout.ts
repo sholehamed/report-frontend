@@ -11,8 +11,12 @@ export function autoLayout(nodes:DiagramNode[]):Layout{
  return result;
 }
 export function mergeLayout(nodes:DiagramNode[],previous:Layout):Layout{
- const generated=autoLayout(nodes);
- for(const n of nodes){const p=previous[n.guid];if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0&&p.x<=100000&&p.y<=100000)generated[n.guid]={x:p.x,y:p.y};}
+ const generated=autoLayout(nodes),kept=new Set<string>();
+ for(const n of nodes){const p=previous[n.guid];if(p&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.y>=0&&p.x<=100000&&p.y<=100000){generated[n.guid]={x:p.x,y:p.y};kept.add(n.guid);}}
+ for(const n of nodes){if(kept.has(n.guid))continue;const p=generated[n.guid];
+   while([...kept].some(id=>{const q=generated[id];return Math.abs(q.x-p.x)<NODE_WIDTH+20&&Math.abs(q.y-p.y)<NODE_HEIGHT+20;}))p.y+=292;
+   kept.add(n.guid);
+ }
  return generated;
 }
 export function edgePath(a:Point,b:Point,aHeight=NODE_HEIGHT,bHeight=NODE_HEIGHT):string{

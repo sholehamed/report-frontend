@@ -4,11 +4,11 @@ import {ButtonModule} from 'primeng/button';
 import {DialogModule} from 'primeng/dialog';
 import {InputTextModule} from 'primeng/inputtext';
 import {firstValueFrom} from 'rxjs';
-import {SqlDatabaseClient,SqlDatabaseFindAllDTO,TableFindAllDTO,ReportClient,ReportTableClient,ReportTableFindByReportDTO,TableRelationClient,TableRelationGetRelationsDTO,ReportCreateFromDesignerCommand,ReportTableInsertRelationsCommand} from '../../../../Services/Report-client';
+import {ReportClient,ReportTableClient,ReportCreateFromDesignerCommand,ReportTableInsertRelationsCommand} from '../../../../Services/Report-client';
 import {SemanticSourceService,SemanticItem,SemanticPath} from '../query-designer/semantic-source.service';
 
 @Component({selector:'app-select-tables',standalone:true,imports:[FormsModule,ButtonModule,DialogModule,InputTextModule],
-providers:[SqlDatabaseClient,ReportClient,ReportTableClient,TableRelationClient],templateUrl:'./select-tables.component.html',styleUrl:'./select-tables.component.scss'})
+providers:[ReportClient,ReportTableClient],templateUrl:'./select-tables.component.html',styleUrl:'./select-tables.component.scss'})
 export class SelectTablesComponent implements OnInit {
     @Input() reportGUID:string|null=null;
     @Input() locked=false;
@@ -17,11 +17,9 @@ export class SelectTablesComponent implements OnInit {
     @Output() OnCreateReport=new EventEmitter<{guid:string;name:string}>();
     catalogs:SemanticItem[]=[];
     sources:SemanticItem[]=[];
-    selectedSources:ReportTableFindByReportDTO[]=[];
     catalogId='';
     search='';
     loading=false;
-    selectedLoading=false;
     saving=false;
     error='';
     target:SemanticItem|null=null;
@@ -33,8 +31,8 @@ export class SelectTablesComponent implements OnInit {
     pathLoading=false;
     notice='';
     private version=0;
-    constructor(private catalogsApi:SqlDatabaseClient,private sourceApi:SemanticSourceService,private reportApi:ReportClient,
-        private tableApi:ReportTableClient,private relationApi:TableRelationClient){}
+    constructor(private sourceApi:SemanticSourceService,private reportApi:ReportClient,
+        private tableApi:ReportTableClient){}
     ngOnInit(){void this.initialize();}
     async initialize(){
         this.loading=true;this.error='';

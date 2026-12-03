@@ -30,5 +30,5 @@ export class WidgetViewerComponent implements OnChanges,OnDestroy {
     ngOnChanges(changes:SimpleChanges){if(changes['reportId'])this.localFilters=[];this.load();}
     ngOnDestroy(){this.pending?.unsubscribe();}
     load(){this.pending?.unsubscribe();this.charts=[];this.error='';this.loading=false;if(!this.reportId)return;this.loading=true;
-        this.pending=this.api.read(this.reportId,this.chartId,this.filters??this.localFilters).subscribe({next:data=>{this.charts=data;this.loading=false;},error:e=>{this.error=e?.error?.detail||'دریافت نمودارها ناموفق بود.';this.loading=false;}});}
+        this.pending=this.api.read(this.reportId,this.chartId,this.filters??this.localFilters).subscribe({next:data=>{this.charts=data;this.loading=false;},error:e=>{this.error='دریافت نمودارها ناموفق بود.';this.loading=false;}});}
 }
