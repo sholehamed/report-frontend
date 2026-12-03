@@ -3,11 +3,13 @@ import {FormsModule} from '@angular/forms';
 import {DragDropModule,CdkDragMove,CdkDragEnd} from '@angular/cdk/drag-drop';
 import {ButtonModule} from 'primeng/button';
 import {DiagramNode,DiagramSettingsDto,SemanticSourceService,SemanticItem,RelationMutation} from './semantic-source.service';
+import {RelatedSelectionEditorComponent} from './related-selection-editor.component';
+import {selectionLabel} from './related-selection';
 import {firstValueFrom} from 'rxjs';
 import {SourceField,OutputColumn} from '../output-design/output-design.service';
 import {Layout,Point,autoLayout,mergeLayout,edgePath,NODE_WIDTH,NODE_HEIGHT,CLOSED_HEIGHT} from './diagram-layout';
 
-@Component({selector:'app-diagram-canvas',standalone:true,imports:[FormsModule,DragDropModule,ButtonModule],templateUrl:'./diagram-canvas.component.html',styleUrl:'./diagram-canvas.component.scss'})
+@Component({selector:'app-diagram-canvas',standalone:true,imports:[FormsModule,DragDropModule,ButtonModule,RelatedSelectionEditorComponent],templateUrl:'./diagram-canvas.component.html',styleUrl:'./diagram-canvas.component.scss'})
 export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  @Input() reportId='';@Input() nodes:DiagramNode[]=[];@Input() fields:SourceField[]=[];@Input() columns:OutputColumn[]=[];@Input() disabled=false;
  @Input() relationDisabled=false;
@@ -24,6 +26,13 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  @ViewChild('viewport') viewport?:ElementRef<HTMLDivElement>;
  positions:Layout={};live:Layout={};closed=new Set<string>();zoom=1;search='';expanded=false;selectedEdge='';panStart?:{id:number;x:number;y:number;left:number;top:number};
  settings?:DiagramSettingsDto;
+ advancedNode?:DiagramNode;
+ get rootId(){return this.nodes.find(n=>n.isRoot)?.guid??'';}
+ selectionSummary(n:DiagramNode){return this.settings?.relatedSummary?.[n.guid];}
+ edgeLabel(n:DiagramNode){return selectionLabel(this.mode(n),this.selectionSummary(n));}
+ openAdvanced(n:DiagramNode){if(!this.canSaveSettings||n.isRoot)return;this.cancelRelation();this.advancedNode=n;this.settingsBusy.emit(true);}
+ closeAdvanced(saved:boolean){this.advancedNode=undefined;this.settingsBusy.emit(false);if(saved){this.settingsMessage='تنظیمات انتخاب رکوردهای مرتبط ذخیره شد.';void this.loadSettings();}}
+ edgeMid(n:DiagramNode){const a=this.visiblePoint(n.parentGuid!),b=this.visiblePoint(n.guid),right=b.x>=a.x;const ax=a.x+(right?this.nodeWidth(n.parentGuid!):0),bx=b.x+(right?0:this.nodeWidth(n.guid));const ay=a.y+((this.closed.has(n.parentGuid!)?undefined:this.anchorOffsets[n.parentFieldGuid??''])??Math.min(this.height(n.parentGuid!)/2,80));const by=b.y+((this.closed.has(n.guid)?undefined:this.anchorOffsets[n.childFieldGuid??''])??Math.min(this.height(n.guid)/2,80));return {x:(ax+bx)/2,y:(ay+by)/2-8};}
  settingsLoading=false;settingsSaving=false;settingsError='';settingsMessage='';
  private version=0;private layoutTouched=false;
  private resizing?:{id:string;pointer:number;x:number;y:number;width:number;height:number};
@@ -127,7 +136,7 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
   finally{if(version===this.version){this.settingsLoading=false;this.measureSoon();}}
  }
  mode(n:DiagramNode):'inner'|'left'{return this.settings?.settings.joinModes[n.guid]??'inner';}
- get canSaveSettings(){return !this.disabled&&!this.relationDisabled&&!this.settingsLoading&&!this.settingsSaving&&!!this.settings;}
+ get canSaveSettings(){return !this.disabled&&!this.relationDisabled&&!this.settingsLoading&&!this.settingsSaving&&!this.advancedNode&&!!this.settings;}
  async saveSettings(change:{positions?:Layout;joinGuid?:string;joinMode?:'inner'|'left'}){
   if(!this.canSaveSettings||!this.settings)return;
   const version=this.version;this.settingsSaving=true;this.settingsBusy.emit(true);this.settingsError='';this.settingsMessage='';
