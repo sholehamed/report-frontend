@@ -26,13 +26,13 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
         const filters=structuredClone(this.appliedFilters),version=++this.exportVersion;
         this.exporting=format;this.exportMessage='';const abort=new AbortController();this.exportAbort=abort;
         const finish=(blob:Blob,name:string)=>{if(version!==this.exportVersion)return;saveBlob(blob,name);this.exporting=null;this.exportMessage='فایل خروجی آماده شد.';};
-        const fail=async(e:unknown)=>{const message=await exportError(e);if(version!==this.exportVersion)return;this.exporting=null;this.exportMessage=message;};
+        const fail=async(e:unknown)=>{const message=e instanceof Error?e.message:'دریافت فایل ناموفق بود. حجم داده، فیلترها و دسترسی گزارش را بررسی کنید.';if(version!==this.exportVersion)return;this.exporting=null;this.exportMessage=message;};
         if(format==='pdf')this.exportPending=this.exports.pdf(id,filters).subscribe({next:data=>{void renderReportPdf(data,abort.signal).then(blob=>finish(blob,safeName(data.title,'pdf'))).catch(fail);},error:fail});
         else this.exportPending=this.exports.file(id,format,filters).subscribe({next:r=>{try{if(!r.body?.size)throw new Error('فایل خروجی خالی است.');const mime=r.body.type.toLowerCase();if(format==='xlsx'&&!mime.includes('spreadsheetml')||format==='csv'&&!mime.includes('csv'))throw new Error('نوع فایل دریافتی معتبر نیست.');finish(r.body,attachmentName(r.headers.get('Content-Disposition'),'report-'+id,format));}catch(e){void fail(e);}},error:fail});
     }
     chartRefresh=0;
     appliedFilters:RuntimeValue[]=[];
-    applyFilters(values:RuntimeValue[]){this.appliedFilters=structuredClone(values);this.page=1;this.refresh();}
+    applyFilters(values:RuntimeValue[]){this.cancelExport();this.appliedFilters=structuredClone(values);this.page=1;this.refresh();}
     get effectiveId(){return this.reportId??this.reportGUID;}
     refresh(){this.chartRefresh++;this.load();}
     result:ReportPreview|null=null;
@@ -53,7 +53,7 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
                 if(data.totalPages>0&&this.page>data.totalPages){this.page=data.totalPages;this.load();return;}
                 this.result=data;this.loading=false;
             },
-            error:e=>{this.loading=false;this.error=typeof e?.error?.detail==='string'?e.error.detail:'اجرای گزارش ناموفق بود. تنظیمات و دسترسی ستون‌ها را بررسی کنید.';}
+            error:e=>{this.loading=false;this.error='اجرای گزارش ناموفق بود. تنظیمات و دسترسی ستون‌ها را بررسی کنید.';}
         });
     }
     changePage(delta:number){const next=this.page+delta;if(this.loading||next<1||next>(this.result?.totalPages??0))return;this.page=next;this.load();}

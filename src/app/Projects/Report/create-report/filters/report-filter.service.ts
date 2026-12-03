@@ -2,14 +2,15 @@ import {Injectable,Inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 export type FieldType='text'|'number'|'date'|'guid'|'boolean'|'other';
-export interface FilterField {guid:string;label:string;source:string;enName:string;type:FieldType}
+export interface FilterField {guid:string;label:string;source:string;enName?:string;type:FieldType}
 export interface FilterRule {guid:string;kind:'group'|'rule';logic:'and'|'or'|null;fieldGuid:string|null;operator:string|null;values:string[]|null;children:FilterRule[]|null}
 export interface FilterOption {value:string;label:string}
 export type FilterControl='text'|'number'|'date'|'range'|'select'|'multi';
-export interface RuntimeFilter {guid:string;fieldGuid:string;label:string;control:FilterControl;operator:string;options:FilterOption[]}
+export interface RuntimeFilter {guid:string;fieldGuid:string;label:string;control:FilterControl;operator:string;options:FilterOption[];lookupLabelFieldGuid?:string|null}
 export interface FilterDocument {root:FilterRule;filters:RuntimeFilter[]}
 export interface FilterDesign {revision:string;document:FilterDocument;fields:FilterField[]}
 export interface RuntimeFilterDto {definition:RuntimeFilter;fieldType:FieldType}
+export interface LookupPage {options:FilterOption[];hasMore:boolean;page:number}
 export interface RuntimeValue {filterGuid:string;values:string[]}
 export const operators=[{value:'eq',label:'مساوی'},{value:'ne',label:'نامساوی'},{value:'gt',label:'بزرگ‌تر'},{value:'gte',label:'بزرگ‌تر یا مساوی'},{value:'lt',label:'کوچک‌تر'},{value:'lte',label:'کوچک‌تر یا مساوی'},{value:'contains',label:'شامل'},{value:'starts',label:'شروع با'},{value:'ends',label:'پایان با'},{value:'between',label:'بین دو مقدار'},{value:'isNull',label:'NULL است'},{value:'isNotNull',label:'NULL نیست'}];
 export const controls:{value:FilterControl;label:string}[]=[{value:'text',label:'متن'},{value:'number',label:'عدد'},{value:'date',label:'تاریخ'},{value:'range',label:'بازه'},{value:'select',label:'انتخاب تکی'},{value:'multi',label:'انتخاب چندگانه'}];
@@ -27,13 +28,14 @@ export function filterPayload(definitions:RuntimeFilterDto[],draft:Record<string
  return definitions.flatMap(({definition:f})=>{const values=draft[f.guid]??[];if(!values.length||values.every(v=>v===''))return [];return [{filterGuid:f.guid,values:[...values]}];});
 }
 export function validRuntime(definitions:RuntimeFilterDto[],draft:Record<string,string[]>):boolean{
- return filterPayload(definitions,draft).every(v=>{const f=definitions.find(x=>x.definition.guid===v.filterGuid)!.definition;return f.control==='range'?v.values.length===2&&v.values.every(x=>x!==''):v.values.every(x=>x!=='');});
+ return filterPayload(definitions,draft).every(v=>{const f=definitions.find(x=>x.definition.guid===v.filterGuid)!.definition;return f.control==='range'?v.values.length===2&&v.values.every(x=>x!==''):v.values.length<=(f.control==='multi'?100:1)&&v.values.every(x=>x!=='');});
 }
 @Injectable({providedIn:'root'})
 export class ReportFilterService {
  constructor(private http:HttpClient,@Inject(Report_BASE_URL) private base:string){}
  private get url(){return this.base.replace(/\/$/,'')+'/Report/Report';}
- design(id:string){return this.http.get<FilterDesign>(this.url+'/FilterDesign/'+encodeURIComponent(id));}
- save(id:string,revision:string,document:FilterDocument){return this.http.put<FilterDesign>(this.url+'/FilterDesign',{reportGuid:id,revision,document});}
+ design(id:string){return this.http.get<FilterDesign>(this.url+'/Designer/Filters/'+encodeURIComponent(id));}
+ save(id:string,revision:string,document:FilterDocument){return this.http.put<FilterDesign>(this.url+'/Designer/Filters',{reportGuid:id,revision,document});}
+ lookup(report:string,filter:string,search='',page=1){return this.http.get<LookupPage>(this.url+'/Filters/'+encodeURIComponent(report)+'/'+encodeURIComponent(filter)+'/Options',{params:{search,page:String(page)}});}
  runtime(id:string){return this.http.get<RuntimeFilterDto[]>(this.url+'/Filters/'+encodeURIComponent(id));}
 }
