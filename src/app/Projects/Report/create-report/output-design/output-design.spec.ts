@@ -4,7 +4,7 @@ import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
 import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
-import {SourceField,OutputDesign,OutputDesignService,columnsChanged,copyColumns,createColumn,groupSourceFields,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,numericResult} from './output-design.service';
+import {SourceField,OutputDesign,OutputDesignService,columnsChanged,copyColumns,createColumn,groupSourceFields,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,numericResult,validFormula,isAggregate} from './output-design.service';
 describe('Independent report output columns',()=>{
     const field:SourceField={guid:'source',fieldGuid:'physical',reportTableGuid:null,sourceName:'Root',name:'Amount',enName:'Amount',fieldType:'int'};
     it('creates independent columns from one source and copies CASE without mutating baseline',()=>{
@@ -54,5 +54,21 @@ describe('Result rules',()=>{
   expect(validAggregateCondition({operator:'gt',values:['x']},true)).toBeFalse();
   expect(validAggregateCondition({operator:'gt',values:['1']},false)).toBeFalse();
   expect(validAggregateCondition({operator:'isNull',values:[]},false)).toBeTrue();
+ });
+});
+
+describe('Advanced formula definitions',()=>{
+ const name:SourceField={guid:'name',reportTableGuid:null,sourceName:'پرسنل',name:'نام',fieldType:'text'};
+ const amount:SourceField={...name,guid:'amount',name:'مبلغ',fieldType:'number'};
+ const cost:SourceField={...amount,guid:'cost',name:'هزینه'};
+ it('distinguishes row expressions from grouped calculations and requires numeric operands',()=>{
+  const col=createColumn(amount,'a');col.mode='formula';col.formula={kind:'divide',otherFieldGuid:'cost',conditions:[]};
+  expect(validFormula(col.formula,amount,[amount,cost,name])).toBeTrue();expect(isAggregate(col)).toBeFalse();
+  expect(validFormula(col.formula,name,[amount,cost,name])).toBeFalse();
+  col.formula.kind='ratio';expect(isAggregate(col)).toBeTrue();
+ });
+ it('requires a permitted condition field, and preserves conditional count of text',()=>{
+  const col=createColumn(name,'a');col.mode='formula';col.formula={kind:'countWhere',otherFieldGuid:null,conditions:[{fieldGuid:'amount',operator:'gte',values:['۱۰']}]};
+  expect(validFormula(col.formula,name,[name,amount])).toBeTrue();expect(validFormula(col.formula,name,[name])).toBeFalse();expect(numericResult(col,name)).toBeTrue();
  });
 });
