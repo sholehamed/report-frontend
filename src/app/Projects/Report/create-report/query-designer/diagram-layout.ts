@@ -31,3 +31,9 @@ export function edgePath(a:Point,b:Point,aHeight=NODE_HEIGHT,bHeight=NODE_HEIGHT
  const bend=Math.max(28,Math.abs(bx-ax)*.45)*(right?1:-1);
  return 'M '+ax+' '+ay+' C '+(ax+bend)+' '+ay+', '+(bx-bend)+' '+by+', '+bx+' '+by;
 }
+
+// Search is scoped to the source instance, including repeated uses of one registered source.
+export function filterNodeFields<T extends {name:string}>(fields:readonly T[],query:string):T[]{
+ const normalize=(s:string)=>s.toLocaleLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/\u200c/g,' ').replace(/\s+/g,' ').trim();
+ const q=normalize(query);return fields.filter(f=>!q||normalize(f.name).includes(q));
+}
