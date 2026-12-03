@@ -22,9 +22,9 @@
             @case(0){
                 <div class="semantic-toolbar"><p-button [label]="browserOpen?'جمع کردن منابع':'نمایش منابع'" icon="pi pi-list" size="small" [text]="true" severity="secondary" (onClick)="browserOpen=!browserOpen"/></div>
                 <div class="semantic-workspace" [class.browser-closed]="!browserOpen">
-                    <div class="semantic-browser" [hidden]="!browserOpen"><app-select-tables [reportGUID]="ReportGUID" [locked]="outputDirty" (OnCreateReport)="created($event)" (sourcesChanged)="sourcesChanged()" (busyChange)="sourceBusy=$event"/></div>
+                    <div class="semantic-browser" [hidden]="!browserOpen"><app-select-tables [reportGUID]="ReportGUID" [locked]="outputDirty" (OnCreateReport)="created($event)" (sourcesChanged)="sourcesChanged()" (manualSource)="manualSource=$event" (busyChange)="sourceBusy=$event"/></div>
                     <div class="semantic-main">
-                        @if(ReportGUID){<app-output-design [reportGuid]="ReportGUID" [sourceBusy]="sourceBusy" (dirtyChange)="outputDirty=$event"/>}
+                        @if(ReportGUID){<app-output-design [reportGuid]="ReportGUID" [sourceBusy]="sourceBusy" [manualSource]="manualSource" (manualCancelled)="manualSource=null" (dirtyChange)="outputDirty=$event"/>}
                         @else{<div class="designer-empty"><i class="pi pi-sitemap"></i><h3>گزارش خود را بسازید</h3><p>ابتدا منبع اصلی را از فهرست منابع انتخاب کنید.</p></div>}
                     </div>
                 </div>
