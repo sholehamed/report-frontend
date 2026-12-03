@@ -16,6 +16,7 @@ import {Observable} from 'rxjs';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {SourceMetadataService, SqlSourceInfo} from '../source-metadata.service';
 import {ColumnDraft, buildColumnDraft, selectedPayload} from '../source-field-draft';
+import {FilterMode,filterMode,filterEnabled,eligibleColumns,validSystemFilters,systemFilterPayload} from '../source-system-filters';
 
 
 @Component({
@@ -44,13 +45,26 @@ export class CreateTableComponent implements AfterViewInit, OnInit {
         return this.columns.filter(c=>!q || [c.columnName,c.label,c.dataType].some(s=>s.toLowerCase().includes(q)));
     }
     get selectedCount(): number { return this.columns.filter(c=>c.selected).length; }
+    get softMode(){return filterMode(this.CreateTableCommand.enableSoftDeleteFilter);}
+    get orgMode(){return filterMode(this.CreateTableCommand.enableOrgLocationFilter);}
+    get softColumns(){return eligibleColumns(this.sourceInfo,'bit');}
+    get orgColumns(){return eligibleColumns(this.sourceInfo,'uniqueidentifier');}
+    get validPolicies(){return validSystemFilters(this.sourceInfo,this.CreateTableCommand);}
+    changeSoftMode(mode:FilterMode){
+        const c=this.CreateTableCommand;c.enableSoftDeleteFilter=filterEnabled(mode);
+        c.softDeleteColumn=mode==='column'?(this.softColumns.find(x=>x.columnName===this.sourceInfo?.softDeleteColumnName)?.columnName??this.softColumns[0]?.columnName??null):null;
+    }
+    changeOrgMode(mode:FilterMode){
+        const c=this.CreateTableCommand;c.enableOrgLocationFilter=filterEnabled(mode);
+        c.orgLocationColumn=mode==='column'?(this.orgColumns.find(x=>x.columnName===this.sourceInfo?.orgColumnName)?.columnName??this.orgColumns[0]?.columnName??null):null;
+    }
     get canSave(): boolean {
         const c=this.CreateTableCommand;
         return this.verifiedSource && !this.inspecting && !this.saving && !this.categoryLoading
             && this.categories.some(cat=>!!cat.guid && cat.guid===c.categoryGUID)
             && !!c.name?.trim() && !!c.enName?.trim() && !!c.schema?.trim()
             && (this.sourceInfo?.objectType !== 'Table' || !!c.keyName?.trim())
-            && this.columns.every(row=>!row.selected || (!!row.label.trim() && row.label.trim().length<=256));
+            && this.validPolicies && this.columns.every(row=>!row.selected || (!!row.label.trim() && row.label.trim().length<=256));
     }
     selectVisible(selected:boolean): void {
         for (const row of this.visibleColumns) if (!row.registered) row.selected=selected;
@@ -127,10 +141,10 @@ export class CreateTableComponent implements AfterViewInit, OnInit {
         if (!this.canSave) return;
         const c=this.CreateTableCommand;
         const data = {sqlDatabaseGUID:c.sqlDatabaseGUID,name:c.name?.trim(),enName:c.enName,
-            schema:c.schema,keyName:c.keyName ?? '',categoryGUID:c.categoryGUID,fields:selectedPayload(this.columns)};
+            schema:c.schema,keyName:c.keyName ?? '',categoryGUID:c.categoryGUID,fields:selectedPayload(this.columns),...systemFilterPayload(c)};
         this.saving=true; this.saveError='';
         const request: Observable<unknown> = update
-            ? this.TableClient.updateTable(new UpdateTableCommand({...data,guid:this.tableGuid}))
+            ? this.TableClient.updateTable(new UpdateTableCommand({...data,guid:this.tableGuid,updateSystemFilters:true}))
             : this.TableClient.createTable(new CreateTableCommand(data));
         // Both generated methods use the same HTTP boundary; save all metadata once.
         request.subscribe({
