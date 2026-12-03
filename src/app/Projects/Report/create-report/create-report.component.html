@@ -1,26 +1,44 @@
-<p-stepper [value]="1" class="basis-[50rem]">
-    <p-step-list>
-        <p-step [value]="1">انتخاب جدول و ستون ها</p-step>
-        <p-step [value]="2" [disabled]="ReportGUID==''||ReportGUID==null">اعمال شرط</p-step>
-        <p-step [value]="3" [disabled]="ReportGUID==''||ReportGUID==null">مشاهده نتیجه</p-step>
-    </p-step-list>
-    <p-step-panels>
-        <p-step-panel [value]="1">
-            <ng-template #content let-activateCallback="activateCallback">
-                <app-select-tables [reportGUID]="ReportGUID" (OnCreateReport)="ReportGUID=$event"></app-select-tables>
-            </ng-template>
-        </p-step-panel>
-
-        <p-step-panel [value]="2" >
-            <ng-template #content let-activateCallback="activateCallback">
-                <app-condition-group [ReportGUID]="ReportGUID"></app-condition-group>
-            </ng-template>
-        </p-step-panel>
-
-        <p-step-panel [value]="3">
-            <ng-template #content let-activateCallback="activateCallback">
-                    <app-report-viewer [reportGUID]="ReportGUID"></app-report-viewer>
-            </ng-template>
-        </p-step-panel>
-    </p-step-panels>
-</p-stepper>
+<section class="designer" dir="rtl">
+    <header class="workspace-header">
+        <div class="workspace-heading">
+            <span class="workspace-icon"><i class="pi pi-file-edit"></i></span>
+            <div><div class="eyebrow">گزارش‌ساز / محیط طراحی</div><h1>{{reportName || 'طراحی گزارش جدید'}}</h1></div>
+        </div>
+        <div class="header-actions">
+            @if(ReportGUID){<span class="saved-state"><i class="pi pi-check-circle"></i> گزارش ایجاد شده</span>}
+            <p-button label="لیست گزارش‌ها" icon="pi pi-list" severity="secondary" [outlined]="true" [routerLink]="['/Report/Reports']" [disabled]="sourceBusy||outputDirty||chartDirty||filterDirty"/>
+        </div>
+    </header>
+    <nav class="workspace-tabs" aria-label="بخش‌های طراحی">
+        @for(t of tabs;track t.title;let i=$index){
+            <button type="button" [class.current]="tab===i" [disabled]="i>0&&!ReportGUID" [attr.aria-current]="tab===i?'step':null" (click)="go(i)">
+                <i [class]="t.icon"></i><span><strong>{{t.title}}</strong><small>{{t.hint}}</small></span>
+            </button>
+        }
+    </nav>
+    @if(message){<p class="workspace-message" role="status">{{message}}</p>}
+    <main class="workspace-main">
+        @switch(tab){
+            @case(0){
+                <div class="semantic-toolbar"><p-button [label]="browserOpen?'جمع کردن منابع':'نمایش منابع'" icon="pi pi-list" size="small" [text]="true" severity="secondary" (onClick)="browserOpen=!browserOpen"/></div>
+                <div class="semantic-workspace" [class.browser-closed]="!browserOpen">
+                    <div class="semantic-browser" [hidden]="!browserOpen"><app-select-tables [reportGUID]="ReportGUID" [locked]="outputDirty" (OnCreateReport)="created($event)" (sourcesChanged)="sourcesChanged()" (busyChange)="sourceBusy=$event"/></div>
+                    <div class="semantic-main">
+                        @if(ReportGUID){<app-output-design [reportGuid]="ReportGUID" [sourceBusy]="sourceBusy" (dirtyChange)="outputDirty=$event"/>}
+                        @else{<div class="designer-empty"><i class="pi pi-sitemap"></i><h3>گزارش خود را بسازید</h3><p>ابتدا منبع اصلی را از فهرست منابع انتخاب کنید.</p></div>}
+                    </div>
+                </div>
+            }
+            @case(1){@if(ReportGUID){<app-filter-designer [reportGuid]="ReportGUID" (dirtyChange)="filterDirty=$event"/>}}
+            @case(2){@if(ReportGUID){<app-chart-designer [reportGuid]="ReportGUID" (dirtyChange)="chartDirty=$event"/>}}
+            @case(3){@if(ReportGUID){<app-report-viewer [reportGUID]="ReportGUID"/>}}
+        }
+    </main>
+    <footer class="workspace-footer">
+        <span>بخش {{tab+1}} از {{tabs.length}} · {{tabs[tab].title}}</span>
+        <div class="header-actions">
+            <p-button label="قبلی" icon="pi pi-arrow-right" severity="secondary" [text]="true" [disabled]="tab===0||sourceBusy||outputDirty||chartDirty||filterDirty" (onClick)="go(tab-1)"/>
+            <p-button label="مرحله بعد" icon="pi pi-arrow-left" iconPos="right" [disabled]="!ReportGUID||tab===tabs.length-1||sourceBusy||outputDirty||chartDirty||filterDirty" (onClick)="go(tab+1)"/>
+        </div>
+    </footer>
+</section>

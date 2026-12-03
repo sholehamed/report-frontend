@@ -1,10 +1,10 @@
-<p-panel [header]="'ثبت جدول جدید'">
+<p-panel [header]="ChangePage ? 'ویرایش منبع داده' : 'ثبت جدول یا View'">
     <form #Form="ngForm">
         <div class="grid grid-cols-12 gap-8">
             <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
                 <app-dropdown
                     [Label]="'دیتا بیس'"
-                    [ReadOnly]="false"
+                    [ReadOnly]="ChangePage"
                     [Required]="true"
                     [Options]="[]"
                     [OptionsUrl]="'Report/sqlDatabase/Cmb'"
@@ -14,6 +14,18 @@
                     [OptionName]="'title'"
                     [Submitted]="Form.submitted"
                 ></app-dropdown>
+            </div>
+            <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
+                <label for="source-category" class="block mb-2">دسته‌بندی <span class="text-red-500">*</span></label>
+                <p-select inputId="source-category" name="category" [options]="categories" optionLabel="title" optionValue="guid"
+                    [(ngModel)]="CreateTableCommand.categoryGUID" [filter]="true" filterBy="title"
+                    [loading]="categoryLoading" [required]="true" placeholder="انتخاب دسته‌بندی" class="w-full" />
+                @if (categoryError) {
+                    <small class="text-red-500">{{categoryError}}</small>
+                    <p-button type="button" label="تلاش مجدد" severity="secondary" size="small" (onClick)="loadCategories()" />
+                } @else if (!categoryLoading && !categories.length) {
+                    <small class="text-orange-500">ابتدا یک دسته‌بندی گزارش ثبت کنید.</small>
+                }
             </div>
             <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
                 <app-input-string
@@ -32,7 +44,7 @@
                 <app-input-string
                 [Label]="'عنوان اصلی'"
                 [Placeholder]="'عنوان اصلی'"
-                [ReadOnly]="false"
+                [ReadOnly]="ChangePage"
                 [Required]="true"
                 [Data]="CreateTableCommand.enName"
                 (DataValueChange)="CreateTableCommand.enName=$event"
@@ -43,10 +55,10 @@
             </div>
             <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
                 <app-input-string
-                [Label]="'عنوان کلید'"
+                [Label]="'عنوان کلید (در View اختیاری)'"
                 [Placeholder]="'عنوان کلید'"
                 [ReadOnly]="false"
-                [Required]="true"
+                [Required]="verifiedSource && sourceInfo?.objectType === 'Table'"
                 [Data]="CreateTableCommand.keyName"
                 (DataValueChange)="CreateTableCommand.keyName=$event"
                 [Submitted]="Form.submitted"
@@ -58,7 +70,7 @@
                 <app-input-string
                 [Label]="'اسکیما'"
                 [Placeholder]="'اسکیما'"
-                [ReadOnly]="false"
+                [ReadOnly]="ChangePage"
                 [Required]="true"
                 [Data]="CreateTableCommand.schema"
                 (DataValueChange)="CreateTableCommand.schema=$event"
@@ -68,10 +80,93 @@
                 ></app-input-string>
             </div>
         </div>
+        <div class="border border-surface rounded p-4 mt-4 mb-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h4 class="font-semibold">بررسی ساختار واقعی منبع</h4>
+                    <p class="text-sm text-muted-color">نوع Table یا View و فیلدهای سیستمی از SQL Server خوانده می‌شوند.</p>
+                </div>
+                <p-button type="button" label="بررسی منبع" icon="pi pi-search" [loading]="inspecting" [disabled]="!canInspect" (onClick)="inspect()" />
+            </div>
+            @if (inspectionError) { <p class="text-red-500 mt-3" role="alert">{{ inspectionError }}</p> }
+            @if (verifiedSource && sourceInfo; as info) {
+                <div class="grid grid-cols-12 gap-3 mt-4">
+                    <div class="col-span-12 border border-surface rounded p-3"><small>نوع منبع</small><div class="font-semibold">{{info.objectType}}</div></div>
+                    <div class="col-span-12 md:col-span-6 border border-surface rounded p-3">
+                        <h5 class="font-semibold mb-2">فیلتر حذف منطقی</h5>
+                        <label for="soft-mode" class="block mb-1 text-sm">روش اعمال</label>
+                        <select id="soft-mode" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [ngModel]="softMode" (ngModelChange)="changeSoftMode($event)" [disabled]="saving">
+                            <option value="auto">تشخیص خودکار (رفتار قبلی)</option><option value="column">انتخاب ستون</option><option value="off">غیرفعال</option>
+                        </select>
+                        @if(softMode==='auto'){<p class="text-sm text-muted-color mt-2">ستون تشخیص‌داده‌شده: {{info.softDeleteColumnName || 'وجود ندارد'}}</p>}
+                        @if(softMode==='column'){
+                            <label for="soft-column" class="block mt-3 mb-1 text-sm">ستون حذف منطقی (bit)</label>
+                            <select id="soft-column" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [(ngModel)]="CreateTableCommand.softDeleteColumn" [disabled]="saving">
+                                <option [ngValue]="null">انتخاب ستون</option>@for(col of softColumns;track col.columnName){<option [ngValue]="col.columnName">{{col.columnName}}</option>}
+                            </select>
+                            @if(!softColumns.length){<small class="text-red-500">ستون سازگار یافت نشد.</small>}
+                        }
+                        @if(softMode==='off'){<p class="text-sm text-orange-500 mt-2">رکوردهای حذف‌شده نیز ممکن است در گزارش‌ها نمایش داده شوند.</p>}
+                    </div>
+                    <div class="col-span-12 md:col-span-6 border border-surface rounded p-3">
+                        <h5 class="font-semibold mb-2">محدودیت سازمانی</h5>
+                        <label for="org-mode" class="block mb-1 text-sm">روش اعمال</label>
+                        <select id="org-mode" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [ngModel]="orgMode" (ngModelChange)="changeOrgMode($event)" [disabled]="saving">
+                            <option value="auto">تشخیص خودکار (رفتار قبلی)</option><option value="column">انتخاب ستون</option><option value="off">غیرفعال</option>
+                        </select>
+                        @if(orgMode==='auto'){<p class="text-sm text-muted-color mt-2">ستون تشخیص‌داده‌شده: {{info.orgColumnName || 'وجود ندارد'}}</p>}
+                        @if(orgMode==='column'){
+                            <label for="org-column" class="block mt-3 mb-1 text-sm">ستون سازمانی (uniqueidentifier)</label>
+                            <select id="org-column" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [(ngModel)]="CreateTableCommand.orgLocationColumn" [disabled]="saving">
+                                <option [ngValue]="null">انتخاب ستون</option>@for(col of orgColumns;track col.columnName){<option [ngValue]="col.columnName">{{col.columnName}}</option>}
+                            </select>
+                            @if(!orgColumns.length){<small class="text-red-500">ستون سازگار یافت نشد.</small>}
+                        }
+                        @if(orgMode==='off'){<p class="text-sm text-red-500 mt-2">هشدار: محدودیت سازمانی این منبع اعمال نمی‌شود. فقط برای منابع مشترک یا دارای کنترل دسترسی مستقل استفاده کنید.</p>}
+                    </div>
+                </div>
+                @if(info.objectType==='View' && (orgMode==='off'||orgMode==='auto'&&!info.orgColumnName)){
+                    <p class="mt-3 text-sm text-orange-500">تعریف SQL این View باید محدودیت‌های سازمانی موردنیاز را رعایت کند.</p>
+                }
+                @if(!validPolicies){<p class="text-red-500 mt-2 text-sm">ستون تنظیم‌شده وجود ندارد یا نوع آن معتبر نیست؛ قبل از ذخیره اصلاح کنید.</p>}
+                @if(ChangePage){<p class="text-sm text-orange-500 mt-2">تغییر این تنظیمات روی تمام گزارش‌های استفاده‌کننده از منبع اثر می‌گذارد.</p>}
+                <div class="flex flex-wrap items-center justify-between gap-3 mt-4">
+                    <div>
+                        <h4 class="font-semibold">ثبت فیلدهای منبع</h4>
+                        <p class="text-sm text-muted-color">{{selectedCount}} از {{columns.length}} ستون انتخاب شده است. عنوان اولیه همان نام ستون است.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <input pInputText [ngModelOptions]="{standalone:true}" [(ngModel)]="columnSearch" placeholder="جستجوی ستون یا عنوان" aria-label="جستجوی ستون" />
+                        <p-button type="button" label="انتخاب همه" size="small" severity="secondary" (onClick)="selectVisible(true)" />
+                        <p-button type="button" label="لغو انتخاب" size="small" severity="secondary" [outlined]="true" (onClick)="selectVisible(false)" />
+                    </div>
+                </div>
+                @if (ChangePage) { <p class="text-sm text-muted-color mt-2">فیلدهای ثبت‌شده حفظ می‌شوند؛ عنوان آن‌ها قابل ویرایش است. لغو انتخاب فقط برای فیلدهای جدید است.</p> }
+                <div class="overflow-auto max-h-96 mt-3">
+                    <table class="w-full text-sm">
+                        <thead class="sticky top-0 bg-surface-0 dark:bg-surface-900"><tr class="text-right">
+                            <th class="p-2">ثبت</th><th class="p-2">نام ستون</th><th class="p-2">عنوان نمایشی</th><th class="p-2">نوع داده</th><th class="p-2">کلید اصلی</th><th class="p-2">وضعیت</th>
+                        </tr></thead>
+                        <tbody>
+                            @for (column of visibleColumns; track column.columnName) {
+                                <tr class="border-t border-surface">
+                                    <td class="p-2"><input type="checkbox" [ngModelOptions]="{standalone:true}" [(ngModel)]="column.selected" [disabled]="column.registered" [attr.aria-label]="'انتخاب '+column.columnName" /></td>
+                                    <td class="p-2" dir="ltr">{{column.columnName}}</td>
+                                    <td class="p-2"><input pInputText class="w-full min-w-40" [ngModelOptions]="{standalone:true}" [(ngModel)]="column.label" [disabled]="!column.selected" maxlength="256" [attr.aria-label]="'عنوان '+column.columnName" /></td>
+                                    <td class="p-2">{{column.dataType}}</td><td class="p-2">{{column.isPrimaryKey ? 'بله' : '—'}}</td>
+                                    <td class="p-2">{{column.registered ? 'ثبت‌شده' : 'جدید'}}</td>
+                                </tr>
+                            } @empty { <tr><td colspan="6" class="p-3 text-muted-color">ستونی مطابق جستجو وجود ندارد.</td></tr> }
+                        </tbody>
+                    </table>
+                </div>
+            } @else if (!inspecting) { <p class="text-sm text-muted-color mt-3">قبل از ذخیره، کاتالوگ، اسکیما و نام اصلی را بررسی کنید.</p> }
+        </div>
+        @if (saveError) { <p class="text-red-500 mb-3" role="alert">{{saveError}}</p> }
         <hr>
         <div class="grid grid-cols-12 gap-8">
             <div class="col-span-6 text-center">
-                <p-button type="Submit" (onClick)="Form.valid && (ChangePage?Update():Insert()) " label="ذخیره"
+                <p-button type="Submit" [disabled]="!canSave" [loading]="saving" (onClick)="Form.valid && (ChangePage?Update():Insert()) " label="ذخیره منبع و فیلدها"
                     severity="success" />
             </div>
             <div class="col-span-6 text-center">

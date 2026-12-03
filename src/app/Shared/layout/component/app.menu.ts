@@ -87,7 +87,7 @@ export class AppMenu {
             const normalize = (items: MenuItem[]): MenuItem[] => items.map(item => ({ ...item,
                 routerLink: typeof item.routerLink === 'string' ? [item.routerLink] : item.routerLink,
                 items: item.items ? normalize(item.items) : undefined }));
-            this.model = this.mockMode ? normalize(data) : [...data];
+            this.model = normalize(data);
             this.originalModel = JSON.stringify(this.model);
             
         });

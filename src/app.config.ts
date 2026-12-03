@@ -55,7 +55,7 @@ export const appConfig: ApplicationConfig = {
         }),
         { provide: DateAdapter, useClass: MaterialPersianDateAdapter, deps: [MAT_DATE_LOCALE] },
         { provide: MAT_DATE_FORMATS, useValue: PERSIAN_DATE_FORMATS },
-        provideHttpClient(withInterceptors(mockIdentityEnabled ? [mockIdentityInterceptor, AuthInterceptor] : [AuthInterceptor])),
+        provideHttpClient(withInterceptors(mockIdentityEnabled ? [AuthInterceptor, mockIdentityInterceptor] : [AuthInterceptor])),
         AuthService,
         MessageService,
         ConfirmationService,
