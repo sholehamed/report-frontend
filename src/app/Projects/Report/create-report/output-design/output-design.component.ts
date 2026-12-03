@@ -1,5 +1,6 @@
 import {Component,Input,Output,EventEmitter,OnInit,HostListener} from '@angular/core';
 import {FormsModule} from '@angular/forms';
+import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
 import {DialogModule} from 'primeng/dialog';
@@ -9,7 +10,7 @@ import {DiagramNode,SemanticItem} from '../query-designer/semantic-source.servic
 import {firstValueFrom} from 'rxjs';
 import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaKind,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue,setPlainSelection} from './output-design.service';
 
-@Component({selector:'app-output-design',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
+@Component({selector:'app-output-design',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
 export class OutputDesignComponent implements OnInit {
     @Input({required:true}) reportGuid!:string;
     @Input() sourceBusy=false;

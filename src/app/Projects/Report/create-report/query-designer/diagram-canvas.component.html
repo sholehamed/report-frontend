@@ -2,7 +2,6 @@
  <header class="diagram-toolbar">
   <div><strong>نقشه منابع اطلاعاتی</strong><small>{{nodes.length}} منبع · {{edges.length}} ارتباط</small></div>
   <div class="diagram-tools">
-   <input class="p-inputtext search" [(ngModel)]="search" (ngModelChange)="measureSoon()" placeholder="جستجوی فیلد" aria-label="جستجوی فیلد در نقشه"/>
    <p-button icon="pi pi-minus" ariaLabel="کوچک‌نمایی" [text]="true" severity="secondary" size="small" (onClick)="changeZoom(-.1)"/>
    <small>{{(zoom*100).toFixed(0)}}٪</small>
    <p-button icon="pi pi-plus" ariaLabel="بزرگ‌نمایی" [text]="true" severity="secondary" size="small" (onClick)="changeZoom(.1)"/>
@@ -22,20 +21,22 @@
    <div class="plane" [style.width.px]="width" [style.height.px]="heightAll" [style.transform]="'scale('+zoom+')'">
     <svg class="connections" [attr.width]="width" [attr.height]="heightAll" aria-label="ارتباط منابع">
      @for(n of edges;track n.guid){
-      <path class="edge-visible" [class.active]="selectedEdge===n.guid" [class.optional]="mode(n)==='left'" [attr.d]="path(n)"/>
-      <path class="edge-hit" [attr.d]="path(n)" (click)="selectedEdge=n.guid"><title>{{parent(n)?.title}} — {{n.title}}</title></path>
+      <path class="edge-visible" [class.limited]="selectionSummary(n)?.limit!=null" [class.active]="selectedEdge===n.guid" [class.optional]="mode(n)==='left'" [attr.d]="path(n)"/>
+      <path class="edge-hit" [attr.d]="path(n)" (click)="selectedEdge=n.guid"><title>{{parentDisplay(n)}} — {{displayNode(n)}} · {{edgeLabel(n)}}</title></path>
+      @if(selectionSummary(n)?.limit!=null||selectedEdge===n.guid){<text class="edge-label" [attr.x]="edgeMid(n).x" [attr.y]="edgeMid(n).y" text-anchor="middle" direction="rtl">{{edgeLabel(n)}}</text>}
      }
     </svg>
     @for(n of nodes;track n.guid){
      <article class="diagram-node" [class.root]="n.isRoot" [class.closed]="closed.has(n.guid)" [style.width.px]="nodeWidth(n.guid)" [style.height.px]="height(n.guid)" dir="rtl"
        cdkDrag [cdkDragFreeDragPosition]="point(n.guid)" [cdkDragScale]="zoom" (cdkDragMoved)="moved(n.guid,$event)" (cdkDragEnded)="ended(n.guid,$event)">
       <header class="node-head" cdkDragHandle>
-       <i class="pi pi-table"></i><div><strong [title]="n.title">{{n.title}}</strong><small>{{n.isRoot?'منبع اصلی':n.hasFields?'منبع مرتبط':'منبع میانی'}}</small></div>
+       <i class="pi pi-table"></i><div><strong [title]="sourceTitle(n)">{{sourceTitle(n)}}</strong><small [title]="displayNode(n)">{{n.isRoot?'منبع اصلی':n.title!==sourceTitle(n)?'ارتباط: '+n.title:n.hasFields?'منبع مرتبط':'منبع میانی'}}</small></div>
        @if(!n.isRoot){<button type="button" class="node-delete" title="حذف منبع از گزارش" aria-label="حذف منبع" [disabled]="!canSaveSettings" (click)="removeRelation(n)" (pointerdown)="$event.stopPropagation()"><i class="pi pi-trash"></i></button>}
        <button type="button" class="collapse" [attr.aria-label]="closed.has(n.guid)?'باز کردن':'جمع کردن'" (click)="toggleClosed(n.guid)" (pointerdown)="$event.stopPropagation()"><i [class]="closed.has(n.guid)?'pi pi-chevron-down':'pi pi-chevron-up'"></i></button>
       </header>
       @if(!closed.has(n.guid)){
-       <label class="select-all"><input type="checkbox" [checked]="allChecked(n.guid)" [indeterminate]="someChecked(n.guid)" [disabled]="disabled||!allFields(n.guid).length" (change)="selectAll(n.guid,$any($event.target).checked)"/> انتخاب همه فیلدها <small>{{allFields(n.guid).length}}</small></label>
+       <div class="node-search"><i class="pi pi-search" aria-hidden="true"></i><input class="p-inputtext" [ngModel]="nodeSearch[n.guid]??''" (ngModelChange)="setNodeSearch(n.guid,$event)" placeholder="جستجوی فیلدهای این منبع" [attr.aria-label]="'جستجوی فیلدهای '+displayNode(n)"/>@if(nodeSearch[n.guid]){<button type="button" class="search-clear" aria-label="پاک کردن جستجو" (click)="setNodeSearch(n.guid,'')"><i class="pi pi-times"></i></button>}</div>
+       <label class="select-all" title="انتخاب تمام فیلدهای مجاز منبع، حتی موارد پنهان‌شده با جستجو"><input type="checkbox" [checked]="allChecked(n.guid)" [indeterminate]="someChecked(n.guid)" [disabled]="disabled||!allFields(n.guid).length" (change)="selectAll(n.guid,$any($event.target).checked)"/> انتخاب همه فیلدها <small>{{nodeFields(n.guid).length}} / {{allFields(n.guid).length}}</small></label>
        <div class="node-fields" (scroll)="measureSoon()">
         @for(f of nodeFields(n.guid);track f.guid){
          <div class="node-field" [class.selected]="count(f.guid)>0" [class.anchor-field]="isAnchor(f.guid)" [attr.data-field-id]="f.guid">
@@ -48,7 +49,7 @@
         }
         @if(!nodeFields(n.guid).length){<p class="empty">{{n.hasFields?'فیلدی مطابق جستجو وجود ندارد.':'فیلد قابل انتخاب ندارد.'}}</p>}
        </div>
-       @if(!n.isRoot){<button class="node-relation" type="button" (click)="selectedEdge=n.guid"><i class="pi pi-link"></i> مشخصات ارتباط @if(n.conditionCount){<span>· {{n.conditionCount}} شرط</span>}</button>}
+       @if(!n.isRoot){<button class="node-relation" type="button" (click)="selectedEdge=n.guid"><i class="pi pi-link"></i> {{edgeLabel(n)}} @if(n.conditionCount+(selectionSummary(n)?.conditionCount??0);as count){<span>· {{count}} شرط</span>}</button>}
       }
       @if(!closed.has(n.guid)){<button type="button" class="resize-handle" aria-label="تغییر عرض و ارتفاع کارت" title="تغییر اندازه" (pointerdown)="resizeDown(n.guid,$event)" (pointermove)="resizeMove($event)" (pointerup)="resizeEnd($event)" (pointercancel)="resizeEnd($event)"><i class="pi pi-arrows-alt"></i></button>}
      </article>
@@ -56,11 +57,12 @@
     @if(manualSource;as source){
      <article class="diagram-node draft-node" dir="rtl" [style.left.px]="draftX" [style.top.px]="32" [style.height.px]="330">
       <header class="node-head"><i class="pi pi-table"></i><div><strong [title]="source.name">{{source.name}}</strong><small>منبع موقت — منتظر اتصال</small></div><button type="button" class="collapse" aria-label="لغو افزودن منبع" (click)="cancelManual()"><i class="pi pi-times"></i></button></header>
+      <div class="node-search"><i class="pi pi-search" aria-hidden="true"></i><input class="p-inputtext" [(ngModel)]="manualSearch" placeholder="جستجوی فیلدهای این منبع" aria-label="جستجوی فیلدهای منبع موقت"/>@if(manualSearch){<button class="search-clear" type="button" aria-label="پاک کردن جستجو" (click)="manualSearch=''"><i class="pi pi-times"></i></button>}</div>
       <div class="node-fields">
        @if(manualLoading){<p class="empty">در حال دریافت فیلدهای مجاز...</p>}
        @if(manualError){<p class="empty">{{manualError}}</p>}
-       @for(f of manualFields;track f.guid){<button type="button" class="draft-field" [disabled]="!canSaveSettings||!fromField" [title]="f.name" (click)="chooseManual(f)" (dragover)="overPort($event)" (drop)="dropManual(f,$event)"><i class="pi pi-link"></i><span>{{f.name}}</span></button>}
-       @if(!manualLoading&&!manualError&&!manualFields.length){<p class="empty">فیلد مجازی برای این منبع در مجموعه گزارش وجود ندارد.</p>}
+       @for(f of visibleManualFields;track f.guid){<button type="button" class="draft-field" [disabled]="!canSaveSettings||!fromField" [title]="f.name" (click)="chooseManual(f)" (dragover)="overPort($event)" (drop)="dropManual(f,$event)"><i class="pi pi-link"></i><span>{{f.name}}</span></button>}
+       @if(!manualLoading&&!manualError&&!visibleManualFields.length){<p class="empty">{{manualFields.length?'فیلدی مطابق جستجو یافت نشد.':'فیلد مجازی برای این منبع در مجموعه گزارش وجود ندارد.'}}</p>}
       </div>
       <footer>تا زمان اتصال، این منبع ذخیره نمی‌شود. ابتدا اتصال کنار فیلد یک منبع موجود را انتخاب کنید.</footer>
      </article>
@@ -69,12 +71,14 @@
   </div>
  </div>
  @if(selected;as n){
-  <aside class="edge-inspector"><div><strong>ارتباط {{parent(n)?.title}} و {{n.title}}</strong><label class="relation-mode">نوع ارتباط<select class="p-inputtext" [ngModel]="mode(n)" (ngModelChange)="changeMode(n,$event)" [disabled]="!canSaveSettings"><option value="inner">فقط موارد دارای ارتباط</option><option value="left">حفظ همه موارد منبع قبلی</option></select></label>
+  <aside class="edge-inspector"><div><strong>ارتباط {{parentDisplay(n)}} و {{displayNode(n)}}</strong><label class="relation-mode">نوع ارتباط<select class="p-inputtext" [ngModel]="mode(n)" (ngModelChange)="changeMode(n,$event)" [disabled]="!canSaveSettings"><option value="inner">فقط موارد دارای ارتباط</option><option value="left">حفظ همه موارد منبع قبلی</option></select></label>
    @if(mode(n)==='left'){<small>موارد بدون ارتباط نیز باقی می‌مانند؛ فیلدهای منبع مرتبط ممکن است بدون مقدار باشند. شروط گزارش یا ارتباط‌های بعدی می‌توانند این موارد را حذف کنند.</small>}
    @if(n.parentFieldTitle||n.childFieldTitle){<p>{{n.parentFieldTitle||'فیلد ارتباطی'}} ↔ {{n.childFieldTitle||'فیلد ارتباطی'}}</p>}
-   <div class="edge-actions"><p-button label="ویرایش اتصال فیلدها" size="small" [text]="true" icon="pi pi-pencil" [disabled]="!canSaveSettings" (onClick)="editRelation(n)"/><p-button label="قطع ارتباط" size="small" severity="danger" [text]="true" icon="pi pi-unlink" [disabled]="!canSaveSettings||!!manualSource" (onClick)="removeRelation(n,true)"/></div>
+   <div class="edge-actions"><p-button label="تنظیمات پیشرفته ارتباط" icon="pi pi-sliders-h" size="small" [outlined]="true" [disabled]="!canSaveSettings" (onClick)="openAdvanced(n)"/><p-button label="ویرایش اتصال فیلدها" size="small" [text]="true" icon="pi pi-pencil" [disabled]="!canSaveSettings" (onClick)="editRelation(n)"/><p-button label="قطع ارتباط" size="small" severity="danger" [text]="true" icon="pi pi-unlink" [disabled]="!canSaveSettings||!!manualSource" (onClick)="removeRelation(n,true)"/></div>
    <small>{{n.conditionCount?'شروط تکمیلی: '+n.conditionCount:'بدون شرط تکمیلی'}} · شروط ثابت ارتباط توسط مدیر منابع تعیین می‌شود.</small>
+   @if(selectionSummary(n);as summary){<small>{{edgeLabel(n)}} · {{summary.conditionCount}} شرط تعریف‌شده در این گزارش</small>}
   </div><p-button icon="pi pi-times" ariaLabel="بستن مشخصات ارتباط" size="small" [text]="true" (onClick)="selectedEdge=''"/></aside>
  }
  <footer>برای جابه‌جایی، عنوان منبع را بکشید و برای تغییر اندازه از گوشه پایین سمت راست استفاده کنید. فضای خالی را برای پیمایش بکشید؛ انتخاب فیلد، ستون ساده می‌سازد و علامت + ستون مستقل دیگری اضافه می‌کند. برای ارتباط، علامت اتصال کنار فیلد مبدا را روی علامت اتصال فیلد مقصد بکشید یا هر دو را به ترتیب انتخاب کنید.</footer>
 </section>
+@if(advancedNode;as n){<app-related-selection-editor [reportId]="reportId" [node]="n" [root]="rootId" [fields]="fields" [mode]="mode(n)" [parentTitle]="parentDisplay(n)" (closed)="closeAdvanced($event)"/>}

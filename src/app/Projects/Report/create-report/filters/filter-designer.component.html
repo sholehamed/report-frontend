@@ -1,4 +1,4 @@
-<section class="filter-design" dir="rtl">
+<p-panel header="شروط و فیلترهای گزارش" styleClass="report-content-panel"><div class="filter-design" dir="rtl">
  <header class="heading"><div><h2>شروط و فیلترها</h2><p>شروط ثابت همیشه اعمال می‌شوند؛ فیلترهای پویا در زمان مشاهده قابل تغییر هستند.</p></div><div class="actions">@if(dirty){<small>تغییرات ذخیره نشده</small>}<p-button label="لغو تغییرات" severity="secondary" [outlined]="true" [disabled]="!dirty||saving" (onClick)="reset()"/><p-button label="ذخیره تنظیمات" icon="pi pi-check" [loading]="saving" [disabled]="!editable||!dirty||!valid" (onClick)="save()"/></div></header>
  @if(error){<p class="error" role="alert">{{error}} @if(!revision){<p-button label="بازخوانی" size="small" [text]="true" (onClick)="load()"/>}</p>}
  @if(message){<p class="notice" role="status">{{message}}</p>}
@@ -28,4 +28,4 @@
    @if(!document.filters.length){<p class="notice">فیلتر پویایی تعریف نشده است.</p>}
   }
  }
-</section>
+</div></p-panel>

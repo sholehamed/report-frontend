@@ -1,5 +1,6 @@
 import {Component,Input,Output,EventEmitter,OnInit} from '@angular/core';
 import {FormsModule} from '@angular/forms';
+import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
 import {DialogModule} from 'primeng/dialog';
 import {InputTextModule} from 'primeng/inputtext';
@@ -7,7 +8,7 @@ import {firstValueFrom} from 'rxjs';
 import {ReportClient,ReportTableClient,ReportCreateFromDesignerCommand,ReportTableInsertRelationsCommand} from '../../../../Services/Report-client';
 import {SemanticSourceService,SemanticItem,SemanticPath} from '../query-designer/semantic-source.service';
 
-@Component({selector:'app-select-tables',standalone:true,imports:[FormsModule,ButtonModule,DialogModule,InputTextModule],
+@Component({selector:'app-select-tables',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,DialogModule,InputTextModule],
 providers:[ReportClient,ReportTableClient],templateUrl:'./select-tables.component.html',styleUrl:'./select-tables.component.scss'})
 export class SelectTablesComponent implements OnInit {
     @Input() reportGUID:string|null=null;

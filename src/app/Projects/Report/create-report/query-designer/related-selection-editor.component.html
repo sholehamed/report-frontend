@@ -1,0 +1,67 @@
+<p-dialog header="تنظیمات پیشرفته ارتباط" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [draggable]="false" [resizable]="false" [baseZIndex]="1200" appendTo="body" [style]="{width:'min(62rem,96vw)'}">
+ <section class="relation-editor" dir="rtl">
+  <header class="relation-heading">
+   <div><small>منبع مبدا</small><strong>{{parentTitle}}</strong></div><i class="pi pi-link"></i><div><small>منبع مرتبط</small><strong>{{node.sourceTitle||node.title}} @if(node.sourceTitle&&node.sourceTitle!==node.title){<small>ارتباط: {{node.title}}</small>}</strong></div>
+  </header>
+  <div class="explanation">{{mode==='left'?'همه رکوردهای منبع مبدا حفظ می‌شوند، حتی اگر رکورد مرتبطی وجود نداشته باشد.':'فقط رکوردهای مبدا که حداقل یک رکورد مرتبط دارند نمایش داده می‌شوند.'}} برای تغییر این رفتار، نوع ارتباط را در مشخصات ارتباط انتخاب کنید.</div>
+  @if(node.conditionCount){<div class="explanation">این ارتباط {{node.conditionCount}} شرط ثابت دارد که توسط مدیر منابع تعریف شده‌اند. شروط جدید جایگزین آنها نمی‌شوند.</div>}
+  @if(error){<div class="error" role="alert">{{error}} <p-button label="بازخوانی تنظیمات" size="small" [text]="true" [disabled]="loading||saving" (onClick)="load()"/></div>}
+  @if(loading){<p>در حال دریافت تنظیمات...</p>}
+  @else if(revision){
+   <fieldset [disabled]="saving">
+    <legend>۱. نحوه انتخاب رکوردهای مرتبط</legend>
+    <div class="choice">
+     <label><input type="radio" name="selectionMode" [checked]="!limited" (change)="setLimited(false)"/> همه رکوردهای واجد شرایط</label>
+     <label><input type="radio" name="selectionMode" [checked]="limited" (change)="setLimited(true)"/> تعداد مشخصی از رکوردهای واجد شرایط</label>
+    </div>
+    @if(limited){
+     <label class="limit">حداکثر تعداد رکورد به ازای هر رکورد مبدا<input class="p-inputtext" type="number" min="1" max="1000" step="1" [(ngModel)]="draft.limit" aria-label="حداکثر تعداد رکورد مرتبط"/></label>
+     <div class="section-head"><div><strong>ترتیب انتخاب رکوردها</strong><small>اولویت بالاتر در ابتدای فهرست قرار می‌گیرد؛ مثلاً تاریخ انتصاب نزولی برای انتخاب آخرین انتصاب.</small></div><p-button label="افزودن ترتیب" icon="pi pi-plus" size="small" [outlined]="true" [disabled]="saving||draft.sort.length>=10||draft.sort.length>=sortFields.length" (onClick)="addSort()"/></div>
+     @for(s of draft.sort;track $index;let i=$index){
+      <div class="sort-row">
+       <span class="index">{{i+1}}</span>
+       <label>فیلد منبع مرتبط<select class="p-inputtext" [(ngModel)]="s.fieldGuid" aria-label="فیلد مرتب سازی">@for(f of sortFields;track f.guid){<option [value]="f.guid" [disabled]="sortUsed(f.guid,i)">{{f.name}}</option>}</select></label>
+       <label>جهت<select class="p-inputtext" [(ngModel)]="s.direction" aria-label="جهت انتخاب"><option value="desc">نزولی / جدیدترین</option><option value="asc">صعودی / قدیمی‌ترین</option></select></label>
+       <div class="actions"><p-button icon="pi pi-arrow-up" ariaLabel="افزایش اولویت" size="small" [text]="true" [disabled]="i===0||saving" (onClick)="moveSort(i,-1)"/><p-button icon="pi pi-arrow-down" ariaLabel="کاهش اولویت" size="small" [text]="true" [disabled]="i===draft.sort.length-1||saving" (onClick)="moveSort(i,1)"/><p-button icon="pi pi-trash" ariaLabel="حذف ترتیب" size="small" severity="danger" [text]="true" [disabled]="saving" (onClick)="draft.sort.splice(i,1)"/></div>
+      </div>
+     }
+     @if(!draft.sort.length){<small class="error">برای محدود کردن تعداد رکورد، حداقل یک فیلد مرتب‌سازی لازم است.</small>}
+     <small class="hint">اگر چند رکورد مقدار یکسانی دارند، بهتر است یک فیلد یکتا هم به انتهای ترتیب اضافه کنید.</small>
+    }
+   </fieldset>
+   <fieldset [disabled]="saving">
+    <legend>۲. شروط تکمیلی ارتباط</legend>
+    <div class="section-head"><div><strong>همه شروط زیر باید برقرار باشند.</strong><small>شروط پیش از انتخاب رکوردها اعمال می‌شوند؛ با فیلترهای خروجی گزارش متفاوت‌اند.</small></div><p-button label="افزودن شرط" icon="pi pi-plus" size="small" [outlined]="true" [disabled]="saving||!allowed.length||draft.conditions.length>=40" (onClick)="addCondition()"/></div>
+    @for(c of draft.conditions;track $index;let i=$index){
+     <div class="condition">
+      <div class="condition-head"><strong>شرط {{i+1}}</strong><p-button icon="pi pi-trash" ariaLabel="حذف شرط" size="small" severity="danger" [text]="true" [disabled]="saving" (onClick)="draft.conditions.splice(i,1)"/></div>
+      <div class="condition-grid">
+       <label>فیلد<select class="p-inputtext" [ngModel]="c.fieldGuid" (ngModelChange)="changeField(i,$event)" aria-label="فیلد شرط">@for(f of allowed;track f.guid){<option [value]="f.guid">{{label(f)}}</option>}</select></label>
+       <label>مقایسه با<select class="p-inputtext" [ngModel]="c.otherFieldGuid!==null" (ngModelChange)="changeKind(c,$event)" aria-label="نوع شرط"><option [ngValue]="false">مقدار ثابت</option><option [ngValue]="true" [disabled]="!others(c).length">فیلد منبع مقابل</option></select></label>
+       <label>عملگر<select class="p-inputtext" [ngModel]="c.operator" (ngModelChange)="changeOperator(c,$event)" aria-label="عملگر شرط">@for(op of ops(c);track op){<option [value]="op">{{opLabel(op)}}</option>}</select></label>
+       @if(c.otherFieldGuid!==null){<label>فیلد مقابل<select class="p-inputtext" [(ngModel)]="c.otherFieldGuid" aria-label="فیلد مقابل">@for(f of others(c);track f.guid){<option [value]="f.guid">{{label(f)}}</option>}</select></label>}
+       @else { @if(c.values;as values){
+        @for(v of values;track $index;let j=$index){
+         <label>{{c.operator==='between'?(j===0?'از مقدار':'تا مقدار'):'مقدار '+(j+1)}}
+          @if(field(c.fieldGuid)?.fieldType==='boolean'){<select class="p-inputtext" [ngModel]="v" (ngModelChange)="setValue(c,j,$event)" aria-label="مقدار شرط"><option value="">انتخاب کنید</option><option value="true">بله</option><option value="false">خیر</option></select>}
+          @else{<input class="p-inputtext" [type]="inputType(c)" [ngModel]="v" (ngModelChange)="setValue(c,j,$event)" maxlength="256" aria-label="مقدار شرط"/>}
+          @if(c.operator==='in'&&values.length>1){<button class="remove-value" type="button" (click)="values.splice(j,1)">حذف مقدار</button>}
+         </label>
+        }
+        @if(c.operator==='in'){<p-button label="مقدار دیگر" size="small" [text]="true" [disabled]="saving||values.length>=100" (onClick)="values.push('')"/>}
+       } }
+      </div>
+     </div>
+    }
+    @if(!draft.conditions.length){<small class="hint">بدون شرط اضافه؛ شروط ثابت منبع و ارتباط همچنان اعمال می‌شوند.</small>}
+   </fieldset>
+   <div class="summary"><strong>خلاصه انتخاب:</strong> {{limited?'حداکثر '+(draft.limit??'—')+' رکورد':'همه رکوردهای مرتبط'}} به ازای هر رکورد مبدا · {{draft.conditions.length}} شرط اضافه</div>
+   @if(!valid){<small class="error">تعداد، ترتیب و مقادیر شروط را بررسی کنید. فیلدهای ترتیب نباید تکراری باشند.</small>}
+  }
+  <div class="footer-actions">
+   <p-button label="ذخیره تنظیمات" icon="pi pi-check" [disabled]="!valid||loading||saving" [loading]="saving" (onClick)="save()"/>
+   <p-button label="پاک کردن تنظیمات پیشرفته" severity="secondary" [outlined]="true" [disabled]="loading||saving||!revision" (onClick)="clear()"/>
+   <p-button label="لغو" severity="secondary" [text]="true" [disabled]="saving" (onClick)="cancel()"/>
+  </div>
+ </section>
+</p-dialog>

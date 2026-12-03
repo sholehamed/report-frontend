@@ -1,8 +1,8 @@
 @if(loading){<p class="muted">دریافت فیلترها...</p>}
 @else if(error){<p class="error" role="alert">{{error}} <p-button label="بازخوانی" [text]="true" size="small" (onClick)="load()"/></p>}
 @else if(definitions.length){
- <section class="runtime-panel" dir="rtl">
- <header><strong><i class="pi pi-filter"></i> فیلترهای گزارش</strong><small>مقادیر را انتخاب و اعمال کنید.</small></header>
+ <p-panel header="فیلترهای گزارش" dir="rtl"><div class="runtime-panel">
+ <header><i class="pi pi-filter" aria-hidden="true"></i><small>مقادیر را انتخاب و اعمال کنید.</small></header>
  <div class="runtime-fields">
  @for(item of definitions;track item.definition.guid){
   @if(item.definition;as f){
@@ -19,5 +19,5 @@
  }
  </div>
  <div class="actions">@if(!valid){<small class="error">مقادیر فیلترها را کامل و معتبر وارد کنید.</small>}<p-button label="اعمال فیلترها" icon="pi pi-filter" size="small" [disabled]="!valid" (onClick)="apply()"/><p-button label="پاک کردن" severity="secondary" size="small" [text]="true" (onClick)="reset()"/></div>
- </section>
+ </div></p-panel>
 }
