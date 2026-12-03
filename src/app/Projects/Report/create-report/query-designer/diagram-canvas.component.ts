@@ -13,6 +13,7 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  @Input() relationDisabled=false;
  @Input() manualSource:SemanticItem|null=null;
  @Output() manualCancelled=new EventEmitter<void>();
+ @Output() manualDetached=new EventEmitter<SemanticItem>();
  @Output() relationChanged=new EventEmitter<void>();
  manualFields:SemanticItem[]=[];manualLoading=false;manualError='';
  private manualVersion=0;
@@ -95,10 +96,11 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
   if(n.parentFieldGuid&&this.fields.some(f=>f.guid===n.parentFieldGuid))this.fromField=n.parentFieldGuid;
   this.settingsMessage='فیلد مبدا و سپس فیلد مقصد را با علامت اتصال انتخاب کنید یا روی هم بکشید.';
  }
- removeRelation(n:DiagramNode){
-  if(!this.canSaveSettings||n.isRoot)return;
-  if(!window.confirm('منبع «'+n.title+'» و ارتباط آن از این گزارش حذف شود؟ حذف فقط در صورت نداشتن وابستگی انجام می‌شود.'))return;
-  void this.mutateRelation({operation:'delete',joinGuid:n.guid});
+ removeRelation(n:DiagramNode,detach=false){
+  if(!this.canSaveSettings||n.isRoot||(detach&&this.manualSource))return;
+  const question=detach?'ارتباط «'+n.title+'» قطع شود و منبع به صورت پیش‌نویس برای اتصال مجدد باقی بماند؟':'منبع «'+n.title+'» و ارتباط آن از این گزارش حذف شود؟';
+  if(!window.confirm(question+' این عملیات فقط در صورت نداشتن وابستگی انجام می‌شود.'))return;
+  void this.mutateRelation({operation:detach?'detach':'delete',joinGuid:n.guid});
  }
  applyRelation(){if(this.relationDraft)void this.mutateRelation(this.relationDraft.change);}
  async mutateRelation(change:RelationMutation){
@@ -106,10 +108,11 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
   this.settingsSaving=true;this.settingsBusy.emit(true);this.settingsError='';this.settingsMessage='';
   let success=false;
   try{
-   await firstValueFrom(this.semantic.mutateRelation(this.reportId,this.settings.revision,change));success=true;
+   const result=await firstValueFrom(this.semantic.mutateRelation(this.reportId,this.settings.revision,change));success=true;
    this.cancelRelation();this.selectedEdge='';
    if(change.targetTableGuid)this.manualCancelled.emit();
-  }catch{this.settingsError=change.operation==='delete'?'حذف انجام نشد. ابتدا ستون‌ها، شروط و منابع وابسته را حذف کنید یا دسترسی و نسخه نقشه را بررسی کنید.':'ارتباط ذخیره نشد. سازگاری نوع فیلدها، مسیر بدون حلقه، دسترسی و شروط ثابت را بررسی کنید.';}
+   if(result.detachedSource)this.manualDetached.emit(result.detachedSource);
+  }catch{this.settingsError=change.operation!=='connect'?'حذف یا قطع ارتباط انجام نشد. ابتدا ستون‌ها، شروط و منابع وابسته را حذف کنید یا دسترسی و نسخه نقشه را بررسی کنید.':'ارتباط ذخیره نشد. سازگاری نوع فیلدها، مسیر بدون حلقه، دسترسی و شروط ثابت را بررسی کنید.';}
   finally{this.settingsSaving=false;this.settingsBusy.emit(false);}
   if(success)this.relationChanged.emit();
  }
