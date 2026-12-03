@@ -13,7 +13,10 @@
   </div>
  </header>
  @if(settingsError){<div class="settings-notice error" role="alert">{{settingsError}} <p-button label="بازخوانی تنظیمات" size="small" [text]="true" [disabled]="settingsLoading||settingsSaving" (onClick)="loadSettings()"/></div>}
+ @if(relationDisabled){<div class="settings-notice">برای تغییر ساختار ارتباط‌ها، ابتدا تغییرات ستون‌ها را ذخیره یا لغو کنید.</div>}
  @if(settingsMessage){<div class="settings-notice" role="status">{{settingsMessage}}</div>}
+  @if(relationOrigin;as origin){<div class="connection-notice"><strong>مبدا: {{origin.sourceName}} — {{origin.name}}</strong><span>فیلد مقصد را انتخاب کنید یا اتصال را روی آن رها کنید.</span><button type="button" (click)="cancelRelation()">لغو</button></div>}
+ @if(relationDraft;as draft){<div class="connection-notice connection-review"><strong>{{draft.change.joinGuid?'ویرایش ارتباط':'ایجاد ارتباط جدید'}}</strong><span>{{draft.fromLabel}} ↔ {{draft.toLabel}}</span><label>نوع ارتباط <select class="p-inputtext" [(ngModel)]="draft.change.joinMode"><option value="inner">فقط موارد مرتبط</option><option value="left">حفظ همه موارد مبدا</option></select></label><p-button label="ذخیره ارتباط" icon="pi pi-check" size="small" [disabled]="!canSaveSettings" (onClick)="applyRelation()"/><p-button label="لغو" size="small" [text]="true" (onClick)="cancelRelation()"/></div>}
  <div #viewport class="viewport" dir="ltr" (pointerdown)="panDown($event)" (pointermove)="panMove($event)" (pointerup)="panEnd($event)" (pointercancel)="panEnd($event)">
   <div class="extent" [style.width.px]="width*zoom" [style.height.px]="heightAll*zoom">
    <div class="plane" [style.width.px]="width" [style.height.px]="heightAll" [style.transform]="'scale('+zoom+')'">
@@ -28,6 +31,7 @@
        cdkDrag [cdkDragFreeDragPosition]="point(n.guid)" [cdkDragScale]="zoom" (cdkDragMoved)="moved(n.guid,$event)" (cdkDragEnded)="ended(n.guid,$event)">
       <header class="node-head" cdkDragHandle>
        <i class="pi pi-table"></i><div><strong [title]="n.title">{{n.title}}</strong><small>{{n.isRoot?'منبع اصلی':n.hasFields?'منبع مرتبط':'منبع میانی'}}</small></div>
+       @if(!n.isRoot){<button type="button" class="node-delete" title="حذف منبع از گزارش" aria-label="حذف منبع" [disabled]="!canSaveSettings" (click)="removeRelation(n)" (pointerdown)="$event.stopPropagation()"><i class="pi pi-trash"></i></button>}
        <button type="button" class="collapse" [attr.aria-label]="closed.has(n.guid)?'باز کردن':'جمع کردن'" (click)="toggleClosed(n.guid)" (pointerdown)="$event.stopPropagation()"><i [class]="closed.has(n.guid)?'pi pi-chevron-down':'pi pi-chevron-up'"></i></button>
       </header>
       @if(!closed.has(n.guid)){
@@ -38,6 +42,7 @@
           <label><input type="checkbox" [checked]="plain(f.guid)" [disabled]="disabled" (change)="toggleField.emit(f.guid)"/><span [title]="f.name">{{f.name}}</span></label>
           @if(isAnchor(f.guid)){<i class="pi pi-link anchor-symbol" title="فیلد ارتباطی"></i>}<small class="field-kind">{{kind(f)}}</small>
           @if(count(f.guid)>0){<span class="field-count" [attr.title]="'تعداد ستون‌های خروجی: '+count(f.guid)">{{count(f.guid)}}</span>}
+          <button type="button" class="field-port" [class.port-active]="fromField===f.guid" [disabled]="!canSaveSettings" [attr.draggable]="canSaveSettings" title="ایجاد یا ویرایش ارتباط: انتخاب یا کشیدن فیلد" [attr.aria-label]="'اتصال '+f.name" (click)="portClick(f)" (dragstart)="dragPort(f,$event)" (dragover)="overPort($event)" (drop)="dropExisting(f,$event)"><i class="pi pi-link"></i></button>
           <button type="button" class="field-add" [disabled]="disabled" aria-label="افزودن ستون دیگر" (click)="addField.emit(f.guid)"><i class="pi pi-plus"></i></button>
          </div>
         }
@@ -48,6 +53,18 @@
       @if(!closed.has(n.guid)){<button type="button" class="resize-handle" aria-label="تغییر عرض و ارتفاع کارت" title="تغییر اندازه" (pointerdown)="resizeDown(n.guid,$event)" (pointermove)="resizeMove($event)" (pointerup)="resizeEnd($event)" (pointercancel)="resizeEnd($event)"><i class="pi pi-arrows-alt"></i></button>}
      </article>
     }
+    @if(manualSource;as source){
+     <article class="diagram-node draft-node" dir="rtl" [style.left.px]="draftX" [style.top.px]="32" [style.height.px]="330">
+      <header class="node-head"><i class="pi pi-table"></i><div><strong [title]="source.name">{{source.name}}</strong><small>منبع جدید — منتظر اتصال</small></div><button type="button" class="collapse" aria-label="لغو افزودن منبع" (click)="cancelManual()"><i class="pi pi-times"></i></button></header>
+      <div class="node-fields">
+       @if(manualLoading){<p class="empty">در حال دریافت فیلدهای مجاز...</p>}
+       @if(manualError){<p class="empty">{{manualError}}</p>}
+       @for(f of manualFields;track f.guid){<button type="button" class="draft-field" [disabled]="!canSaveSettings||!fromField" [title]="f.name" (click)="chooseManual(f)" (dragover)="overPort($event)" (drop)="dropManual(f,$event)"><i class="pi pi-link"></i><span>{{f.name}}</span></button>}
+       @if(!manualLoading&&!manualError&&!manualFields.length){<p class="empty">فیلد مجازی برای این منبع در مجموعه گزارش وجود ندارد.</p>}
+      </div>
+      <footer>ابتدا اتصال کنار فیلد یکی از منابع موجود را انتخاب کنید.</footer>
+     </article>
+    }
    </div>
   </div>
  </div>
@@ -55,8 +72,9 @@
   <aside class="edge-inspector"><div><strong>ارتباط {{parent(n)?.title}} و {{n.title}}</strong><label class="relation-mode">نوع ارتباط<select class="p-inputtext" [ngModel]="mode(n)" (ngModelChange)="changeMode(n,$event)" [disabled]="!canSaveSettings"><option value="inner">فقط موارد دارای ارتباط</option><option value="left">حفظ همه موارد منبع قبلی</option></select></label>
    @if(mode(n)==='left'){<small>موارد بدون ارتباط نیز باقی می‌مانند؛ فیلدهای منبع مرتبط ممکن است بدون مقدار باشند. شروط گزارش یا ارتباط‌های بعدی می‌توانند این موارد را حذف کنند.</small>}
    @if(n.parentFieldTitle||n.childFieldTitle){<p>{{n.parentFieldTitle||'فیلد ارتباطی'}} ↔ {{n.childFieldTitle||'فیلد ارتباطی'}}</p>}
+   <div class="edge-actions"><p-button label="ویرایش اتصال فیلدها" size="small" [text]="true" icon="pi pi-pencil" [disabled]="!canSaveSettings" (onClick)="editRelation(n)"/><p-button label="حذف ارتباط و منبع مقصد" size="small" severity="danger" [text]="true" icon="pi pi-trash" [disabled]="!canSaveSettings" (onClick)="removeRelation(n)"/></div>
    <small>{{n.conditionCount?'شروط تکمیلی: '+n.conditionCount:'بدون شرط تکمیلی'}} · شروط ثابت ارتباط توسط مدیر منابع تعیین می‌شود.</small>
   </div><p-button icon="pi pi-times" ariaLabel="بستن مشخصات ارتباط" size="small" [text]="true" (onClick)="selectedEdge=''"/></aside>
  }
- <footer>برای جابه‌جایی، عنوان منبع را بکشید و برای تغییر اندازه از گوشه پایین سمت راست استفاده کنید. فضای خالی را برای پیمایش بکشید؛ انتخاب فیلد، ستون ساده می‌سازد و علامت + ستون مستقل دیگری اضافه می‌کند.</footer>
+ <footer>برای جابه‌جایی، عنوان منبع را بکشید و برای تغییر اندازه از گوشه پایین سمت راست استفاده کنید. فضای خالی را برای پیمایش بکشید؛ انتخاب فیلد، ستون ساده می‌سازد و علامت + ستون مستقل دیگری اضافه می‌کند. برای ارتباط، علامت اتصال کنار فیلد مبدا را روی علامت اتصال فیلد مقصد بکشید یا هر دو را به ترتیب انتخاب کنید.</footer>
 </section>
