@@ -2,9 +2,10 @@ import {Component,Input,Output,EventEmitter,OnChanges,OnDestroy} from '@angular/
 import {FormsModule} from '@angular/forms';
 import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
+import {DynamicLookupComponent} from './dynamic-lookup.component';
 import {Subscription} from 'rxjs';
 import {ReportFilterService,RuntimeFilterDto,RuntimeValue,filterPayload,validRuntime} from './report-filter.service';
-@Component({selector:'app-runtime-filter-panel',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule],templateUrl:'./runtime-filter-panel.component.html',styleUrl:'./runtime-filter-panel.component.scss'})
+@Component({selector:'app-runtime-filter-panel',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,DynamicLookupComponent],templateUrl:'./runtime-filter-panel.component.html',styleUrl:'./runtime-filter-panel.component.scss'})
 export class RuntimeFilterPanelComponent implements OnChanges,OnDestroy{
  @Input() reportId:string|null=null;
  @Output() applied=new EventEmitter<RuntimeValue[]>();
@@ -18,6 +19,7 @@ export class RuntimeFilterPanelComponent implements OnChanges,OnDestroy{
  get valid(){return validRuntime(this.definitions,this.draft);}
  get(id:string,i=0){return this.draft[id]?.[i]??'';}
  set(id:string,i:number,value:unknown){const values=[...(this.draft[id]??[])];while(values.length<=i)values.push('');values[i]=value==null?'':String(value);this.draft[id]=values;}
+ setLookup(id:string,values:string[]){this.draft[id]=[...values];}
  toggle(id:string,value:string,checked:boolean){const values=this.draft[id]??[];this.draft[id]=checked?[...new Set([...values,value])]:values.filter(v=>v!==value);}
  apply(){if(this.valid)this.applied.emit(filterPayload(this.definitions,this.draft));}
  reset(){this.draft={};this.applied.emit([]);}
