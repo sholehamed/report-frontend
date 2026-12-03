@@ -24,7 +24,7 @@
     <main class="workspace-main">
         @switch(tab){
             @case(0){
-                <div class="semantic-toolbar"><p-button [label]="browserOpen?'جمع کردن منابع':'نمایش منابع'" icon="pi pi-list" size="small" [text]="true" severity="secondary" (onClick)="browserOpen=!browserOpen"/></div>
+                <div class="semantic-toolbar"><p-button [label]="browserOpen?'جمع کردن منابع':'نمایش منابع'" icon="pi pi-list" size="small" [text]="true" severity="secondary" [disabled]="renameVisible||renameSaving" (onClick)="browserOpen=!browserOpen"/></div>
                 <div class="semantic-workspace" [class.browser-closed]="!browserOpen">
                     <div class="semantic-browser" [hidden]="!browserOpen"><app-select-tables [reportGUID]="ReportGUID" [locked]="outputDirty||renameVisible||renameSaving" (OnCreateReport)="created($event)" (sourcesChanged)="sourcesChanged()" (manualSource)="manualSource=$event" (busyChange)="sourceBusy=$event"/></div>
                     <div class="semantic-main">
@@ -41,8 +41,8 @@
     <footer class="workspace-footer">
         <span>بخش {{tab+1}} از {{tabs.length}} · {{tabs[tab].title}}</span>
         <div class="header-actions">
-            <p-button label="قبلی" icon="pi pi-arrow-right" severity="secondary" [text]="true" [disabled]="tab===0||sourceBusy||outputDirty||chartDirty||filterDirty" (onClick)="go(tab-1)"/>
-            <p-button label="مرحله بعد" icon="pi pi-arrow-left" iconPos="right" [disabled]="!ReportGUID||tab===tabs.length-1||sourceBusy||outputDirty||chartDirty||filterDirty" (onClick)="go(tab+1)"/>
+            <p-button label="قبلی" icon="pi pi-arrow-right" severity="secondary" [text]="true" [disabled]="tab===0||workspaceBusy" (onClick)="go(tab-1)"/>
+            <p-button label="مرحله بعد" icon="pi pi-arrow-left" iconPos="right" [disabled]="!ReportGUID||tab===tabs.length-1||workspaceBusy" (onClick)="go(tab+1)"/>
         </div>
     </footer>
   </div>
