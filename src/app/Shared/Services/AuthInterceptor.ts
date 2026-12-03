@@ -48,7 +48,8 @@ export const AuthInterceptor: HttpInterceptorFn = (req: HttpRequest<any>, next: 
 
     return next(clonedRequest).pipe(
         catchError((error: HttpErrorResponse) => {
-            if (error.status === 401 && !clonedRequest.url.includes('Identity/user/RefreshToken')) {
+            const identityPath = clonedRequest.url.toLowerCase();
+            if (error.status === 401 && !identityPath.includes('/identity/user/refreshtoken') && !identityPath.includes('/identity/user/login')) {
                 return handle401Error(clonedRequest, next, authService, router);
             }
             if (error.status === 429) {
@@ -67,7 +68,7 @@ export const AuthInterceptor: HttpInterceptorFn = (req: HttpRequest<any>, next: 
                 };
                 reader.readAsText(error.error);
             }
-            if (error.status === 403 && clonedRequest.url.includes('Identity/user/RefreshToken')) {
+            if (error.status === 403 && identityPath.includes('/identity/user/refreshtoken')) {
                 authService.LogOut();
             } else if (error.status === 403) {
                 StaticFunctions.ShowError(messageService, 'شما دسترسی لازم را ندارید');

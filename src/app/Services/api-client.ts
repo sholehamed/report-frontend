@@ -16234,6 +16234,7 @@ export class Token implements IToken {
     lastName?: string;
     expireDate?: string;
     forceChangePassword?: boolean;
+    multiLogin?: boolean;
     userRole?: number;
 
     constructor(data?: IToken) {
@@ -16252,6 +16253,7 @@ export class Token implements IToken {
             this.lastName = _data["lastName"];
             this.expireDate = _data["expireDate"];
             this.forceChangePassword = _data["forceChangePassword"];
+            this.multiLogin = _data["multiLogin"];
             this.userRole = _data["userRole"];
         }
     }
@@ -16270,6 +16272,7 @@ export class Token implements IToken {
         data["lastName"] = this.lastName;
         data["expireDate"] = this.expireDate;
         data["forceChangePassword"] = this.forceChangePassword;
+        data["multiLogin"] = this.multiLogin;
         data["userRole"] = this.userRole;
         return data;
     }
@@ -16281,6 +16284,7 @@ export interface IToken {
     lastName?: string;
     expireDate?: string;
     forceChangePassword?: boolean;
+    multiLogin?: boolean;
     userRole?: number;
 }
 
@@ -17375,6 +17379,7 @@ export class UserLoginCommand implements IUserLoginCommand {
     password?: string;
     userEnteredCaptchaCode?: string;
     captchaId?: string;
+    otpCode?: string | null;
 
     constructor(data?: IUserLoginCommand) {
         if (data) {
@@ -17391,6 +17396,7 @@ export class UserLoginCommand implements IUserLoginCommand {
             this.password = _data["password"];
             this.userEnteredCaptchaCode = _data["userEnteredCaptchaCode"];
             this.captchaId = _data["captchaId"];
+            this.otpCode = _data["otpCode"];
         }
     }
 
@@ -17407,6 +17413,7 @@ export class UserLoginCommand implements IUserLoginCommand {
         data["password"] = this.password;
         data["userEnteredCaptchaCode"] = this.userEnteredCaptchaCode;
         data["captchaId"] = this.captchaId;
+        data["otpCode"] = this.otpCode;
         return data;
     }
 }
@@ -17416,6 +17423,7 @@ export interface IUserLoginCommand {
     password?: string;
     userEnteredCaptchaCode?: string;
     captchaId?: string;
+    otpCode?: string | null;
 }
 
 export class UserGoogleLoginCommand implements IUserGoogleLoginCommand {

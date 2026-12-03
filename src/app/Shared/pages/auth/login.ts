@@ -1,4 +1,5 @@
 import { environment } from './../../../../environments/environment';
+import { mockIdentityEnabled } from '../../../../environments/mock-identity';
 
 
 import { Component, ViewChild } from '@angular/core';
@@ -62,8 +63,13 @@ declare global {
                         <br>
 
 
-                        <app-share-captcha (OnCaptchaIDChange)="login.captchaId=$event"
-                            (OnUserEnteredCaptchaCodeChange)="login.userEnteredCaptchaCode=$event"></app-share-captcha>
+                        @if (!mockMode) {
+                            <app-share-captcha (OnCaptchaIDChange)="login.captchaId=$event"
+                                (OnUserEnteredCaptchaCodeChange)="login.userEnteredCaptchaCode=$event"></app-share-captcha>
+                        } @else {
+                            <div class="p-3 mb-3 rounded border border-orange-400 text-sm">محیط آزمایشی محلی — بدون اتصال به Identity شرکت<br>demo-admin / demo-designer / demo-viewer<br>رمز مشترک: demo123</div>
+                            @if (mockLoginError) { <div class="text-red-500 mb-3">نام کاربری یا رمز آزمایشی نامعتبر است.</div> }
+                        }
                         <p-button type="Submit" label="ورود" styleClass="w-full"
                             (onClick)="Form.valid && GetToken()"></p-button>
                         <div class="flex items-center justify-between mt-2 mb-8 gap-8">
@@ -76,8 +82,9 @@ declare global {
                                 را فراموش کرده اید؟</span>
                         </div>
 
-                        <p-button label="ثبت نام" styleClass="w-full" [routerLink]="['/auth/signUp']"
-                            severity="info"></p-button>
+                        @if (!mockMode) {
+                            <p-button label="ثبت نام" styleClass="w-full" [routerLink]="['/auth/signUp']" severity="info"></p-button>
+                        }
                         <br><br>
 
                     </div>
@@ -94,6 +101,8 @@ export class Login {
 
     @ViewChild(ShareCaptchaComponent) ShareCaptchaComponent!: ShareCaptchaComponent;
 
+    readonly mockMode = mockIdentityEnabled;
+    mockLoginError = false;
     AppName = environment.AppName
     checked: boolean = false;
     ApiUrl: string = environment.apiUrl;
@@ -104,10 +113,12 @@ export class Login {
     }
     login = new UserLoginCommand();
     GetToken() {
+        this.mockLoginError = false;
         this.UserClient.login(this.login).subscribe(Data => {
             this.AuthService.SetToken(Data, true)
         }, e => {
-            this.ShareCaptchaComponent.RefreshCapcha();
+            if (this.mockMode) this.mockLoginError = true;
+            else this.ShareCaptchaComponent?.RefreshCapcha();
         })
     }
 }

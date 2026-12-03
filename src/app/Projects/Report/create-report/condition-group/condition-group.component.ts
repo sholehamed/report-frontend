@@ -55,9 +55,12 @@ export class ConditionGroupComponent {
   }
 ListFilter(event:string,component:any){
     debugger
-    this.ConditionData.ReportTableGUID=event
+    this.ConditionData.ReportTableGUID=event || '00000000-0000-0000-0000-000000000000';
+    this.ConditionData.targetFieldGUID = undefined;
     var c=(component as DropdownComponent)
     c.OptionsUrl='Report/ReportField/GetByTable?ReportGUID='+this.ReportGUID+'&ReportTableGUID='+this.ConditionData.ReportTableGUID
+    c.Clear();
+    c.Options=[];
     c.LoadOptions()
 }
 

@@ -1,0 +1,30 @@
+<p-panel [header]="editing ? 'ویرایش دسته‌بندی' : 'ثبت دسته‌بندی جدید'" dir="rtl">
+    @if(loading){<p class="text-muted-color">در حال دریافت اطلاعات...</p>}
+    @else if(loadError){
+        <p class="text-red-500" role="alert">{{loadError}}</p>
+        <p-button type="button" label="تلاش مجدد" (onClick)="load()" />
+    } @else {
+        <form #form="ngForm" (ngSubmit)="save()">
+            <div class="grid grid-cols-12 gap-6">
+                <div class="col-span-12 md:col-span-4">
+                    <app-input-string [Label]="'عنوان دسته‌بندی'" [Required]="true" [maxlength]="100" [Data]="title" (DataValueChange)="title=$event" [Submitted]="form.submitted" />
+                </div>
+                <div class="col-span-12 md:col-span-4">
+                    <label for="category-parent" class="block mb-2">دسته‌بندی والد</label>
+                    <p-select inputId="category-parent" name="parent" [options]="parents" optionLabel="title" optionValue="guid" [(ngModel)]="parentGuid" [showClear]="true" [filter]="true" placeholder="بدون والد (سطح اصلی)" class="w-full" />
+                    <small class="text-muted-color">برای دسته‌بندی اصلی، والد را خالی بگذارید.</small>
+                </div>
+                <div class="col-span-12 md:col-span-4">
+                    <label for="category-order" class="block mb-2">ترتیب نمایش</label>
+                    <p-inputnumber inputId="category-order" name="order" [(ngModel)]="sortOrder" [min]="0" [max]="2147483647" [maxFractionDigits]="0" [useGrouping]="false" placeholder="اختیاری" styleClass="w-full" />
+                </div>
+            </div>
+            @if(saveError){<p class="text-red-500 mt-3" role="alert">{{saveError}}</p>}
+            <hr/>
+            <div class="flex justify-center gap-3">
+                <p-button type="submit" label="ذخیره" icon="pi pi-check" severity="success" [disabled]="!valid" [loading]="saving"/>
+                <p-button type="button" label="برگشت" severity="secondary" [outlined]="true" [disabled]="saving" (onClick)="back()" />
+            </div>
+        </form>
+    }
+</p-panel>
