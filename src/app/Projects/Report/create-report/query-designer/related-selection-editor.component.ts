@@ -35,6 +35,7 @@ export class RelatedSelectionEditorComponent implements OnInit,OnDestroy{
  }
  setLimited(value:boolean){this.limited=value;if(value){this.draft.limit=1;this.addSort();}else{this.draft.limit=null;this.draft.sort=[];}}
  addSort(){const f=this.sortFields.find(f=>!this.draft.sort.some(s=>s.fieldGuid===f.guid));if(f&&this.draft.sort.length<10)this.draft.sort.push({fieldGuid:f.guid,direction:'desc'});}
+ sortUsed(id:string,i:number){return this.draft.sort.some((s,j)=>j!==i&&s.fieldGuid===id);}
  moveSort(i:number,delta:number){const j=i+delta;if(j<0||j>=this.draft.sort.length)return;[this.draft.sort[i],this.draft.sort[j]]=[this.draft.sort[j],this.draft.sort[i]];}
  addCondition(){if(this.allowed.length&&this.draft.conditions.length<40)this.draft.conditions.push(newCondition(this.allowed.find(f=>f.reportTableGuid===this.node.guid)??this.allowed[0]));}
  changeField(i:number,id:string){const f=this.field(id);if(f)this.draft.conditions[i]=newCondition(f);}
