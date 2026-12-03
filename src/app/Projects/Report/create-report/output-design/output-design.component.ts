@@ -17,6 +17,16 @@ export class OutputDesignComponent implements OnInit {
     diagramBusy=false;
     setDiagramBusy(value:boolean){this.diagramBusy=value;this.dirtyChange.emit(this.dirty||this.diagramBusy);}
     private loadVersion=0;
+    toggleAllPlain(event:{ids:string[];checked:boolean}){
+        if(!this.editable)return;
+        const ids=new Set(event.ids.filter(id=>!!this.field(id)));
+        if(event.checked){
+            const missing=[...ids].filter(id=>!this.columns.some(c=>c.reportFieldGuid===id&&c.mode==='raw'&&!c.caseDefinition));
+            if(this.columns.length+missing.length>500){this.error='حداکثر ۵۰۰ ستون خروجی قابل انتخاب است.';return;}
+            this.columns=[...this.columns,...missing.map(id=>createColumn(this.field(id)!,this.newId(),'raw'))];
+        }else this.columns=this.columns.filter(c=>!ids.has(c.reportFieldGuid)||c.mode!=='raw'||!!c.caseDefinition);
+        this.changed();
+    }
     togglePlain(id:string){if(!this.editable)return;const existing=this.columns.find(c=>c.reportFieldGuid===id&&c.mode==='raw'&&!c.caseDefinition);if(existing)this.remove(existing);else this.add(id,'raw');}
     drop(event:CdkDragDrop<OutputColumn[]>){if(!this.editable)return;moveItemInArray(this.columns,event.previousIndex,event.currentIndex);this.changed();}
     @Output() dirtyChange=new EventEmitter<boolean>();
