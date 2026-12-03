@@ -16,7 +16,7 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  @Output() relationChanged=new EventEmitter<void>();
  manualFields:SemanticItem[]=[];manualLoading=false;manualError='';
  private manualVersion=0;
- fromField='';relationDraft?:{change:RelationMutation;fromLabel:string;toLabel:string};
+ fromField='';editingJoin='';relationDraft?:{change:RelationMutation;fromLabel:string;toLabel:string};
  @Output() settingsBusy=new EventEmitter<boolean>();
  @Output() toggleAll=new EventEmitter<{ids:string[];checked:boolean}>();
  @Output() toggleField=new EventEmitter<string>();@Output() addField=new EventEmitter<string>();
@@ -48,16 +48,16 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
   this.measureSoon();
  }
  async loadManual(){
-  const v=++this.manualVersion;this.manualFields=[];this.manualError='';this.manualLoading=false;
+  const v=++this.manualVersion;this.cancelRelation();this.manualFields=[];this.manualError='';this.manualLoading=false;
   if(!this.manualSource||!this.reportId)return;
   this.manualLoading=true;
-  try{const fields=await firstValueFrom(this.semantic.relationFields(this.reportId,this.manualSource.guid));if(v===this.manualVersion)this.manualFields=fields;}
+  try{const fields=await firstValueFrom(this.semantic.relationFields(this.reportId,this.manualSource.guid));if(v===this.manualVersion){this.manualFields=fields;this.fit();}}
   catch{if(v===this.manualVersion)this.manualError='فیلدهای مجاز منبع جدید دریافت نشدند.';}
   finally{if(v===this.manualVersion)this.manualLoading=false;}
  }
  get draftX(){return Math.max(32,...this.nodes.map(n=>this.visiblePoint(n.guid).x+this.nodeWidth(n.guid)+70));}
  get relationOrigin(){return this.fields.find(f=>f.guid===this.fromField);}
- cancelRelation(){this.fromField='';this.relationDraft=undefined;}
+ cancelRelation(){this.fromField='';this.editingJoin='';this.relationDraft=undefined;}
  cancelManual(){this.cancelRelation();this.manualCancelled.emit();}
  portClick(f:SourceField){
   if(!this.canSaveSettings)return;
@@ -75,7 +75,7 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  chooseExisting(f:SourceField){
   if(!this.canSaveSettings)return;
   const from=this.relationOrigin,target=this.nodes.find(n=>n.guid===f.reportTableGuid);
-  if(!from||!target||target.isRoot||(from.reportTableGuid??'')===(f.reportTableGuid??'')){
+  if(!from||!target||target.isRoot||(this.editingJoin&&this.editingJoin!==target.guid)||(from.reportTableGuid??'')===(f.reportTableGuid??'')){
    this.settingsError='مقصد باید فیلدی از یک منبع مرتبط دیگر باشد.';return;
   }
   this.settingsError='';
@@ -84,14 +84,14 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  }
  chooseManual(f:SemanticItem){
   const from=this.relationOrigin;
-  if(!this.canSaveSettings||!from||!this.manualSource)return;
+  if(!this.canSaveSettings||!from||!this.manualSource||this.editingJoin)return;
   this.settingsError='';
   this.relationDraft={change:{operation:'connect',fromFieldGuid:from.guid,toFieldGuid:f.guid,targetTableGuid:this.manualSource.guid,joinMode:'inner'},fromLabel:from.sourceName+' — '+from.name,toLabel:this.manualSource.name+' — '+f.name};
   this.fromField='';
  }
  editRelation(n:DiagramNode){
   if(!this.canSaveSettings)return;
-  this.cancelRelation();this.selectedEdge=n.guid;
+  this.cancelRelation();this.selectedEdge=n.guid;this.editingJoin=n.guid;
   if(n.parentFieldGuid&&this.fields.some(f=>f.guid===n.parentFieldGuid))this.fromField=n.parentFieldGuid;
   this.settingsMessage='فیلد مبدا و سپس فیلد مقصد را با علامت اتصال انتخاب کنید یا روی هم بکشید.';
  }
@@ -179,7 +179,7 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  moved(id:string,event:CdkDragMove){const p=event.source.getFreeDragPosition();this.live={...this.live,[id]:{...this.point(id),x:Math.max(0,p.x),y:Math.max(0,p.y)}};}
  ended(id:string,event:CdkDragEnd){const p=event.source.getFreeDragPosition();const next={...this.point(id),x:Math.max(0,p.x),y:Math.max(0,p.y)};event.source.setFreeDragPosition(next);this.positions={...this.positions,[id]:next};this.live={};this.layoutTouched=true;this.persist();this.measureSoon();}
  persist(){if(!this.reportId)return;try{localStorage.setItem(this.key,JSON.stringify(this.positions));}catch{}}
- arrange(){const layout=autoLayout(this.nodes);for(const n of this.nodes){const p=this.point(n.guid);layout[n.guid]={...layout[n.guid],width:p.width,height:p.height};}this.positions=mergeLayout(this.nodes,{});for(const n of this.nodes){this.positions[n.guid]={...this.positions[n.guid],width:layout[n.guid].width,height:layout[n.guid].height};}this.live={};this.layoutTouched=true;this.persist();this.measureSoon();this.zoom=1;this.viewport?.nativeElement.scrollTo(0,0);}
+ arrange(){this.positions=autoLayout(this.nodes,this.positions);this.live={};this.layoutTouched=true;this.persist();this.measureSoon();this.zoom=1;this.viewport?.nativeElement.scrollTo(0,0);}
  changeZoom(delta:number){this.zoom=Math.round(Math.max(.35,Math.min(1.75,this.zoom+delta))*100)/100;this.measureSoon();}
  fit(){const v=this.viewport?.nativeElement;if(!v)return;this.zoom=Math.max(.35,Math.min(1,(v.clientWidth-12)/this.width,(v.clientHeight-12)/this.heightAll));v.scrollTo(0,0);this.measureSoon();}
  toggleClosed(id:string){const next=new Set(this.closed);if(next.has(id))next.delete(id);else next.add(id);this.closed=next;this.measureSoon();}
