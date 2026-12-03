@@ -1,5 +1,5 @@
-<section dir="rtl" class="relations">
-    <header><h2>مدیریت روابط منابع</h2><p>رابطه ستون‌های جداول و Viewهای ثبت‌شده را تعیین کنید. طراح گزارش مسیرهای مستقیم و چندمرحله‌ای را از این روابط پیدا می‌کند.</p></header>
+<p-panel header="مدیریت روابط منابع" dir="rtl"><div class="relations">
+    <header><p>رابطه ستون‌های جداول و Viewهای ثبت‌شده را تعیین کنید. طراح گزارش مسیرهای مستقیم و چندمرحله‌ای را از این روابط پیدا می‌کند.</p></header>
     @if(error){<p class="error" role="alert">{{error}}</p>}
     @if(message){<p role="status" class="notice">{{message}}</p>}
     <div class="form-card">
@@ -60,4 +60,4 @@
         }
         @if(!loading&&!visible.length){<p class="notice">رابطه‌ای مطابق جستجو ثبت نشده است.</p>}
     </div>
-</section>
+</div></p-panel>
