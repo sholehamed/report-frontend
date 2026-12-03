@@ -15,6 +15,7 @@ export class OutputDesignComponent implements OnInit {
     @Input() sourceBusy=false;
     @Input() manualSource:SemanticItem|null=null;
     @Output() manualCancelled=new EventEmitter<void>();
+    @Output() manualDetached=new EventEmitter<SemanticItem>();
     nodes:DiagramNode[]=[];
     diagramBusy=false;
     setDiagramBusy(value:boolean){this.diagramBusy=value;this.dirtyChange.emit(this.dirty||this.diagramBusy);}
