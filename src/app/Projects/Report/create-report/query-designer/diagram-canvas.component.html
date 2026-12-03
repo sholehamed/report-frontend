@@ -55,14 +55,14 @@
     }
     @if(manualSource;as source){
      <article class="diagram-node draft-node" dir="rtl" [style.left.px]="draftX" [style.top.px]="32" [style.height.px]="330">
-      <header class="node-head"><i class="pi pi-table"></i><div><strong [title]="source.name">{{source.name}}</strong><small>منبع جدید — منتظر اتصال</small></div><button type="button" class="collapse" aria-label="لغو افزودن منبع" (click)="cancelManual()"><i class="pi pi-times"></i></button></header>
+      <header class="node-head"><i class="pi pi-table"></i><div><strong [title]="source.name">{{source.name}}</strong><small>منبع موقت — منتظر اتصال</small></div><button type="button" class="collapse" aria-label="لغو افزودن منبع" (click)="cancelManual()"><i class="pi pi-times"></i></button></header>
       <div class="node-fields">
        @if(manualLoading){<p class="empty">در حال دریافت فیلدهای مجاز...</p>}
        @if(manualError){<p class="empty">{{manualError}}</p>}
        @for(f of manualFields;track f.guid){<button type="button" class="draft-field" [disabled]="!canSaveSettings||!fromField" [title]="f.name" (click)="chooseManual(f)" (dragover)="overPort($event)" (drop)="dropManual(f,$event)"><i class="pi pi-link"></i><span>{{f.name}}</span></button>}
        @if(!manualLoading&&!manualError&&!manualFields.length){<p class="empty">فیلد مجازی برای این منبع در مجموعه گزارش وجود ندارد.</p>}
       </div>
-      <footer>ابتدا اتصال کنار فیلد یکی از منابع موجود را انتخاب کنید.</footer>
+      <footer>تا زمان اتصال، این منبع ذخیره نمی‌شود. ابتدا اتصال کنار فیلد یک منبع موجود را انتخاب کنید.</footer>
      </article>
     }
    </div>
@@ -72,7 +72,7 @@
   <aside class="edge-inspector"><div><strong>ارتباط {{parent(n)?.title}} و {{n.title}}</strong><label class="relation-mode">نوع ارتباط<select class="p-inputtext" [ngModel]="mode(n)" (ngModelChange)="changeMode(n,$event)" [disabled]="!canSaveSettings"><option value="inner">فقط موارد دارای ارتباط</option><option value="left">حفظ همه موارد منبع قبلی</option></select></label>
    @if(mode(n)==='left'){<small>موارد بدون ارتباط نیز باقی می‌مانند؛ فیلدهای منبع مرتبط ممکن است بدون مقدار باشند. شروط گزارش یا ارتباط‌های بعدی می‌توانند این موارد را حذف کنند.</small>}
    @if(n.parentFieldTitle||n.childFieldTitle){<p>{{n.parentFieldTitle||'فیلد ارتباطی'}} ↔ {{n.childFieldTitle||'فیلد ارتباطی'}}</p>}
-   <div class="edge-actions"><p-button label="ویرایش اتصال فیلدها" size="small" [text]="true" icon="pi pi-pencil" [disabled]="!canSaveSettings" (onClick)="editRelation(n)"/><p-button label="حذف ارتباط و منبع مقصد" size="small" severity="danger" [text]="true" icon="pi pi-trash" [disabled]="!canSaveSettings" (onClick)="removeRelation(n)"/></div>
+   <div class="edge-actions"><p-button label="ویرایش اتصال فیلدها" size="small" [text]="true" icon="pi pi-pencil" [disabled]="!canSaveSettings" (onClick)="editRelation(n)"/><p-button label="قطع ارتباط" size="small" severity="danger" [text]="true" icon="pi pi-unlink" [disabled]="!canSaveSettings||!!manualSource" (onClick)="removeRelation(n,true)"/></div>
    <small>{{n.conditionCount?'شروط تکمیلی: '+n.conditionCount:'بدون شرط تکمیلی'}} · شروط ثابت ارتباط توسط مدیر منابع تعیین می‌شود.</small>
   </div><p-button icon="pi pi-times" ariaLabel="بستن مشخصات ارتباط" size="small" [text]="true" (onClick)="selectedEdge=''"/></aside>
  }
