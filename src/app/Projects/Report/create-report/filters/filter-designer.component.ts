@@ -1,11 +1,12 @@
 import {Component,Input,Output,EventEmitter,OnInit,HostListener} from '@angular/core';
 import {FormsModule} from '@angular/forms';
+import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
 import {firstValueFrom} from 'rxjs';
 import {ConditionTreeComponent} from './condition-tree.component';
 import {ReportFilterService,FilterDesign,FilterDocument,FilterField,RuntimeFilter,FilterControl,newGroup,newId,allowedControls,controlOperators,operators} from './report-filter.service';
-@Component({selector:'app-filter-designer',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,ConditionTreeComponent],templateUrl:'./filter-designer.component.html',styleUrl:'./filter-designer.component.scss'})
+@Component({selector:'app-filter-designer',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule,ConditionTreeComponent],templateUrl:'./filter-designer.component.html',styleUrl:'./filter-designer.component.scss'})
 export class FilterDesignerComponent implements OnInit{
  @Input({required:true}) reportGuid!:string;
  @Output() dirtyChange=new EventEmitter<boolean>();
