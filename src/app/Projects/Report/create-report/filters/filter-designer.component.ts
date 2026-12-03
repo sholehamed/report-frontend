@@ -16,6 +16,9 @@ export class FilterDesignerComponent implements OnInit{
  @HostListener('window:beforeunload',['$event']) beforeUnload(e:BeforeUnloadEvent){if(this.dirty){e.preventDefault();e.returnValue='';}}
  get dirty(){return !!this.revision&&JSON.stringify(this.document)!==this.baseline;}
  get editable(){return !!this.revision&&!this.loading&&!this.saving;}
+ get lookupLabels(){return this.fields.filter(f=>f.type!=='other');}
+ get valid(){return this.document.filters.every(f=>!!f.label.trim()&&(!['select','multi'].includes(f.control)||!!f.lookupLabelFieldGuid&&this.lookupLabels.some(x=>x.guid===f.lookupLabelFieldGuid)||f.options.length>0&&f.options.every(o=>!!o.label.trim()&&!!o.value.trim())));}
+ changeOptionMode(f:RuntimeFilter,mode:string){f.options=[];f.lookupLabelFieldGuid=mode==='lookup'?f.fieldGuid:null;this.changed();}
  get filterable(){return this.fields.filter(f=>allowedControls(f.type).length>0);}
  private accept(r:FilterDesign){this.document=structuredClone(r.document);this.baseline=JSON.stringify(this.document);this.revision=r.revision;this.fields=r.fields;this.dirtyChange.emit(false);}
  async load(){this.loading=true;this.error='';try{this.accept(await firstValueFrom(this.api.design(this.reportGuid)));}catch(e:any){this.error='دریافت تنظیمات شروط ناموفق بود.';}finally{this.loading=false;}}
@@ -26,8 +29,8 @@ export class FilterDesignerComponent implements OnInit{
  ops(f:RuntimeFilter){return controlOperators(f.control).map(value=>({value,label:operators.find(o=>o.value===value)?.label??'در فهرست'}));}
  add(){const source=this.filterable[0];if(!source||!this.editable||this.document.filters.length>=40)return;const control=allowedControls(source.type)[0].value;this.document.filters.push({guid:newId(),fieldGuid:source.guid,label:source.label,control,operator:controlOperators(control)[0],options:[]});this.changed();}
  changeField(f:RuntimeFilter,id:string){f.fieldGuid=id;f.label=this.field(f)?.label??'';this.changeControl(f,this.controls(f)[0]?.value??'text');}
- changeControl(f:RuntimeFilter,control:FilterControl){f.control=control;f.operator=controlOperators(control)[0];f.options=[];this.changed();}
+ changeControl(f:RuntimeFilter,control:FilterControl){f.control=control;f.operator=controlOperators(control)[0];f.options=[];f.lookupLabelFieldGuid=null;this.changed();}
  remove(i:number){this.document.filters.splice(i,1);this.changed();}
  move(i:number,delta:number){const list=this.document.filters,j=i+delta;if(j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];this.changed();}
- async save(){if(!this.editable||!this.dirty)return;this.saving=true;this.error='';try{this.accept(await firstValueFrom(this.api.save(this.reportGuid,this.revision,structuredClone(this.document))));this.message='شروط و فیلترها ذخیره شدند.';}catch(e:any){this.error='ذخیره ناموفق بود؛ تنظیمات را بررسی کنید.';}finally{this.saving=false;}}
+ async save(){if(!this.editable||!this.dirty||!this.valid)return;this.saving=true;this.error='';try{this.accept(await firstValueFrom(this.api.save(this.reportGuid,this.revision,structuredClone(this.document))));this.message='شروط و فیلترها ذخیره شدند.';}catch(e:any){this.error='ذخیره ناموفق بود؛ تنظیمات را بررسی کنید.';}finally{this.saving=false;}}
 }
