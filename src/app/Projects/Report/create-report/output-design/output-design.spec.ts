@@ -4,7 +4,7 @@ import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
 import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
-import {SourceField,OutputDesign,OutputDesignService,columnsChanged,copyColumns,createColumn,groupSourceFields,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,numericResult,validFormula,isAggregate} from './output-design.service';
+import {SourceField,OutputDesign,OutputDesignService,columnsChanged,copyColumns,createColumn,groupSourceFields,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,numericResult,validFormula,isAggregate,setPlainSelection} from './output-design.service';
 describe('Independent report output columns',()=>{
     const field:SourceField={guid:'source',fieldGuid:'physical',reportTableGuid:null,sourceName:'Root',name:'Amount',enName:'Amount',fieldType:'int'};
     it('creates independent columns from one source and copies CASE without mutating baseline',()=>{
@@ -70,5 +70,23 @@ describe('Advanced formula definitions',()=>{
  it('requires a permitted condition field, and preserves conditional count of text',()=>{
   const col=createColumn(name,'a');col.mode='formula';col.formula={kind:'countWhere',otherFieldGuid:null,conditions:[{fieldGuid:'amount',operator:'gte',values:['۱۰']}]};
   expect(validFormula(col.formula,name,[name,amount])).toBeTrue();expect(validFormula(col.formula,name,[name])).toBeFalse();expect(numericResult(col,name)).toBeTrue();
+ });
+});
+
+
+describe('RPT-18 plain field selection',()=>{
+ const a:SourceField={guid:'a',reportTableGuid:null,sourceName:'پرسنل',name:'نام',fieldType:'text'};
+ const b:SourceField={...a,guid:'b',name:'نام خانوادگی'};
+ it('selects all exactly once, clears only plain columns, and preserves calculations',()=>{
+  let id=0;const nextId=()=>String(++id);const calc=createColumn(a,'calc','count');const condition=createColumn(a,'case');condition.caseDefinition={branches:[{operator:'eq',value:'x',then:'A'}],else:'B'};
+  const first=setPlainSelection([calc,condition],[a,b,a],true,nextId)!;
+  expect(first.length).toBe(4);
+  expect(setPlainSelection(first,[a,b],true,nextId)).toEqual(first);
+  expect(setPlainSelection(first,[a,b],false,nextId)).toEqual([calc,condition]);
+ });
+ it('rejects the entire selection if the column limit would be exceeded',()=>{
+  const existing=Array.from({length:500},(_,i)=>createColumn(a,String(i),'count'));
+  expect(setPlainSelection(existing,[a,b],true,()=> 'new')).toBeNull();
+  expect(existing.length).toBe(500);
  });
 });
