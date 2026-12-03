@@ -1,0 +1,24 @@
+<div class="lookup" dir="rtl">
+ <div class="lookup-trigger">
+  <button type="button" class="trigger" [attr.aria-expanded]="opened" (click)="toggleOpen()"><span>{{!values.length?'همه موارد':multiple?values.length+' مورد انتخاب شده':label(values[0])}}</span><i [class]="opened?'pi pi-chevron-up':'pi pi-chevron-down'"></i></button>
+  @if(values.length){<p-button icon="pi pi-times" ariaLabel="پاک کردن انتخاب" [text]="true" severity="secondary" size="small" (onClick)="clear()"/>}
+ </div>
+ @if(multiple&&values.length){
+  <div class="selected-values">@for(v of values;track v){<button class="selected-value" type="button" (click)="remove(v)" [attr.aria-label]="'حذف '+label(v)">{{label(v)}} <i class="pi pi-times"></i></button>}</div>
+ }
+ @if(opened){
+  <div class="lookup-body">
+   <div class="search-row"><input pInputText [(ngModel)]="search" maxlength="128" placeholder="جستجوی گزینه‌ها" aria-label="جستجوی گزینه‌ها" (keyup.enter)="find()"/><p-button icon="pi pi-search" ariaLabel="جستجو" size="small" [outlined]="true" (onClick)="find()"/></div>
+   @if(loading){<p class="muted">دریافت گزینه‌ها...</p>}
+   @else if(error){<p class="error" role="alert">{{error}}</p><p-button label="تلاش مجدد" size="small" [text]="true" (onClick)="read(page)"/>}
+   @else{
+    <div class="lookup-options">
+     @for(o of options;track o.value){<button type="button" class="lookup-option" [class.chosen]="selected(o.value)" [attr.aria-pressed]="selected(o.value)" [disabled]="multiple&&values.length>=100&&!selected(o.value)" (click)="choose(o)"><i [class]="selected(o.value)?'pi pi-check-square':multiple?'pi pi-stop':'pi pi-circle'"></i><span>{{o.label}}</span></button>}
+     @if(!options.length){<p class="muted">موردی یافت نشد.</p>}
+    </div>
+    <div class="lookup-pages"><p-button icon="pi pi-angle-right" ariaLabel="صفحه قبل" size="small" [text]="true" [disabled]="page===1" (onClick)="read(page-1)"/><small>صفحه {{page}}</small><p-button icon="pi pi-angle-left" ariaLabel="صفحه بعد" size="small" [text]="true" [disabled]="!hasMore" (onClick)="read(page+1)"/></div>
+   }
+   @if(multiple&&values.length>=100){<small>حداکثر ۱۰۰ مورد را می‌توانید انتخاب کنید.</small>}
+  </div>
+ }
+</div>
