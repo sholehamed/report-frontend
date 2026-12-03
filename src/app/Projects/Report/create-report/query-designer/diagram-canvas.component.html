@@ -22,8 +22,9 @@
    <div class="plane" [style.width.px]="width" [style.height.px]="heightAll" [style.transform]="'scale('+zoom+')'">
     <svg class="connections" [attr.width]="width" [attr.height]="heightAll" aria-label="ارتباط منابع">
      @for(n of edges;track n.guid){
-      <path class="edge-visible" [class.active]="selectedEdge===n.guid" [class.optional]="mode(n)==='left'" [attr.d]="path(n)"/>
-      <path class="edge-hit" [attr.d]="path(n)" (click)="selectedEdge=n.guid"><title>{{parent(n)?.title}} — {{n.title}}</title></path>
+      <path class="edge-visible" [class.limited]="selectionSummary(n)?.limit!=null" [class.active]="selectedEdge===n.guid" [class.optional]="mode(n)==='left'" [attr.d]="path(n)"/>
+      <path class="edge-hit" [attr.d]="path(n)" (click)="selectedEdge=n.guid"><title>{{parent(n)?.title}} — {{n.title}} · {{edgeLabel(n)}}</title></path>
+      @if(selectionSummary(n)?.limit!=null||selectedEdge===n.guid){<text class="edge-label" [attr.x]="edgeMid(n).x" [attr.y]="edgeMid(n).y" text-anchor="middle" direction="rtl">{{edgeLabel(n)}}</text>}
      }
     </svg>
     @for(n of nodes;track n.guid){
@@ -48,7 +49,7 @@
         }
         @if(!nodeFields(n.guid).length){<p class="empty">{{n.hasFields?'فیلدی مطابق جستجو وجود ندارد.':'فیلد قابل انتخاب ندارد.'}}</p>}
        </div>
-       @if(!n.isRoot){<button class="node-relation" type="button" (click)="selectedEdge=n.guid"><i class="pi pi-link"></i> مشخصات ارتباط @if(n.conditionCount){<span>· {{n.conditionCount}} شرط</span>}</button>}
+       @if(!n.isRoot){<button class="node-relation" type="button" (click)="selectedEdge=n.guid"><i class="pi pi-link"></i> {{edgeLabel(n)}} @if(n.conditionCount+(selectionSummary(n)?.conditionCount??0);as count){<span>· {{count}} شرط</span>}</button>}
       }
       @if(!closed.has(n.guid)){<button type="button" class="resize-handle" aria-label="تغییر عرض و ارتفاع کارت" title="تغییر اندازه" (pointerdown)="resizeDown(n.guid,$event)" (pointermove)="resizeMove($event)" (pointerup)="resizeEnd($event)" (pointercancel)="resizeEnd($event)"><i class="pi pi-arrows-alt"></i></button>}
      </article>
@@ -72,9 +73,11 @@
   <aside class="edge-inspector"><div><strong>ارتباط {{parent(n)?.title}} و {{n.title}}</strong><label class="relation-mode">نوع ارتباط<select class="p-inputtext" [ngModel]="mode(n)" (ngModelChange)="changeMode(n,$event)" [disabled]="!canSaveSettings"><option value="inner">فقط موارد دارای ارتباط</option><option value="left">حفظ همه موارد منبع قبلی</option></select></label>
    @if(mode(n)==='left'){<small>موارد بدون ارتباط نیز باقی می‌مانند؛ فیلدهای منبع مرتبط ممکن است بدون مقدار باشند. شروط گزارش یا ارتباط‌های بعدی می‌توانند این موارد را حذف کنند.</small>}
    @if(n.parentFieldTitle||n.childFieldTitle){<p>{{n.parentFieldTitle||'فیلد ارتباطی'}} ↔ {{n.childFieldTitle||'فیلد ارتباطی'}}</p>}
-   <div class="edge-actions"><p-button label="ویرایش اتصال فیلدها" size="small" [text]="true" icon="pi pi-pencil" [disabled]="!canSaveSettings" (onClick)="editRelation(n)"/><p-button label="قطع ارتباط" size="small" severity="danger" [text]="true" icon="pi pi-unlink" [disabled]="!canSaveSettings||!!manualSource" (onClick)="removeRelation(n,true)"/></div>
+   <div class="edge-actions"><p-button label="تنظیمات پیشرفته ارتباط" icon="pi pi-sliders-h" size="small" [outlined]="true" [disabled]="!canSaveSettings" (onClick)="openAdvanced(n)"/><p-button label="ویرایش اتصال فیلدها" size="small" [text]="true" icon="pi pi-pencil" [disabled]="!canSaveSettings" (onClick)="editRelation(n)"/><p-button label="قطع ارتباط" size="small" severity="danger" [text]="true" icon="pi pi-unlink" [disabled]="!canSaveSettings||!!manualSource" (onClick)="removeRelation(n,true)"/></div>
    <small>{{n.conditionCount?'شروط تکمیلی: '+n.conditionCount:'بدون شرط تکمیلی'}} · شروط ثابت ارتباط توسط مدیر منابع تعیین می‌شود.</small>
+   @if(selectionSummary(n);as summary){<small>{{edgeLabel(n)}} · {{summary.conditionCount}} شرط تعریف‌شده در این گزارش</small>}
   </div><p-button icon="pi pi-times" ariaLabel="بستن مشخصات ارتباط" size="small" [text]="true" (onClick)="selectedEdge=''"/></aside>
  }
  <footer>برای جابه‌جایی، عنوان منبع را بکشید و برای تغییر اندازه از گوشه پایین سمت راست استفاده کنید. فضای خالی را برای پیمایش بکشید؛ انتخاب فیلد، ستون ساده می‌سازد و علامت + ستون مستقل دیگری اضافه می‌کند. برای ارتباط، علامت اتصال کنار فیلد مبدا را روی علامت اتصال فیلد مقصد بکشید یا هر دو را به ترتیب انتخاب کنید.</footer>
 </section>
+@if(advancedNode;as n){<app-related-selection-editor [reportId]="reportId" [node]="n" [root]="rootId" [fields]="fields" [mode]="mode(n)" [parentTitle]="parent(n)?.title??'منبع مبدا'" (closed)="closeAdvanced($event)"/>}
