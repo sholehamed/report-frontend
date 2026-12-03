@@ -1,11 +1,12 @@
 import {Component,Input,Output,EventEmitter,OnChanges,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
+import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
 import {DynamicLookupComponent} from './dynamic-lookup.component';
 import {Subscription} from 'rxjs';
 import {ReportFilterService,RuntimeFilterDto,RuntimeValue,filterPayload,validRuntime} from './report-filter.service';
-@Component({selector:'app-runtime-filter-panel',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,DynamicLookupComponent],templateUrl:'./runtime-filter-panel.component.html',styleUrl:'./runtime-filter-panel.component.scss'})
+@Component({selector:'app-runtime-filter-panel',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule,DynamicLookupComponent],templateUrl:'./runtime-filter-panel.component.html',styleUrl:'./runtime-filter-panel.component.scss'})
 export class RuntimeFilterPanelComponent implements OnChanges,OnDestroy{
  @Input() reportId:string|null=null;
  @Output() applied=new EventEmitter<RuntimeValue[]>();
