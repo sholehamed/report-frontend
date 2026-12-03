@@ -177,6 +177,7 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  get visibleManualFields(){return filterNodeFields(this.manualFields,this.manualSearch);}
  sourceTitle(n:DiagramNode){return n.sourceTitle||n.title;}
  displayNode(n:DiagramNode){return this.sourceTitle(n)===n.title?n.title:this.sourceTitle(n)+' — '+n.title;}
+ parentDisplay(n:DiagramNode){const parent=this.parent(n);return parent?this.displayNode(parent):'منبع مبدا';}
  plain(id:string){return this.columns.some(c=>c.reportFieldGuid===id&&c.mode==='raw'&&!c.caseDefinition);}
  count(id:string){return this.columns.filter(c=>c.reportFieldGuid===id).length;}
  kind(f:SourceField){return ({number:'عدد',text:'متن',date:'تاریخ',boolean:'بله / خیر',identifier:'شناسه',other:'سایر'} as Record<string,string>)[f.fieldType]??'سایر';}
