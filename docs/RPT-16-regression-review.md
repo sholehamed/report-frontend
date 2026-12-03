@@ -1,0 +1,2 @@
+# Regression review
+RPT-15 baseline: 53 backend and 40 frontend tests green. Viewer regression coverage now exercises actual component state for pagination, cloned applied filters, request cancellation and cancellation of obsolete export on applying filters. Chart designer honors the backend hiddenColumnCount and disables edits to protect the full document. No new dependency or database migration. Full interactive E2E with actual company Identity and database remains outstanding.

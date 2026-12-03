@@ -1,0 +1,23 @@
+@if(loading){<p class="muted">دریافت فیلترها...</p>}
+@else if(error){<p class="error" role="alert">{{error}} <p-button label="بازخوانی" [text]="true" size="small" (onClick)="load()"/></p>}
+@else if(definitions.length){
+ <section class="runtime-panel" dir="rtl">
+ <header><strong><i class="pi pi-filter"></i> فیلترهای گزارش</strong><small>مقادیر را انتخاب و اعمال کنید.</small></header>
+ <div class="runtime-fields">
+ @for(item of definitions;track item.definition.guid){
+  @if(item.definition;as f){
+   <div class="control"><label>{{f.label}}</label>
+    @if(f.lookupLabelFieldGuid){<app-dynamic-lookup [reportId]="reportId||''" [filterId]="f.guid" [multiple]="f.control==='multi'" [values]="draft[f.guid]||[]" (valuesChange)="setLookup(f.guid,$event)"/>}
+    @else{@switch(f.control){
+      @case('select'){<select class="p-inputtext" [ngModel]="get(f.guid)" (ngModelChange)="set(f.guid,0,$event)"><option value="">همه</option>@for(o of f.options;track o.value){<option [value]="o.value">{{o.label}}</option>}</select>}
+      @case('multi'){<div class="choices">@for(o of f.options;track o.value){<label><input type="checkbox" [checked]="(draft[f.guid]||[]).includes(o.value)" (change)="toggle(f.guid,o.value,$any($event.target).checked)"/>{{o.label}}</label>}</div>}
+      @case('range'){<div class="range"><input pInputText [type]="item.fieldType==='date'?'date':'number'" [ngModel]="get(f.guid)" (ngModelChange)="set(f.guid,0,$event)" placeholder="از" aria-label="از"/><span>تا</span><input pInputText [type]="item.fieldType==='date'?'date':'number'" [ngModel]="get(f.guid,1)" (ngModelChange)="set(f.guid,1,$event)" placeholder="تا" aria-label="تا"/></div>}
+      @default{<input pInputText [type]="f.control==='date'?'date':f.control==='number'?'number':'text'" [ngModel]="get(f.guid)" (ngModelChange)="set(f.guid,0,$event)" maxlength="256" [placeholder]="f.label"/>}
+    }}
+   </div>
+  }
+ }
+ </div>
+ <div class="actions">@if(!valid){<small class="error">مقادیر فیلترها را کامل و معتبر وارد کنید.</small>}<p-button label="اعمال فیلترها" icon="pi pi-filter" size="small" [disabled]="!valid" (onClick)="apply()"/><p-button label="پاک کردن" severity="secondary" size="small" [text]="true" (onClick)="reset()"/></div>
+ </section>
+}

@@ -44,7 +44,8 @@ describe('Local mock Identity', () => {
         const roles = await firstValueFrom(TestBed.inject(UserRoleClient).getCurrentUserRoles());
         expect(roles.map(r => r.gkey)).toEqual([101, 102, 103, 104, 105, 106, 107]);
         const menu = await firstValueFrom(TestBed.inject(MenuClient).menuBindUserMenu('/Report'));
-        expect(menu[0].items?.length).toBe(6);
+        expect(menu[0].items?.length).toBe(7);
+        expect(menu[0].items?.some(m=>m.routerLink==='/Report/SourceRelations')).toBeTrue();
         expect(menu[0].items?.some(m=>m.routerLink==='/Report/ReportCategories')).toBeTrue();
         expect(demoCanOpen(101,'/Report/ReportCategories/Change/:CategoryGUID')).toBeTrue();
         expect(demoCanOpen(103,'/Report/ReportCategories')).toBeFalse();

@@ -1,89 +1,102 @@
 <section class="output" dir="rtl">
-    <div class="output-header">
-        <div><h2>ستون‌های خروجی</h2><p>فیلد منبع را انتخاب کنید؛ می‌توانید چند ستون محاسباتی مستقل از همان فیلد بسازید.</p></div>
-        <div class="actions">
-            @if(dirty){<span class="pending">تغییرات ذخیره‌نشده</span>}
-            <p-button label="لغو تغییرات" severity="secondary" [outlined]="true" [disabled]="!dirty||saving" (onClick)="reset()"/>
-            <p-button label="ذخیره ستون‌ها" icon="pi pi-check" [disabled]="!editable||!dirty||!valid" [loading]="saving" (onClick)="save()"/>
-        </div>
-    </div>
-    @if(error){<p class="notice error" role="alert">{{error}} @if(!revision&&!loading){<p-button label="تلاش مجدد" size="small" (onClick)="load()"/>}</p>}
-    @if(message){<p class="notice" role="status">{{message}}</p>}
-    @if(hiddenColumnCount){<p class="notice error">{{hiddenColumnCount}} ستون خارج از دسترسی نقش جاری است. برای جلوگیری از حذف ناخواسته، ذخیره با این نقش ممکن نیست.</p>}
-    <div class="metrics"><div><small>فیلدهای قابل استفاده</small><strong>{{fields.length}}</strong></div><div><small>ستون‌های خروجی</small><strong>{{columns.length}}</strong></div><div><small>محاسبات تجمیعی</small><strong>{{aggregateCount}}</strong></div></div>
-    @if(grouped){<p class="notice"><i class="pi pi-info-circle"></i> ستون‌های غیرتجمیعی به‌صورت خودکار گروه‌بندی می‌شوند. COUNT(*) تعداد ردیف‌های بعد از JOIN و فیلترهاست؛ برای تعداد اشخاص یکتا از COUNT DISTINCT روی شناسه استفاده کنید.</p>}
-    @if(loading){<p class="notice">در حال دریافت تنظیمات گزارش...</p>}
-    @else{
-        <div class="column-workspace">
-            <aside class="field-picker">
-                <header><strong>فیلدهای منبع</strong><small>افزودن فیلد، ستون جدید می‌سازد</small></header>
-                <div class="picker-controls">
-                    <input pInputText [(ngModel)]="search" placeholder="جستجوی فیلد" aria-label="جستجوی فیلد"/>
-                    <select class="p-inputtext" [(ngModel)]="source" aria-label="منبع"><option value="">همه منابع</option>@for(s of sources;track s){<option [value]="s">{{s}}</option>}</select>
-                </div>
-                <div class="field-list">
-                    @for(f of visibleFields;track f.guid){
-                        <div class="field-choice" [class.selected]="selectedField===f.guid">
-                            <button type="button" class="field-name" (click)="selectField(f.guid)"><strong>{{f.name}}</strong><bdi dir="ltr">{{f.sourceName}} / {{f.enName}}</bdi><small>{{f.fieldType}}</small></button>
-                            <p-button icon="pi pi-plus" size="small" severity="secondary" [text]="true" ariaLabel="افزودن ستون ساده" [disabled]="!editable||columns.length>=500" (onClick)="add(f.guid,'raw')"/>
-                        </div>
-                    }
-                    @if(!visibleFields.length){<p class="empty">فیلدی یافت نشد.</p>}
-                </div>
-                <div class="picker-footer">
-                    <label>نوع ستون جدید</label>
-                    <select class="p-inputtext" [(ngModel)]="newMode" aria-label="نوع ستون جدید">@for(m of availableModes(selectedField);track m.value){<option [value]="m.value">{{m.label}}</option>}</select>
-                    <p-button label="افزودن ستون" icon="pi pi-plus" [disabled]="!editable||!selectedField||columns.length>=500" (onClick)="add()"/>
-                </div>
-            </aside>
-            <div class="output-columns">
-                <div class="column-heading"><strong>ترتیب و محاسبه خروجی</strong><small>هر کارت یک ستون مستقل در نتیجه گزارش است.</small></div>
-                @for(c of columns;track c.guid;let i=$index){
-                    <article class="column-card">
-                        <div class="column-top">
-                            <span class="position">{{i+1}}</span><strong>{{c.label||'ستون بدون عنوان'}}</strong>
-                            <div class="order">
-                                <p-button icon="pi pi-arrow-up" size="small" severity="secondary" [text]="true" ariaLabel="انتقال به بالا" [disabled]="!editable||i===0" (onClick)="move(i,-1)"/>
-                                <p-button icon="pi pi-arrow-down" size="small" severity="secondary" [text]="true" ariaLabel="انتقال به پایین" [disabled]="!editable||i===columns.length-1" (onClick)="move(i,1)"/>
-                                <p-button icon="pi pi-copy" size="small" severity="secondary" [text]="true" ariaLabel="تکثیر ستون" [disabled]="!editable||columns.length>=500" (onClick)="duplicate(c)"/>
-                                <p-button icon="pi pi-trash" size="small" severity="danger" [text]="true" ariaLabel="حذف ستون" [disabled]="!editable" (onClick)="remove(c)"/>
-                            </div>
-                        </div>
-                        <div class="column-controls">
-                            <label>عنوان خروجی<input pInputText [(ngModel)]="c.label" (ngModelChange)="changed()" maxlength="256" [disabled]="!editable"/></label>
-                            <label>فیلد مبنا<select class="p-inputtext" [ngModel]="c.reportFieldGuid" (ngModelChange)="changeSource(c,$event)" [disabled]="!editable">@for(f of fields;track f.guid){<option [value]="f.guid">{{f.name}} — {{f.sourceName}}</option>}</select></label>
-                            <label>عملیات<select class="p-inputtext" [ngModel]="c.mode" (ngModelChange)="changeMode(c,$event)" [disabled]="!editable">@for(m of availableModes(c.reportFieldGuid,c.caseDefinition);track m.value){<option [value]="m.value">{{m.label}}</option>}</select></label>
-                        </div>
-                        <div class="column-bottom">
-                            <bdi dir="ltr">{{field(c.reportFieldGuid)?.enName}} · {{field(c.reportFieldGuid)?.fieldType}}</bdi>
-                            <p-button size="small" [outlined]="!c.caseDefinition" [label]="c.caseDefinition?'ویرایش CASE ('+c.caseDefinition.branches.length+' شرط)':'افزودن CASE'" icon="pi pi-code" [disabled]="!editable||c.mode==='countRows'" (onClick)="editCase(c)"/>
-                        </div>
-                        @if(c.caseDefinition){<div class="case-summary">CASE: @for(b of c.caseDefinition.branches;track $index){<span>{{b.then}}</span>}<small>ELSE: {{c.caseDefinition.else}}</small></div>}
-                    </article>
-                }
-                @if(!columns.length){<div class="empty"><i class="pi pi-calculator"></i><h3>هنوز ستونی تعریف نشده است</h3><p>یک فیلد مبنا و نوع محاسبه انتخاب کنید و ستون را اضافه کنید.</p></div>}
-            </div>
-        </div>
-    }
+ @if(error){<p class="notice error" role="alert">{{error}} @if(!loading&&!dirty){<p-button label="بازخوانی" size="small" (onClick)="load()"/>}</p>}
+ @if(message){<p class="notice" role="status">{{message}}</p>}
+ @if(hiddenColumnCount){<p class="notice">بخشی از تنظیمات این گزارش خارج از دسترسی شماست. برای حفظ تنظیمات، ویرایش ستون‌ها غیرفعال است.</p>}
+ @if(loading){<p class="notice">در حال دریافت نقشه گزارش...</p>}
+ @else if(revision){
+  <app-diagram-canvas [reportId]="reportGuid" [nodes]="nodes" [fields]="fields" [columns]="columns" [disabled]="!editable" [relationDisabled]="dirty" (settingsBusy)="setDiagramBusy($event)" (toggleField)="togglePlain($event)" (addField)="add($event,'raw')"/>
+  <div class="output-header grid-header">
+   <div><h2>ستون‌ها و محاسبات</h2><p>{{columns.length}} ستون · {{aggregateCount}} محاسبه تجمیعی @if(dirty){<span class="pending"> · ذخیره نشده</span>}</p></div>
+   <div class="actions"><p-button label="لغو تغییرات" severity="secondary" [text]="true" [disabled]="!dirty||saving" (onClick)="reset()"/><p-button label="ذخیره ستون‌ها" icon="pi pi-check" [disabled]="!editable||!dirty||!valid" [loading]="saving" (onClick)="save()"/></div>
+  </div>
+  @if(grouped){<p class="notice">هنگام محاسبه تجمیعی، سایر ستون‌ها به‌صورت خودکار گروه‌بندی می‌شوند. برای شمارش اشخاص بدون تکرار از تعداد یکتا استفاده کنید.</p>}
+  @if(sortedColumns.length){<div class="sort-summary"><strong>ترتیب ردیف‌ها:</strong>@for(c of sortedColumns;track c.guid){<span>{{c.sortPriority}} · {{c.label}} <i [class]="c.sortDirection==='asc'?'pi pi-sort-amount-up-alt':'pi pi-sort-amount-down'"></i></span>}</div>}
+  @if(!sortValid){<p class="notice error">برای هر ستون مرتب‌شده، یک اولویت صحیح و غیرتکراری از ۱ تا ۵۰۰ تعیین کنید.</p>}
+  <div class="grid-scroll">
+   <table class="output-grid">
+    <thead><tr><th></th><th>عنوان خروجی</th><th>منبع و فیلد</th><th>محاسبه</th><th>مقدار شرطی</th><th>مرتب‌سازی ردیف‌ها</th><th>شرط محاسبه</th><th>عملیات</th></tr></thead>
+    <tbody cdkDropList [cdkDropListDisabled]="!editable" [cdkDropListData]="columns" (cdkDropListDropped)="drop($event)">
+     @for(c of columns;track c.guid;let i=$index){
+      <tr cdkDrag [cdkDragDisabled]="!editable" cdkDragLockAxis="y">
+       <td><span class="drag-handle" cdkDragHandle><i class="pi pi-bars"></i> {{i+1}}</span></td>
+       <td><input pInputText [(ngModel)]="c.label" (ngModelChange)="changed()" maxlength="256" [disabled]="!editable" [attr.aria-label]="'عنوان ستون '+(i+1)"/></td>
+       <td><select class="p-inputtext" [ngModel]="c.reportFieldGuid" (ngModelChange)="changeSource(c,$event)" [disabled]="!editable||hasAggregateConditions(c)||c.mode==='formula'" aria-label="فیلد مبنا">@for(g of sources;track g.id){<optgroup [label]="g.label">@for(f of g.fields;track f.guid){<option [value]="f.guid">{{f.sourceLabel}} — {{f.name}}</option>}</optgroup>}</select></td>
+       <td><select class="p-inputtext" [ngModel]="c.mode" (ngModelChange)="changeMode(c,$event)" [disabled]="!editable||hasAggregateConditions(c)" aria-label="محاسبه">@if(c.mode==='formula'){<option value="formula">{{formulaLabel(c)}}</option>}@for(m of availableModes(c.reportFieldGuid,c.caseDefinition);track m.value){<option [value]="m.value">{{m.label}}</option>}</select></td>
+       <td><div class="formula-actions"><p-button size="small" [text]="true" [label]="c.formula?'ویرایش محاسبه':'محاسبه پیشرفته'" [disabled]="!editable||hasAggregateConditions(c)" (onClick)="editFormula(c)"/><p-button size="small" [text]="!c.caseDefinition" [label]="c.caseDefinition?c.caseDefinition.branches.length+' شرط':'تعریف شرط'" [disabled]="!editable||c.mode==='countRows'||c.mode==='formula'||hasAggregateConditions(c)" (onClick)="editCase(c)"/></div></td>
+       <td><div class="sort-cell"><select class="p-inputtext" [ngModel]="c.sortDirection??''" (ngModelChange)="setSort(c,$event)" [disabled]="!editable||!canSort(c)" aria-label="جهت مرتب‌سازی"><option value="">بدون ترتیب</option><option value="asc">صعودی</option><option value="desc">نزولی</option></select>
+        @if(c.sortDirection){<input pInputText type="number" min="1" max="500" step="1" [ngModel]="c.sortPriority" (ngModelChange)="setPriority(c,$event)" [disabled]="!editable" aria-label="اولویت مرتب‌سازی" title="اولویت؛ عدد کمتر زودتر اعمال می‌شود"/>}</div></td>
+       <td>@if(isAggregate(c)){<p-button size="small" [text]="!hasAggregateConditions(c)" [label]="hasAggregateConditions(c)?(c.aggregateConditions?.length||0)+' شرط':'افزودن شرط'" [disabled]="!editable" (onClick)="editAggregate(c)"/>}@else{<small class="not-applicable">—</small>}</td>
+       <td><div class="row-actions"><p-button icon="pi pi-arrow-up" ariaLabel="انتقال به بالا" [text]="true" size="small" [disabled]="!editable||i===0" (onClick)="move(i,-1)"/><p-button icon="pi pi-arrow-down" ariaLabel="انتقال به پایین" [text]="true" size="small" [disabled]="!editable||i===columns.length-1" (onClick)="move(i,1)"/><p-button icon="pi pi-copy" ariaLabel="تکثیر ستون" [text]="true" size="small" [disabled]="!editable||columns.length>=500" (onClick)="duplicate(c)"/><p-button icon="pi pi-trash" ariaLabel="حذف ستون" severity="danger" [text]="true" size="small" [disabled]="!editable" (onClick)="remove(c)"/></div></td>
+      </tr>
+     }
+    </tbody>
+   </table>
+   @if(!columns.length){<div class="empty">از نقشه منابع فیلدهای مورد نیاز را انتخاب کنید.</div>}
+  </div>
+ }
 </section>
-<p-dialog [header]="'CASE Builder — '+(editing?.label||'')" [(visible)]="caseVisible" [modal]="true" [style]="{width:'min(55rem,96vw)'}">
+<p-dialog [header]="'مقدار شرطی — '+(editing?.label||'')" [(visible)]="caseVisible" [modal]="true" [style]="{width:'min(55rem,96vw)'}">
     <div class="case-editor" dir="rtl">
-        <p>فیلد مبنا: <strong>{{field(editing?.reportFieldGuid||'')?.name}}</strong>. اولین شرط برقرار، مقدار متنی خروجی را تعیین می‌کند.</p>
+        <p>فیلد مبنا: <strong>{{field(editing?.reportFieldGuid||'')?.name}}</strong> — {{field(editing?.reportFieldGuid||'')?.sourceName}}. اولین شرط برقرار، مقدار متنی خروجی را تعیین می‌کند.</p>
         @for(branch of caseDraft.branches;track $index;let i=$index){
-            <div class="case-branch"><span class="branch-index">WHEN {{i+1}}</span>
+            <div class="case-branch"><span class="branch-index">شرط {{i+1}}</span>
                 <select class="p-inputtext" [(ngModel)]="branch.operator" aria-label="عملگر شرط">@for(o of operators;track o.value){<option [value]="o.value">{{o.label}}</option>}</select>
                 <input pInputText [(ngModel)]="branch.value" placeholder="مقدار مقایسه" aria-label="مقدار مقایسه" maxlength="256" [disabled]="branch.operator==='isNull'||branch.operator==='isNotNull'"/>
-                <input pInputText [(ngModel)]="branch.then" placeholder="THEN · خروجی" aria-label="خروجی شرط" maxlength="256"/>
+                <input pInputText [(ngModel)]="branch.then" placeholder="مقدار خروجی" aria-label="خروجی شرط" maxlength="256"/>
                 <p-button icon="pi pi-trash" severity="danger" [text]="true" [disabled]="caseDraft.branches.length===1" ariaLabel="حذف شرط" (onClick)="removeBranch(i)"/>
             </div>
         }
-        <p-button label="افزودن WHEN" icon="pi pi-plus" severity="secondary" [outlined]="true" [disabled]="caseDraft.branches.length>=20" (onClick)="addBranch()"/>
-        <label class="else-label">ELSE · مقدار سایر موارد<input pInputText [(ngModel)]="caseDraft.else" maxlength="256"/></label>
-        <small>مقادیر THEN و ELSE متن هستند؛ تاریخ ISO و اعداد انگلیسی وارد کنید. اعمال CASE روی SUM یا AVG، عملیات ستون را به مقدار اصلی تغییر می‌دهد.</small>
+        <p-button label="افزودن شرط" icon="pi pi-plus" severity="secondary" [outlined]="true" [disabled]="caseDraft.branches.length>=20" (onClick)="addBranch()"/>
+        <label class="else-label">مقدار سایر موارد<input pInputText [(ngModel)]="caseDraft.else" maxlength="256"/></label>
+        <small>خروجی شرط به‌صورت متن است. تاریخ میلادی و اعداد انگلیسی وارد کنید. اعمال مقدار شرطی روی مجموع یا میانگین، محاسبه را به مقدار اصلی تغییر می‌دهد.</small>
         <div class="actions">
             <p-button label="اعمال در ستون" severity="secondary" [outlined]="true" (onClick)="applyCase()"/>
             <p-button label="اعمال و ذخیره همه ستون‌ها" icon="pi pi-check" [disabled]="!valid" (onClick)="applyCase(true)"/>
-            <p-button label="حذف CASE" severity="danger" [text]="true" (onClick)="clearCase()"/>
+            <p-button label="حذف مقدار شرطی" severity="danger" [text]="true" (onClick)="clearCase()"/>
         </div>
     </div>
+</p-dialog>
+
+<p-dialog [header]="'شرط محاسبه — '+(aggregateEditing?.label||'')" [(visible)]="aggregateVisible" [modal]="true" [style]="{width:'min(42rem,96vw)'}">
+ <div class="aggregate-editor" dir="rtl">
+  <p>این شرط‌ها پس از محاسبه نتیجه گروه‌ها اعمال می‌شوند. فقط نتایجی که همه شرط‌ها را دارند نمایش داده خواهند شد.</p>
+  @for(a of aggregateDraft;track $index;let i=$index){
+   <div class="aggregate-row">
+    <select class="p-inputtext" [ngModel]="a.operator" (ngModelChange)="changeAggregateOperator(a,$event)" aria-label="نوع شرط محاسبه">@for(o of aggregateChoices;track o.value){<option [value]="o.value">{{o.label}}</option>}</select>
+    @if(a.values.length){<input pInputText inputmode="decimal" [ngModel]="a.values[0]" (ngModelChange)="setAggregateValue(a,0,$event)" placeholder="مقدار" aria-label="مقدار شرط" maxlength="256"/>}
+    @if(a.values.length===2){<input pInputText inputmode="decimal" [ngModel]="a.values[1]" (ngModelChange)="setAggregateValue(a,1,$event)" placeholder="تا مقدار" aria-label="انتهای بازه" maxlength="256"/>}
+    <p-button icon="pi pi-trash" severity="danger" [text]="true" ariaLabel="حذف شرط محاسبه" (onClick)="removeAggregate(i)"/>
+   </div>
+  }
+  @if(!aggregateDraft.length){<p class="not-applicable">هیچ محدودیتی برای نتیجه این محاسبه تعریف نشده است.</p>}
+  <p-button label="افزودن شرط" icon="pi pi-plus" [outlined]="true" size="small" [disabled]="aggregateDraft.length>=20" (onClick)="addAggregate()"/>
+  <small>برای تغییر نوع محاسبه یا فیلد مبنا ابتدا شروط آن را حذف کنید. شرط‌های عددی روی محاسبات عددی قابل استفاده هستند.</small>
+  <div class="actions"><p-button label="اعمال تغییرات" icon="pi pi-check" [disabled]="!aggregateValid||!editable" (onClick)="applyAggregate()"/><p-button label="لغو" severity="secondary" [text]="true" (onClick)="aggregateVisible=false"/></div>
+ </div>
+</p-dialog>
+
+<p-dialog [header]="'محاسبه پیشرفته — '+(formulaEditing?.label||'')" [(visible)]="formulaVisible" [modal]="true" [style]="{width:'min(54rem,96vw)'}">
+ <div class="formula-editor" dir="rtl">
+  <label>نوع محاسبه<select class="p-inputtext" [ngModel]="formulaDraft.kind" (ngModelChange)="changeFormulaKind($event)">@for(k of formulaKinds;track k.value){<option [value]="k.value">{{k.label}}</option>}</select></label>
+  <p>{{formulaDescription}}</p>
+  <label>فیلد مبنا<select class="p-inputtext" [(ngModel)]="formulaPrimary"><option value="">انتخاب فیلد</option>@for(f of formulaPrimaryFields;track f.guid){<option [value]="f.guid">{{f.sourceName}} — {{f.name}}</option>}</select></label>
+  @if(!formulaConditional){
+   <label>فیلد دوم<select class="p-inputtext" [(ngModel)]="formulaDraft.otherFieldGuid"><option [ngValue]="null">انتخاب فیلد عددی</option>@for(f of formulaNumericFields;track f.guid){<option [ngValue]="f.guid">{{f.sourceName}} — {{f.name}}</option>}</select></label>
+   <small>در صورت صفر بودن مخرج، نتیجه بدون مقدار است.</small>
+  }@else{
+   <strong>شروط انتخاب موارد</strong><small>همه شروط باید برقرار باشند. فیلد شرط می‌تواند از منبع دیگری باشد.</small>
+   @for(a of formulaDraft.conditions;track $index;let i=$index){
+    <div class="formula-condition">
+     <select class="p-inputtext" [ngModel]="a.fieldGuid" (ngModelChange)="changeFormulaField(a,$event)" aria-label="فیلد شرط">@for(g of sources;track g.id){<optgroup [label]="g.label">@for(f of g.fields;track f.guid){<option [value]="f.guid">{{f.name}}</option>}</optgroup>}</select>
+     <select class="p-inputtext" [ngModel]="a.operator" (ngModelChange)="changeFormulaOperator(a,$event)" aria-label="عملگر">@for(o of formulaChoices(a);track o.value){<option [value]="o.value">{{o.label}}</option>}</select>
+     @if(a.values.length){<input pInputText [type]="field(a.fieldGuid)?.fieldType==='date'?'date':'text'" [ngModel]="a.values[0]" (ngModelChange)="setFormulaValue(a,0,$event)" aria-label="مقدار شرط" placeholder="مقدار شرط" maxlength="256"/>}
+     @if(a.values.length===2){<input pInputText [type]="field(a.fieldGuid)?.fieldType==='date'?'date':'text'" [ngModel]="a.values[1]" (ngModelChange)="setFormulaValue(a,1,$event)" aria-label="انتهای بازه" maxlength="256"/>}
+     <p-button icon="pi pi-trash" severity="danger" [text]="true" ariaLabel="حذف شرط" (onClick)="removeFormulaCondition(i)"/>
+    </div>
+   }
+   <p-button label="افزودن شرط" icon="pi pi-plus" [outlined]="true" size="small" [disabled]="formulaDraft.conditions.length>=20" (onClick)="addFormulaCondition()"/>
+  }
+  <small>محاسبه پیشرفته جایگزین نوع محاسبه و مقدار شرطی قبلی این ستون می‌شود. برای حفظ ستون قبلی، ابتدا آن را تکثیر کنید.</small>
+  <div class="actions"><p-button label="اعمال محاسبه" icon="pi pi-check" [disabled]="!formulaValid||!editable" (onClick)="applyFormula()"/><p-button label="لغو" severity="secondary" [text]="true" (onClick)="formulaVisible=false"/></div>
+ </div>
 </p-dialog>

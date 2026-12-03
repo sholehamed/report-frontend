@@ -23,6 +23,26 @@
             }
         </div>
         <div class="equation" dir="ltr">{{src.key||'SourceKey'}} = {{dest.key||'DestinationKey'}}</div>
+        <section class="join-conditions">
+            <div class="condition-heading"><div><strong>شروط تکمیلی رابطه (ON)</strong><small>شروط با AND به کلید اصلی اضافه می‌شوند. مقدار ثابت یا ستون طرف دیگر را انتخاب کنید.</small></div><p-button label="افزودن شرط" icon="pi pi-plus" size="small" [outlined]="true" [disabled]="loading||saving||src.loading||dest.loading||!src.key||!dest.key||conditions.length>=40" (onClick)="addCondition()"/></div>
+            @for(c of conditions;track $index;let i=$index){
+                <div class="condition-row">
+                    <span class="and-label">AND</span>
+                    <label>طرف شرط<select class="p-inputtext" [ngModel]="c.side" (ngModelChange)="changeSide(c,$event)" [disabled]="loading||saving"><option value="src">منبع اول</option><option value="dest">منبع دوم</option></select></label>
+                    <label>ستون<select class="p-inputtext" [(ngModel)]="c.column" [disabled]="loading||saving||src.loading||dest.loading"><option value="">انتخاب ستون</option>@for(f of columnsFor(c.side);track f.columnName){<option [value]="f.columnName">{{f.columnName}} ({{f.dataType}})</option>}</select></label>
+                    <label>نوع مقایسه<select class="p-inputtext" [ngModel]="c.kind" (ngModelChange)="changeKind(c,$event)" [disabled]="loading||saving"><option value="value">مقدار ثابت</option><option value="column">ستون طرف دیگر</option></select></label>
+                    <label>عملگر<select class="p-inputtext" [ngModel]="c.operator" (ngModelChange)="changeOperator(c,$event)" [disabled]="loading||saving">@for(o of operatorsFor(c);track o.id){<option [value]="o.id">{{o.label}}</option>}</select></label>
+                    @if(c.kind==='column'){
+                        <label>ستون {{c.otherSide==='src'?'منبع اول':'منبع دوم'}}<select class="p-inputtext" [(ngModel)]="c.otherColumn" [disabled]="loading||saving||src.loading||dest.loading"><option value="">انتخاب ستون</option>@for(f of columnsFor(c.otherSide==='src'?'src':'dest');track f.columnName){<option [value]="f.columnName">{{f.columnName}} ({{f.dataType}})</option>}</select></label>
+                    }@else if(c.operator!=='isNull'&&c.operator!=='isNotNull'){
+                        <label>مقدار ثابت<input pInputText [ngModel]="c.values?.[0]??''" (ngModelChange)="setValue(c,$event)" maxlength="256" placeholder="مثلاً 10" [disabled]="loading||saving"/></label>
+                    }
+                    <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" ariaLabel="حذف شرط" [disabled]="loading||saving" (onClick)="removeCondition(i)"/>
+                </div>
+            }
+            @if(!conditions.length){<p class="condition-empty">رابطه فقط با برابری کلید اصلی اجرا می‌شود.</p>}
+            @if(editing){<label class="apply-existing"><input type="checkbox" [(ngModel)]="applyToExistingReports" [disabled]="loading||saving||!samePrimary"/> اعمال شروط جدید روی تمام گزارش‌های قبلی استفاده‌کننده از این رابطه</label><small>این گزینه می‌تواند نتیجه گزارش‌های قبلی را تغییر دهد. فقط با کلیدهای اصلی بدون تغییر قابل استفاده است.</small>}
+        </section>
         <div class="actions"><p-button [label]="editing?'ذخیره ویرایش':'ثبت رابطه'" icon="pi pi-check" [disabled]="!valid" [loading]="saving" (onClick)="save()"/><p-button label="پاک کردن فرم" severity="secondary" [text]="true" [disabled]="saving||loading" (onClick)="reset()"/></div>
         <small>روابط در هر دو جهت قابل استفاده هستند. فقط ارتباط واقعی ستون‌ها را ثبت کنید؛ نوع JOIN فعلاً INNER است.</small>
     </div>
@@ -35,6 +55,7 @@
                 <i class="pi pi-arrows-h"></i>
                 <div><strong>{{r.destTableName||r.destTableGUID}}</strong><bdi dir="ltr">{{r.destKey}}</bdi></div>
                 <p-button label="ویرایش" icon="pi pi-pencil" [text]="true" size="small" [disabled]="loading||saving" (onClick)="edit(r)"/>
+                @if(r.conditions?.length){<div class="saved-conditions">@for(c of r.conditions;track $index){<small>{{describe(c)}}</small>}</div>}
             </div>
         }
         @if(!loading&&!visible.length){<p class="notice">رابطه‌ای مطابق جستجو ثبت نشده است.</p>}
