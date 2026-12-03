@@ -8425,6 +8425,10 @@ export class CreateTableCommand implements ICreateTableCommand {
     keyName?: string;
     schema?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
     fields?: { columnName: string; label: string }[];
 
     constructor(data?: ICreateTableCommand) {
@@ -8444,6 +8448,10 @@ export class CreateTableCommand implements ICreateTableCommand {
             this.keyName = _data["keyName"];
             this.schema = _data["schema"];
             this.categoryGUID = _data["categoryGUID"];
+            this.enableSoftDeleteFilter = _data["enableSoftDeleteFilter"];
+            this.softDeleteColumn = _data["softDeleteColumn"];
+            this.enableOrgLocationFilter = _data["enableOrgLocationFilter"];
+            this.orgLocationColumn = _data["orgLocationColumn"];
             this.fields = _data["fields"];
         }
     }
@@ -8463,6 +8471,10 @@ export class CreateTableCommand implements ICreateTableCommand {
         data["keyName"] = this.keyName;
         data["schema"] = this.schema;
         data["categoryGUID"] = this.categoryGUID;
+        data["enableSoftDeleteFilter"] = this.enableSoftDeleteFilter;
+        data["softDeleteColumn"] = this.softDeleteColumn;
+        data["enableOrgLocationFilter"] = this.enableOrgLocationFilter;
+        data["orgLocationColumn"] = this.orgLocationColumn;
         data["fields"] = this.fields;
         return data;
     }
@@ -8475,6 +8487,10 @@ export interface ICreateTableCommand {
     keyName?: string;
     schema?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
     fields?: { columnName: string; label: string }[];
 }
 
@@ -8486,6 +8502,11 @@ export class UpdateTableCommand implements IUpdateTableCommand {
     schema?: string;
     guid?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
+    updateSystemFilters?: boolean;
     fields?: { columnName: string; label: string }[];
 
     constructor(data?: IUpdateTableCommand) {
@@ -8506,6 +8527,11 @@ export class UpdateTableCommand implements IUpdateTableCommand {
             this.schema = _data["schema"];
             this.guid = _data["guid"];
             this.categoryGUID = _data["categoryGUID"];
+            this.enableSoftDeleteFilter = _data["enableSoftDeleteFilter"];
+            this.softDeleteColumn = _data["softDeleteColumn"];
+            this.enableOrgLocationFilter = _data["enableOrgLocationFilter"];
+            this.orgLocationColumn = _data["orgLocationColumn"];
+            this.updateSystemFilters = _data["updateSystemFilters"];
             this.fields = _data["fields"];
         }
     }
@@ -8526,6 +8552,11 @@ export class UpdateTableCommand implements IUpdateTableCommand {
         data["schema"] = this.schema;
         data["guid"] = this.guid;
         data["categoryGUID"] = this.categoryGUID;
+        data["enableSoftDeleteFilter"] = this.enableSoftDeleteFilter;
+        data["softDeleteColumn"] = this.softDeleteColumn;
+        data["enableOrgLocationFilter"] = this.enableOrgLocationFilter;
+        data["orgLocationColumn"] = this.orgLocationColumn;
+        data["updateSystemFilters"] = this.updateSystemFilters;
         data["fields"] = this.fields;
         return data;
     }
@@ -8539,6 +8570,11 @@ export interface IUpdateTableCommand {
     schema?: string;
     guid?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
+    updateSystemFilters?: boolean;
     fields?: { columnName: string; label: string }[];
 }
 
@@ -8550,6 +8586,10 @@ export class TableFindByIdDTO implements ITableFindByIdDTO {
     schema?: string;
     guid?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
 
     constructor(data?: ITableFindByIdDTO) {
         if (data) {
@@ -8569,6 +8609,10 @@ export class TableFindByIdDTO implements ITableFindByIdDTO {
             this.schema = _data["schema"];
             this.guid = _data["guid"];
             this.categoryGUID = _data["categoryGUID"];
+            this.enableSoftDeleteFilter = _data["enableSoftDeleteFilter"];
+            this.softDeleteColumn = _data["softDeleteColumn"];
+            this.enableOrgLocationFilter = _data["enableOrgLocationFilter"];
+            this.orgLocationColumn = _data["orgLocationColumn"];
         }
     }
 
@@ -8588,6 +8632,10 @@ export class TableFindByIdDTO implements ITableFindByIdDTO {
         data["schema"] = this.schema;
         data["guid"] = this.guid;
         data["categoryGUID"] = this.categoryGUID;
+        data["enableSoftDeleteFilter"] = this.enableSoftDeleteFilter;
+        data["softDeleteColumn"] = this.softDeleteColumn;
+        data["enableOrgLocationFilter"] = this.enableOrgLocationFilter;
+        data["orgLocationColumn"] = this.orgLocationColumn;
         return data;
     }
 }
@@ -8600,6 +8648,10 @@ export interface ITableFindByIdDTO {
     schema?: string;
     guid?: string;
     categoryGUID?: string;
+    enableSoftDeleteFilter?: boolean | null;
+    softDeleteColumn?: string | null;
+    enableOrgLocationFilter?: boolean | null;
+    orgLocationColumn?: string | null;
 }
 
 export class TableRelationFindAllDTO implements ITableRelationFindAllDTO {
