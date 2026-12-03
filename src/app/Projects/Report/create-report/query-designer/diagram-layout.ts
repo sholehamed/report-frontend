@@ -2,11 +2,17 @@ import {DiagramNode} from './semantic-source.service';
 export interface Point {x:number;y:number;width?:number;height?:number}
 export type Layout=Record<string,Point>;
 export const NODE_WIDTH=360,NODE_HEIGHT=330,CLOSED_HEIGHT=54;
-export function autoLayout(nodes:DiagramNode[]):Layout{
- const counts=new Map<number,number>();const result:Layout={};
- for(const n of [...nodes].sort((a,b)=>a.level-b.level)){
-  const level=Math.max(0,n.level-1),index=counts.get(level)??0;counts.set(level,index+1);
-  result[n.guid]={x:32+level*460,y:32+index*380};
+export function autoLayout(nodes:DiagramNode[],sizes:Layout={}):Layout{
+ const result:Layout={};const levels=new Map<number,DiagramNode[]>();
+ for(const n of nodes){const level=Math.max(0,n.level-1);const group=levels.get(level)??[];group.push(n);levels.set(level,group);}
+ let x=32,previousLevel=0;
+ for(const [level,group] of [...levels].sort((a,b)=>a[0]-b[0])){
+  x+=Math.max(0,level-previousLevel)*(NODE_WIDTH+100);let y=32,maxWidth=NODE_WIDTH;
+  for(const n of group){const size=sizes[n.guid];const width=size?.width??NODE_WIDTH,height=size?.height??NODE_HEIGHT;
+   result[n.guid]={x,y,...(size?.width!=null?{width}:{}),...(size?.height!=null?{height}:{})};
+   y+=height+50;maxWidth=Math.max(maxWidth,width);
+  }
+  x+=maxWidth-NODE_WIDTH;previousLevel=level;
  }
  return result;
 }
