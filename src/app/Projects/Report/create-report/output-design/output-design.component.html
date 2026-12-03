@@ -1,4 +1,4 @@
-<section class="output" dir="rtl">
+<p-panel header="منابع و ستون‌های گزارش" styleClass="report-content-panel"><div class="output" dir="rtl">
  @if(error){<p class="notice error" role="alert">{{error}} @if(!loading&&!dirty){<p-button label="بازخوانی" size="small" (onClick)="load()"/>}</p>}
  @if(message){<p class="notice" role="status">{{message}}</p>}
  @if(hiddenColumnCount){<p class="notice">بخشی از تنظیمات این گزارش خارج از دسترسی شماست. برای حفظ تنظیمات، ویرایش ستون‌ها غیرفعال است.</p>}
@@ -34,7 +34,7 @@
    @if(!columns.length){<div class="empty">از نقشه منابع فیلدهای مورد نیاز را انتخاب کنید.</div>}
   </div>
  }
-</section>
+</div></p-panel>
 <p-dialog [header]="'مقدار شرطی — '+(editing?.label||'')" [(visible)]="caseVisible" [modal]="true" [style]="{width:'min(55rem,96vw)'}">
     <div class="case-editor" dir="rtl">
         <p>فیلد مبنا: <strong>{{field(editing?.reportFieldGuid||'')?.name}}</strong> — {{field(editing?.reportFieldGuid||'')?.sourceName}}. اولین شرط برقرار، مقدار متنی خروجی را تعیین می‌کند.</p>
