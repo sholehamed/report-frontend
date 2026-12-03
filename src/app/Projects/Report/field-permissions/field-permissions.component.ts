@@ -10,6 +10,7 @@ import { firstValueFrom } from 'rxjs';
 import { RoleClient, RoleFindAllDTO } from '../../../Services/api-client';
 import { SqlDatabaseClient, SqlDatabaseFindAllDTO, FieldClient, FieldWithPaginationQuery, ReportCategoryClient, ReportCategoryFindAllDTO } from '../../../Services/Report-client';
 import { environment } from '../../../../environments/environment';
+import { PermissionScope, PermissionScopeService } from './permission-scope.service';
 import { PermissionDraft, SourceField, SourceTable, categoryOf, matchesSearch } from './permission-draft';
 
 @Component({
@@ -17,7 +18,8 @@ import { PermissionDraft, SourceField, SourceTable, categoryOf, matchesSearch } 
     standalone: true,
     imports: [CommonModule, FormsModule, ButtonModule, PanelModule, InputTextModule],
     providers: [RoleClient, SqlDatabaseClient, FieldClient, ReportCategoryClient],
-    templateUrl: './field-permissions.component.html'
+    templateUrl: './field-permissions.component.html',
+    styleUrl: './field-permissions.component.scss'
 })
 export class FieldPermissionsComponent implements OnInit {
     roles: RoleFindAllDTO[] = [];
@@ -37,15 +39,69 @@ export class FieldPermissionsComponent implements OnInit {
     categoriesMissing = false;
     readonly draft = new PermissionDraft();
     readonly expanded = new Set<string>();
+    readonly collapsedGroups = new Set<string>();
+    toggleGroup(id:string):void { if(this.collapsedGroups.has(id))this.collapsedGroups.delete(id);else this.collapsedGroups.add(id); }
+    collapseAll():void { this.expanded.clear(); for(const group of this.groups)this.collapsedGroups.add(group.id); }
+    expandGroups():void { this.collapsedGroups.clear(); }
     readonly fieldCache = new Map<string, SourceField[]>();
     readonly fieldLoading = new Set<string>();
     readonly fieldErrors = new Set<string>();
     private readonly catalogCache = new Map<string, SourceTable[]>();
     private catalogRequest = 0;
+    private scopeRequest = 0;
+    private readonly fieldTable = new Map<string,string>();
+    permissionLoading = false;
+    permissionError = '';
+    saving = false;
+    get canEdit():boolean {
+        return !this.loading && !this.tableLoading && !this.permissionLoading && !this.saving && !this.permissionError
+            && !!this.roleId && !!this.catalogId && this.draft.loaded(this.roleId,this.catalogId);
+    }
+    get dirty():boolean {return this.draft.dirty(this.roleId,this.catalogId);}
+    get pendingCount():number {
+        const change=this.draft.delta(this.roleId,this.catalogId);
+        return change.grantFieldGuids.length+change.revokeFieldGuids.length;
+    }
+    private hydrate(scope:PermissionScope):void {
+        for(const grant of scope.grants)this.fieldTable.set(grant.fieldGuid,grant.tableGuid);
+        this.draft.hydrate(scope.roleGuid,scope.sqlDatabaseGuid,scope.grants.map(g=>g.fieldGuid));
+    }
+    async loadPermissions(force=false):Promise<void>{
+        const role=this.roleId,catalog=this.catalogId,version=++this.scopeRequest;
+        this.permissionError='';this.permissionLoading=false;
+        if(!role||!catalog)return;
+        if(!force && this.draft.loaded(role,catalog) && this.draft.dirty(role,catalog))return;
+        this.permissionLoading=true;
+        try{
+            const scope=await firstValueFrom(this.permissionService.read(role,catalog));
+            if(version!==this.scopeRequest)return;
+            if(scope.roleGuid.toLowerCase()!==role.toLowerCase()||scope.sqlDatabaseGuid.toLowerCase()!==catalog.toLowerCase())
+                throw new Error('Unexpected permission scope');
+            this.hydrate({...scope,roleGuid:role,sqlDatabaseGuid:catalog});
+        }catch{
+            if(version===this.scopeRequest)this.permissionError='دریافت مجوزهای ثبت‌شده ناموفق بود. وضعیت جدول Permission را بررسی کنید.';
+        }finally{if(version===this.scopeRequest)this.permissionLoading=false;}
+    }
+    onCatalogChange():void{void Promise.all([this.loadCatalog(),this.loadPermissions()]);}
+    async save():Promise<void>{
+        if(!this.canEdit || !this.dirty)return;
+        const role=this.roleId,catalog=this.catalogId;
+        const change=this.draft.delta(role,catalog);
+        this.saving=true;
+        try{
+            const scope=await firstValueFrom(this.permissionService.change(change));
+            if(scope.roleGuid.toLowerCase()!==role.toLowerCase()||scope.sqlDatabaseGuid.toLowerCase()!==catalog.toLowerCase())
+                throw new Error('Unexpected permission scope');
+            this.hydrate({...scope,roleGuid:role,sqlDatabaseGuid:catalog});
+            this.messages.add({severity:'success',summary:'ذخیره شد',detail:'دسترسی فیلدهای نقش ثبت شد.'});
+        }catch{
+            this.messages.add({severity:'error',summary:'خطای ذخیره',detail:'ذخیره ناموفق بود. تغییرات انتخابی حفظ شده‌اند.'});
+        }finally{this.saving=false;}
+    }
 
     constructor(private roleClient: RoleClient, private catalogClient: SqlDatabaseClient,
         private fieldClient: FieldClient, private categoryClient: ReportCategoryClient,
-        private http: HttpClient, private messages: MessageService) {}
+        private http: HttpClient, private messages: MessageService, private permissionService: PermissionScopeService) {}
 
     async ngOnInit(): Promise<void> {
         try {
@@ -58,7 +114,7 @@ export class FieldPermissionsComponent implements OnInit {
             // Group metadata is optional on older deployed report servers.
             try { this.categories = await firstValueFrom(this.categoryClient.reportCategoryFindAll()); }
             catch { this.categoryWarning = true; }
-            if (this.catalogId) await this.loadCatalog();
+            if (this.catalogId) await Promise.all([this.loadCatalog(),this.loadPermissions()]);
         } catch { this.error = 'دریافت نقش‌ها یا کاتالوگ‌ها ناموفق بود. اتصال سرویس‌ها را بررسی کنید.'; }
         finally { this.loading = false; }
     }
@@ -67,6 +123,7 @@ export class FieldPermissionsComponent implements OnInit {
         const request = ++this.catalogRequest;
         this.tables = [];
         this.expanded.clear();
+        this.collapsedGroups.clear();
         this.categoryFilter = 'all';
         this.error = '';
         this.tableLoading = true;
@@ -93,11 +150,11 @@ export class FieldPermissionsComponent implements OnInit {
             const group = categoryOf(table);
             if (this.categoryFilter !== 'all' && this.categoryFilter !== group) continue;
             if (!matchesSearch(this.tableSearch, table.name, table.enName, table.schema, this.groupName(group))) continue;
-            if (this.selectedOnly && !(this.fieldCache.get(table.guid) ?? []).some(f => this.chosen.has(f.guid))) continue;
+            if (this.selectedOnly && this.selectedCount(table) === 0) continue;
             const items = result.get(group) ?? [];
             items.push(table); result.set(group, items);
         }
-        return [...result].map(([id, tables]) => ({id, label: this.groupName(id), tables}));
+        return [...result].map(([id, tables]) => ({id, label: this.groupName(id), tables: tables.sort((a,b)=>a.name.localeCompare(b.name,'fa') || a.enName.localeCompare(b.enName))})).sort((a,b)=>a.label.localeCompare(b.label,'fa'));
     }
     get groupOptions(): string[] { return [...new Set(this.tables.map(categoryOf))]; }
     visibleFields(table: SourceTable): SourceField[] {
@@ -105,8 +162,9 @@ export class FieldPermissionsComponent implements OnInit {
             (!this.selectedOnly || this.chosen.has(f.guid)) && matchesSearch(this.fieldSearch, f.name, f.enName, f.fieldType));
     }
     allFields(table: SourceTable): SourceField[] { return this.fieldCache.get(table.guid) ?? []; }
-    allVisibleSelected(table: SourceTable): boolean { return this.visibleFields(table).every(f => this.chosen.has(f.guid)); }
-    selectedCount(table: SourceTable): number { return this.allFields(table).filter(f => this.chosen.has(f.guid)).length; }
+    allVisibleSelected(table: SourceTable): boolean { const fields=this.visibleFields(table); return fields.length>0 && fields.every(f => this.chosen.has(f.guid)); }
+    someVisibleSelected(table:SourceTable):boolean { const fields=this.visibleFields(table); const count=fields.filter(f=>this.chosen.has(f.guid)).length; return count>0 && count<fields.length; }
+    selectedCount(table: SourceTable): number { let count=0;for(const id of this.chosen)if(this.fieldTable.get(id)===table.guid)count++;return count; }
     async toggleTable(table: SourceTable): Promise<void> {
         if (this.expanded.has(table.guid)) { this.expanded.delete(table.guid); return; }
         this.expanded.add(table.guid);
@@ -117,27 +175,35 @@ export class FieldPermissionsComponent implements OnInit {
             let page = 1;
             // Scoped, paginated API; no request for fields of unrelated tables.
             while (true) {
-                const query = new FieldWithPaginationQuery({tableGUID: table.guid, pageNumber: page, pageSize: 200, sortBy: 'GUID', isDescending: false, filters: []});
+                const query = new FieldWithPaginationQuery();
+                // NSwag derived-class constructors may lose child properties under ES2022.
+                query.tableGUID = table.guid;
+                query.pageNumber = page;
+                query.pageSize = 200;
+                query.sortBy = 'GUID';
+                query.isDescending = false;
+                query.filters = [];
                 const result = await firstValueFrom(this.fieldClient.getFieldWithPagination(query));
-                for (const item of result.data ?? []) if (item.guid) fields.push({guid:item.guid,name:item.name ?? '',enName:item.enName ?? '',fieldType:item.fieldType});
+                if (!Array.isArray(result.data)) throw new Error('Invalid field page response');
+                for (const item of result.data) {
+                    if (!item.guid) throw new Error('Missing field GUID in response');
+                    fields.push({guid:item.guid,name:item.name ?? '',enName:item.enName ?? '',fieldType:item.fieldType});
+                }
                 if (!result.hasNextPage && page >= (result.totalPages ?? 1)) break;
                 if (!(result.data?.length)) throw new Error('Incomplete field page');
                 page++;
             }
-            this.fieldCache.set(table.guid, fields);
+            for(const field of fields)this.fieldTable.set(field.guid,table.guid);
+            this.fieldCache.set(table.guid, fields.sort((a,b)=>a.name.localeCompare(b.name,'fa') || a.enName.localeCompare(b.enName)));
         } catch { this.fieldErrors.add(table.guid); }
         finally { this.fieldLoading.delete(table.guid); }
     }
-    retry(table: SourceTable): void { this.expanded.delete(table.guid); void this.toggleTable(table); }
+    retry(table: SourceTable): void { this.fieldCache.delete(table.guid); this.expanded.delete(table.guid); void this.toggleTable(table); }
     changeFields(fields: SourceField[], enabled: boolean): void {
-        this.draft.toggle(this.roleId, this.catalogId, fields.map(f => f.guid), enabled);
+        if(this.canEdit)this.draft.toggle(this.roleId, this.catalogId, fields.map(f => f.guid), enabled);
     }
-    clear(): void { this.draft.clear(this.roleId, this.catalogId); }
-    download(): void {
-        const data = this.draft.export(this.roleId, this.catalogId);
-        const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'}));
-        const link = document.createElement('a'); link.href = url; link.download = 'field-permission-draft.json'; link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        this.messages.add({severity:'info',summary:'پیش‌نویس',detail:'فایل تنظیمات انتخابی دریافت شد. مجوزها هنوز در سرور ثبت نشده‌اند.'});
+    reset():void {
+        if(this.canEdit)this.draft.reset(this.roleId,this.catalogId);
     }
+
 }

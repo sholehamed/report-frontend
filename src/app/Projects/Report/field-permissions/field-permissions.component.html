@@ -1,6 +1,6 @@
 <p-panel header="مدیریت دسترسی فیلدها" dir="rtl">
-    <div class="rounded border border-orange-400 p-3 mb-4 text-sm" role="note">
-        پیش‌نمایش عملیاتی فرم: نقش‌ها و منابع داده از API خوانده می‌شوند؛ انتخاب‌ها پیش‌نویس این صفحه هستند و هنوز مجوز سرور محسوب نمی‌شوند.
+    <div class="permission-note" role="note">
+        مجوزها برای نقش انتخاب‌شده در کاتالوگ جاری ذخیره می‌شوند. اعمال محدودیت روی اجرای گزارش در مرحله اتصال نقش جاری Identity انجام می‌شود.
     </div>
     @if (loading) { <p class="text-muted-color">در حال دریافت نقش‌ها و کاتالوگ‌ها...</p> }
     @if (error) {
@@ -10,14 +10,14 @@
     <div class="grid grid-cols-12 gap-4 mb-4">
         <div class="col-span-12 md:col-span-6 lg:col-span-3">
             <label for="permission-role" class="block mb-2 font-medium">نقش</label>
-            <select id="permission-role" class="p-inputtext w-full" [(ngModel)]="roleId" [disabled]="loading">
+            <select id="permission-role" class="p-inputtext w-full" [(ngModel)]="roleId" (ngModelChange)="loadPermissions()" [disabled]="loading || saving">
                 <option value="">انتخاب نقش</option>
                 @for (role of roles; track role.guid) { <option [value]="role.guid">{{role.name}}</option> }
             </select>
         </div>
         <div class="col-span-12 md:col-span-6 lg:col-span-3">
             <label for="permission-catalog" class="block mb-2 font-medium">کاتالوگ</label>
-            <select id="permission-catalog" class="p-inputtext w-full" [(ngModel)]="catalogId" (ngModelChange)="loadCatalog()" [disabled]="loading">
+            <select id="permission-catalog" class="p-inputtext w-full" [(ngModel)]="catalogId" (ngModelChange)="onCatalogChange()" [disabled]="loading || saving">
                 <option value="">انتخاب کاتالوگ</option>
                 @for (catalog of catalogs; track catalog.guid) { <option [value]="catalog.guid">{{catalog.faName}} — {{catalog.enName}}</option> }
             </select>
@@ -39,58 +39,98 @@
         </div>
         <div class="col-span-12 md:col-span-6 flex items-end pb-2 gap-2">
             <input type="checkbox" id="selected-only" [(ngModel)]="selectedOnly" />
-            <label for="selected-only">فقط فیلدهای انتخاب‌شده در پیش‌نویس</label>
+            <label for="selected-only">فقط فیلدهای انتخاب‌شده</label>
         </div>
     </div>
     @if (categoryWarning || categoriesMissing) {
         <div class="text-sm text-muted-color mb-3">اطلاعات کامل گروه‌ها از نسخه فعلی Backend دریافت نشد؛ منابع بدون گروه همچنان قابل مشاهده هستند.</div>
     }
+    @if(permissionLoading){<p class="text-muted-color">در حال دریافت مجوزهای نقش...</p>}
+    @if(permissionError){
+        <p class="text-red-500" role="alert">{{permissionError}}</p>
+        <p-button type="button" label="تلاش مجدد" size="small" (onClick)="loadPermissions()" />
+    }
     <div class="flex flex-wrap items-center justify-between gap-3 border-y border-surface py-3 mb-4">
-        <span class="font-medium">فیلدهای انتخاب‌شده: {{ chosen.size }}</span>
+        <div><span class="font-medium">فیلدهای دارای دسترسی: {{ chosen.size }}</span> @if(dirty){<small class="text-orange-500 mr-3">{{pendingCount}} تغییر ذخیره‌نشده</small>}</div>
         <div class="flex flex-wrap gap-2">
-            <p-button label="پاک کردن پیش‌نویس" severity="secondary" [outlined]="true" [disabled]="!chosen.size" (onClick)="clear()" />
-            <p-button label="دریافت پیش‌نویس JSON" icon="pi pi-download" [disabled]="!roleId || !catalogId" (onClick)="download()" />
+            <p-button label="لغو تغییرات" severity="secondary" [outlined]="true" [disabled]="!canEdit || !dirty" (onClick)="reset()" />
+            <p-button label="ذخیره دسترسی‌ها" icon="pi pi-check" [disabled]="!canEdit || !dirty" [loading]="saving" (onClick)="save()" />
         </div>
     </div>
-    @if (tableLoading) { <p>در حال دریافت منابع...</p> }
-    @if (!tableLoading && !loading && !groups.length) { <p class="text-muted-color">منبعی مطابق فیلترها یافت نشد.</p> }
-    @for (group of groups; track group.id) {
-        <section class="border border-surface rounded mb-3 p-3">
-            <h3 class="font-semibold mb-3"><i class="pi pi-folder-open ml-2"></i>{{ group.label }}</h3>
-            @for (table of group.tables; track table.guid) {
-                <div class="border-t border-surface py-2">
-                    <button type="button" class="w-full flex items-center gap-3 text-right py-2" (click)="toggleTable(table)" [attr.aria-expanded]="expanded.has(table.guid)">
-                        <i [class]="expanded.has(table.guid) ? 'pi pi-chevron-down' : 'pi pi-chevron-left'"></i>
-                        <i class="pi pi-table text-primary"></i>
-                        <span class="flex-1">{{table.name}} <small class="block text-muted-color" dir="ltr">{{table.schema}}.{{table.enName}}</small></span>
-                        @if (fieldCache.has(table.guid)) { <span class="text-sm">{{selectedCount(table)}} / {{allFields(table).length}}</span> }
-                    </button>
-                    @if (expanded.has(table.guid)) {
-                        <div class="pr-6 pb-2">
-                            @if (fieldLoading.has(table.guid)) { <p class="text-muted-color">در حال دریافت فیلدها...</p> }
-                            @if (fieldErrors.has(table.guid)) {
-                                <p class="text-red-500">دریافت فیلدها ناموفق بود.</p>
-                                <p-button label="تلاش مجدد" size="small" (onClick)="retry(table)" />
-                            }
-                            @if (fieldCache.has(table.guid)) {
-                                @if (visibleFields(table).length) {
-                                    <div class="flex gap-3 mb-2 items-center">
-                                        <input type="checkbox" [id]="'all-'+table.guid" [disabled]="!roleId" [checked]="allVisibleSelected(table)" (change)="changeFields(visibleFields(table), $any($event.target).checked)" />
-                                        <label [for]="'all-'+table.guid" class="text-sm font-medium">انتخاب همه فیلدهای نمایش‌داده‌شده</label>
-                                    </div>
-                                } @else { <p class="text-muted-color">فیلدی مطابق فیلترها یافت نشد.</p> }
-                                @for (field of visibleFields(table); track field.guid) {
-                                    <div class="flex items-center gap-3 py-2 border-t border-surface">
-                                        <input type="checkbox" [id]="'field-'+field.guid" [disabled]="!roleId" [checked]="chosen.has(field.guid)" (change)="changeFields([field], $any($event.target).checked)" />
-                                        <label [for]="'field-'+field.guid" class="flex-1">{{field.name}} <small class="block text-muted-color" dir="ltr">{{field.enName}}</small></label>
-                                        <small class="text-muted-color">{{field.fieldType}}</small>
+    <div class="tree-toolbar">
+        <span class="tree-caption"><i class="pi pi-sitemap" aria-hidden="true"></i> ساختار منابع <small>{{ groups.length }} دسته‌بندی</small></span>
+        <div class="tree-actions">
+            <p-button label="باز کردن گروه‌ها" icon="pi pi-angle-double-down" size="small" severity="secondary" [text]="true" (onClick)="expandGroups()" />
+            <p-button label="جمع کردن همه" icon="pi pi-angle-double-up" size="small" severity="secondary" [text]="true" (onClick)="collapseAll()" />
+        </div>
+    </div>
+    @if (tableLoading) { <p class="tree-message"><i class="pi pi-spin pi-spinner"></i> در حال دریافت منابع...</p> }
+    @if (!tableLoading && !loading && !groups.length) { <p class="tree-message">منبعی مطابق فیلترها یافت نشد.</p> }
+    <div class="permission-tree">
+        @for (group of groups; track group.id) {
+            <section class="tree-group">
+                <button type="button" class="group-header" (click)="toggleGroup(group.id)" [attr.aria-expanded]="!collapsedGroups.has(group.id)">
+                    <i class="node-chevron" [class]="collapsedGroups.has(group.id) ? 'node-chevron pi pi-chevron-left' : 'node-chevron pi pi-chevron-down'" aria-hidden="true"></i>
+                    <span class="group-icon"><i [class]="collapsedGroups.has(group.id) ? 'pi pi-folder' : 'pi pi-folder-open'" aria-hidden="true"></i></span>
+                    <span class="node-title">{{group.label}}</span>
+                    <span class="node-count">{{group.tables.length}} منبع</span>
+                </button>
+                @if (!collapsedGroups.has(group.id)) {
+                    <div class="group-children">
+                        @for (table of group.tables; track table.guid) {
+                            <div class="table-node" [class.table-open]="expanded.has(table.guid)">
+                                <button type="button" class="table-header" (click)="toggleTable(table)" [attr.aria-expanded]="expanded.has(table.guid)">
+                                    <i [class]="expanded.has(table.guid) ? 'node-chevron pi pi-chevron-down' : 'node-chevron pi pi-chevron-left'" aria-hidden="true"></i>
+                                    <span class="table-icon"><i class="pi pi-table" aria-hidden="true"></i></span>
+                                    <span class="node-name">
+                                        <span class="node-title">{{table.name || table.enName}}</span>
+                                        <bdi dir="ltr" class="technical-name">{{table.schema}}.{{table.enName}}</bdi>
+                                    </span>
+                                    <span class="node-count" [class.has-grants]="selectedCount(table)>0">
+                                        <i class="pi pi-check-circle" aria-hidden="true"></i>
+                                        <bdi dir="ltr">{{selectedCount(table)}}@if(fieldCache.has(table.guid)){ / {{allFields(table).length}} }</bdi>
+                                        <span class="count-label">فیلد</span>
+                                    </span>
+                                </button>
+                                @if (expanded.has(table.guid)) {
+                                    <div class="field-branch">
+                                        @if (fieldLoading.has(table.guid)) { <p class="tree-message"><i class="pi pi-spin pi-spinner"></i> در حال دریافت فیلدها...</p> }
+                                        @if (fieldErrors.has(table.guid)) {
+                                            <div class="tree-message"><span class="text-red-500">دریافت فیلدها ناموفق بود.</span> <p-button label="تلاش مجدد" size="small" (onClick)="retry(table)" /></div>
+                                        }
+                                        @if (fieldCache.has(table.guid)) {
+                                            @if (!allFields(table).length) {
+                                                <div class="tree-message">برای این منبع هیچ فیلد فعالی از سرور دریافت نشد. <p-button label="دریافت مجدد" size="small" severity="secondary" (onClick)="retry(table)" /></div>
+                                            } @else if (visibleFields(table).length) {
+                                                <div class="field-list">
+                                                    <div class="field-grid field-header">
+                                                        <label class="field-select-all">
+                                                            <input type="checkbox" [disabled]="!canEdit" [checked]="allVisibleSelected(table)" [indeterminate]="someVisibleSelected(table)" (change)="changeFields(visibleFields(table), $any($event.target).checked)" />
+                                                            <span>همه</span>
+                                                        </label>
+                                                        <span>عنوان فیلد <small>({{visibleFields(table).length}})</small></span>
+                                                        <span class="type-heading">نوع داده</span>
+                                                    </div>
+                                                    @for (field of visibleFields(table); track field.guid) {
+                                                        <label class="field-grid field-row" [class.field-selected]="chosen.has(field.guid)" [class.field-disabled]="!canEdit">
+                                                            <span class="field-check"><input type="checkbox" [disabled]="!canEdit" [checked]="chosen.has(field.guid)" (change)="changeFields([field], $any($event.target).checked)" /></span>
+                                                            <span class="node-name">
+                                                                <span class="field-label">{{field.name || field.enName}}</span>
+                                                                @if(field.name !== field.enName){<bdi dir="ltr" class="technical-name">{{field.enName}}</bdi>}
+                                                            </span>
+                                                            <bdi dir="ltr" class="type-chip">{{field.fieldType || '—'}}</bdi>
+                                                        </label>
+                                                    }
+                                                </div>
+                                            } @else { <p class="tree-message">فیلدی مطابق فیلترها یافت نشد.</p> }
+                                        }
                                     </div>
                                 }
-                            }
-                        </div>
-                    }
-                </div>
-            }
-        </section>
-    }
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+        }
+    </div>
 </p-panel>

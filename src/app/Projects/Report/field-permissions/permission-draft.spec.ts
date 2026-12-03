@@ -21,6 +21,17 @@ describe('Field permission draft', () => {
         expect(d.selected('r','c').size).toBe(1);
         expect(d.selected('','c').size).toBe(0);
     });
+    it('computes changes against persisted baseline and restores saved values',()=>{
+        const d=new PermissionDraft();
+        d.hydrate('r','c',['a','b']);
+        d.toggle('r','c',['b'],false);
+        d.toggle('r','c',['c'],true);
+        expect(d.delta('r','c')).toEqual({roleGuid:'r',sqlDatabaseGuid:'c',grantFieldGuids:['c'],revokeFieldGuids:['b']});
+        expect(d.dirty('r','c')).toBeTrue();
+        d.reset('r','c');
+        expect(d.dirty('r','c')).toBeFalse();
+        expect(d.selected('r','c').has('b')).toBeTrue();
+    });
     it('supports category metadata and text filters', () => {
         const table = {guid:'t',name:'کارمند',enName:'Employee',schema:'HR',categoryGUID:'g'};
         expect(categoryOf(table)).toBe('g');

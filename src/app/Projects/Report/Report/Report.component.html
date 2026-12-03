@@ -11,6 +11,7 @@
         <td>
 
            <p-button [routerLink]="['Result/'+Item.guid]" pTooltip="مشاهده خروجی" icon="pi pi-list" [rounded]="true" severity="success" />
+           <p-button [routerLink]="['/Report/CreateReport',Item.guid]" pTooltip="طراحی و تنظیم گزارش" icon="pi pi-file-edit" [rounded]="true" />
            <p-button [routerLink]="['Change/'+Item.guid]" pTooltip="ویرایش" icon="pi pi-pencil" [rounded]="true" severity="warn" />
            <p-button (onClick)="Delete(Item)" pTooltip="حذف" icon="pi pi-trash" [rounded]="true" severity="danger" />
         </td>
