@@ -7,7 +7,7 @@ import {RelatedSelectionEditorComponent} from './related-selection-editor.compon
 import {selectionLabel} from './related-selection';
 import {firstValueFrom} from 'rxjs';
 import {SourceField,OutputColumn} from '../output-design/output-design.service';
-import {Layout,Point,autoLayout,mergeLayout,edgePath,NODE_WIDTH,NODE_HEIGHT,CLOSED_HEIGHT} from './diagram-layout';
+import {Layout,Point,autoLayout,mergeLayout,edgePath,NODE_WIDTH,NODE_HEIGHT,CLOSED_HEIGHT,filterNodeFields} from './diagram-layout';
 
 @Component({selector:'app-diagram-canvas',standalone:true,imports:[FormsModule,DragDropModule,ButtonModule,RelatedSelectionEditorComponent],templateUrl:'./diagram-canvas.component.html',styleUrl:'./diagram-canvas.component.scss'})
 export class DiagramCanvasComponent implements OnChanges,OnDestroy{
@@ -24,7 +24,7 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  @Output() toggleAll=new EventEmitter<{ids:string[];checked:boolean}>();
  @Output() toggleField=new EventEmitter<string>();@Output() addField=new EventEmitter<string>();
  @ViewChild('viewport') viewport?:ElementRef<HTMLDivElement>;
- positions:Layout={};live:Layout={};closed=new Set<string>();zoom=1;search='';expanded=false;selectedEdge='';panStart?:{id:number;x:number;y:number;left:number;top:number};
+ positions:Layout={};live:Layout={};closed=new Set<string>();zoom=1;nodeSearch:Record<string,string>={};manualSearch='';expanded=false;selectedEdge='';panStart?:{id:number;x:number;y:number;left:number;top:number};
  settings?:DiagramSettingsDto;
  advancedNode?:DiagramNode;
  get rootId(){return this.nodes.find(n=>n.isRoot)?.guid??'';}
@@ -45,8 +45,9 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  ngOnChanges(c:SimpleChanges){
   if(c['reportId']||c['nodes']){
    let previous=this.positions;
-   if(c['reportId']){this.closed=new Set();this.selectedEdge='';this.zoom=1;this.settings=undefined;this.layoutTouched=false;previous={};try{previous=JSON.parse(localStorage.getItem(this.key)??'{}')??{};}catch{}void this.loadSettings();}
+   if(c['reportId']){this.closed=new Set();this.nodeSearch={};this.selectedEdge='';this.zoom=1;this.settings=undefined;this.layoutTouched=false;previous={};try{previous=JSON.parse(localStorage.getItem(this.key)??'{}')??{};}catch{}void this.loadSettings();}
    this.positions=mergeLayout(this.nodes,previous);this.live={};
+   this.nodeSearch=Object.fromEntries(Object.entries(this.nodeSearch).filter(([id])=>this.nodes.some(n=>n.guid===id)));
    if(!this.nodes.some(n=>n.guid===this.selectedEdge))this.selectedEdge='';
   }
   if(c['fields']||c['nodes']){
@@ -58,7 +59,7 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
   this.measureSoon();
  }
  async loadManual(){
-  const v=++this.manualVersion;this.cancelRelation();this.manualFields=[];this.manualError='';this.manualLoading=false;
+  const v=++this.manualVersion;this.cancelRelation();this.manualFields=[];this.manualSearch='';this.manualError='';this.manualLoading=false;
   if(!this.manualSource||!this.reportId)return;
   this.manualLoading=true;
   try{const fields=await firstValueFrom(this.semantic.relationFields(this.reportId,this.manualSource.guid));if(v===this.manualVersion){this.manualFields=fields;this.fit();}}
@@ -171,7 +172,11 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  allChecked(id:string){const fields=this.allFields(id);return fields.length>0&&fields.every(f=>this.plain(f.guid));}
  someChecked(id:string){return !this.allChecked(id)&&this.allFields(id).some(f=>this.plain(f.guid));}
  selectAll(id:string,checked:boolean){this.toggleAll.emit({ids:this.allFields(id).map(f=>f.guid),checked});}
- nodeFields(id:string){const q=this.search.trim().toLocaleLowerCase();return (this.fieldGroups.get(id)??[]).filter(f=>!q||f.name.toLocaleLowerCase().includes(q)||f.sourceName.toLocaleLowerCase().includes(q));}
+ setNodeSearch(id:string,value:string){this.nodeSearch={...this.nodeSearch,[id]:value};this.measureSoon();}
+ nodeFields(id:string){return filterNodeFields(this.allFields(id),this.nodeSearch[id]??'');}
+ get visibleManualFields(){return filterNodeFields(this.manualFields,this.manualSearch);}
+ sourceTitle(n:DiagramNode){return n.sourceTitle||n.title;}
+ displayNode(n:DiagramNode){return this.sourceTitle(n)===n.title?n.title:this.sourceTitle(n)+' — '+n.title;}
  plain(id:string){return this.columns.some(c=>c.reportFieldGuid===id&&c.mode==='raw'&&!c.caseDefinition);}
  count(id:string){return this.columns.filter(c=>c.reportFieldGuid===id).length;}
  kind(f:SourceField){return ({number:'عدد',text:'متن',date:'تاریخ',boolean:'بله / خیر',identifier:'شناسه',other:'سایر'} as Record<string,string>)[f.fieldType]??'سایر';}
