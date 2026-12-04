@@ -2,4 +2,55 @@ label{
   margin-right: 5px;
 }
 
-:host(.controlled-value){display:block;min-width:0}.controlled-dropdown{display:grid;gap:.3rem;min-width:0}.controlled-dropdown p-dropdown{display:block;min-width:0;width:100%}.controlled-dropdown label{margin-inline:0}
+/* The controlled wrapper owns the width; PrimeNG owns the horizontal control.
+   p-dropdown is the actual PrimeNG select host in v19, not a block wrapper. */
+:host(.controlled-value) {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+}
+.controlled-dropdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .3rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.controlled-dropdown p-dropdown {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.controlled-dropdown label {
+  margin-inline: 0;
+}
+/* Scoped to ValueMode; keep the label and trigger on one line even inside a
+   narrow table cell. The popup is appended to body and is not constrained here. */
+:host ::ng-deep .controlled-dropdown :is(.p-select, .p-dropdown) {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+:host ::ng-deep .controlled-dropdown :is(.p-select-label, .p-dropdown-label) {
+  flex: 1 1 0%;
+  width: auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:host ::ng-deep .controlled-dropdown :is(.p-select-dropdown, .p-dropdown-trigger) {
+  flex: 0 0 auto;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
