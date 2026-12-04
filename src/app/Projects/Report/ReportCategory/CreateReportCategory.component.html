@@ -11,7 +11,7 @@
                 </div>
                 <div class="col-span-12 md:col-span-4">
                     <label for="category-parent" class="block mb-2">دسته‌بندی والد</label>
-                    <p-select inputId="category-parent" name="parent" [options]="parents" optionLabel="title" optionValue="guid" [(ngModel)]="parentGuid" [showClear]="true" [filter]="true" placeholder="بدون والد (سطح اصلی)" class="w-full" />
+                    <app-dropdown [ValueMode]="true" [Options]="parents" [Data]="parentGuid" (DataValueChange)="parentGuid=$event" AriaLabel="دسته‌بندی والد" DataIdName="guid" OptionName="title" [Standalone]="false" ControlName="parent" InputId="category-parent" [ShowClear]="true" Placeholder="بدون والد (سطح اصلی)"/>
                     <small class="text-muted-color">برای دسته‌بندی اصلی، والد را خالی بگذارید.</small>
                 </div>
                 <div class="col-span-12 md:col-span-4">

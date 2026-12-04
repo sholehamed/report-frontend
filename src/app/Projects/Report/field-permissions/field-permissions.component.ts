@@ -1,3 +1,5 @@
+import {DropdownOptionsPipe} from '../../../Shared/Components/dropdown/dropdown-options.pipe';
+import {DropdownComponent} from '../../../Shared/Components/dropdown/dropdown.component';
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -16,7 +18,7 @@ import { PermissionDraft, SourceField, SourceTable, categoryOf, matchesSearch } 
 @Component({
     selector: 'app-field-permissions',
     standalone: true,
-    imports: [CommonModule, FormsModule, ButtonModule, PanelModule, InputTextModule],
+    imports: [DropdownComponent,DropdownOptionsPipe,CommonModule, FormsModule, ButtonModule, PanelModule, InputTextModule],
     providers: [RoleClient, SqlDatabaseClient, FieldClient, ReportCategoryClient],
     templateUrl: './field-permissions.component.html',
     styleUrl: './field-permissions.component.scss'
@@ -156,6 +158,7 @@ export class FieldPermissionsComponent implements OnInit {
         }
         return [...result].map(([id, tables]) => ({id, label: this.groupName(id), tables: tables.sort((a,b)=>a.name.localeCompare(b.name,'fa') || a.enName.localeCompare(b.enName))})).sort((a,b)=>a.label.localeCompare(b.label,'fa'));
     }
+    get groupDropdownOptions(){return [{value:'all',label:'همه گروه‌ها'},...this.groupOptions.map(g=>({value:g,label:this.groupName(g)}))];}
     get groupOptions(): string[] { return [...new Set(this.tables.map(categoryOf))]; }
     visibleFields(table: SourceTable): SourceField[] {
         return (this.fieldCache.get(table.guid) ?? []).filter(f =>

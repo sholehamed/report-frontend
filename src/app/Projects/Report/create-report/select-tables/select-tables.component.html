@@ -2,7 +2,7 @@
  <header class="pane-title"><div><strong>منابع اطلاعاتی</strong><small>منابع قابل استفاده شما</small></div><p-button icon="pi pi-refresh" ariaLabel="بازخوانی منابع" [text]="true" severity="secondary" (onClick)="loadSources()" [disabled]="loading||saving"/></header>
  <div class="source-filters">
   <label for="catalog">مجموعه اطلاعات</label>
-  <select id="catalog" class="p-inputtext w-full" [(ngModel)]="catalogId" (ngModelChange)="loadSources()" [disabled]="loading||saving"><option value="">انتخاب مجموعه</option>@for(c of catalogs;track c.guid){<option [value]="c.guid">{{c.name}}</option>}</select>
+  <app-dropdown [ValueMode]="true" [Options]="catalogs | dropdownOptions:'guid':'{name}':[{value:'',label:'انتخاب مجموعه'}]" DataIdName="value" OptionName="label" [Data]="catalogId" (DataValueChange)="catalogId=$event; loadSources()" [ReadOnly]="loading||saving" AriaLabel="مجموعه" InputId="catalog" Placeholder="انتخاب مجموعه"/>
   <label for="source-search">جستجوی منبع</label><input pInputText id="source-search" class="w-full" [(ngModel)]="search" placeholder="عنوان منبع"/>
  </div>
  @if(error){<p class="error" role="alert">{{error}}</p>}

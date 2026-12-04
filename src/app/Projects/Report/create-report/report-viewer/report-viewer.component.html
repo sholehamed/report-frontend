@@ -35,7 +35,7 @@
         <footer class="preview-footer">
             <span>نمایش {{first}} تا {{last}} از {{result.totalCount}} ردیف</span>
             <div class="paging">
-                <label>تعداد در صفحه <select class="p-inputtext" [ngModel]="pageSize" (ngModelChange)="changeSize($event)">@for(n of [10,25,50,100];track n){<option [ngValue]="n">{{n}}</option>}</select></label>
+                <label>تعداد در صفحه <app-dropdown [ValueMode]="true" [Options]="[{value:10,label:'10'},{value:25,label:'25'},{value:50,label:'50'},{value:100,label:'100'}]" DataIdName="value" OptionName="label" [Data]="pageSize" (DataValueChange)="changeSize($event)" AriaLabel="تعداد رکورد در صفحه"/></label>
                 <p-button icon="pi pi-angle-right" severity="secondary" [outlined]="true" ariaLabel="صفحه قبل" [disabled]="page<=1" (onClick)="changePage(-1)"/>
                 <p-button icon="pi pi-angle-left" severity="secondary" [outlined]="true" ariaLabel="صفحه بعد" [disabled]="page>=result.totalPages" (onClick)="changePage(1)"/>
             </div>

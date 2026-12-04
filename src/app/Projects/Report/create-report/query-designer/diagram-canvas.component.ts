@@ -1,3 +1,4 @@
+import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {Component,Input,Output,EventEmitter,OnChanges,SimpleChanges,ViewChild,ElementRef,OnDestroy,HostListener} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {DragDropModule,CdkDragMove,CdkDragEnd} from '@angular/cdk/drag-drop';
@@ -9,7 +10,7 @@ import {firstValueFrom} from 'rxjs';
 import {SourceField,OutputColumn,isPlainColumn} from '../output-design/output-design.service';
 import {Layout,Point,autoLayout,mergeLayout,edgePath,NODE_WIDTH,NODE_HEIGHT,CLOSED_HEIGHT,filterNodeFields} from './diagram-layout';
 
-@Component({selector:'app-diagram-canvas',standalone:true,imports:[FormsModule,DragDropModule,ButtonModule,RelatedSelectionEditorComponent],templateUrl:'./diagram-canvas.component.html',styleUrl:'./diagram-canvas.component.scss'})
+@Component({selector:'app-diagram-canvas',standalone:true,imports:[DropdownComponent,FormsModule,DragDropModule,ButtonModule,RelatedSelectionEditorComponent],templateUrl:'./diagram-canvas.component.html',styleUrl:'./diagram-canvas.component.scss'})
 export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  @Input() reportId='';@Input() nodes:DiagramNode[]=[];@Input() fields:SourceField[]=[];@Input() columns:OutputColumn[]=[];@Input() disabled=false;
  @Input() relationDisabled=false;

@@ -1,3 +1,4 @@
+import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {Component,Input,OnChanges,OnDestroy,SimpleChanges} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -10,7 +11,7 @@ import {ReportExportService,ExportFormat,attachmentName,safeName,saveBlob,export
 import {renderReportPdf} from '../export/report-pdf';
 import {ReportPreviewService,ReportPreview,displayValue} from './report-preview.service';
 
-@Component({selector:'app-report-viewer',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,WidgetViewerComponent,RuntimeFilterPanelComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
+@Component({selector:'app-report-viewer',standalone:true,imports:[DropdownComponent,PanelModule,FormsModule,ButtonModule,WidgetViewerComponent,RuntimeFilterPanelComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
 export class ReportViewerComponent implements OnChanges,OnDestroy {
     @Input() reportGUID:string|null=null;
     @Input() reportId:string|null=null;

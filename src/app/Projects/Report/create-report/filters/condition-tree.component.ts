@@ -1,3 +1,5 @@
+import {DropdownOptionsPipe} from '../../../../Shared/Components/dropdown/dropdown-options.pipe';
+import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {Component,Input,Output,EventEmitter} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {ButtonModule} from 'primeng/button';
@@ -6,7 +8,7 @@ import {FilterExpressionComponent} from './filter-expression.component';
 import {FieldTransformation} from '../output-design/field-expression';
 import {FilterRule,FilterField,allowedOperators,newGroup,newRule,valueCount,effectiveFilterType} from './report-filter.service';
 
-@Component({selector:'app-condition-tree',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,FilterExpressionComponent],templateUrl:'./condition-tree.component.html',styleUrl:'./condition-tree.component.scss'})
+@Component({selector:'app-condition-tree',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,FormsModule,ButtonModule,InputTextModule,FilterExpressionComponent],templateUrl:'./condition-tree.component.html',styleUrl:'./condition-tree.component.scss'})
 export class ConditionTreeComponent {
  @Input({required:true}) node!:FilterRule;
  @Input() fields:FilterField[]=[];

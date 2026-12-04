@@ -1,3 +1,5 @@
+import {DropdownOptionsPipe} from '../../../../Shared/Components/dropdown/dropdown-options.pipe';
+import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {Component,Input,Output,EventEmitter,OnInit,OnDestroy,HostListener} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -6,7 +8,7 @@ import {InputTextModule} from 'primeng/inputtext';
 import {firstValueFrom,Subscription} from 'rxjs';
 import {ReportChartService,ChartDefinition,ChartColumn,ChartData,ChartDesign,ChartKind,chartKinds,validChart,normalizeChart,newChartId} from './report-chart.service';
 import {ChartRendererComponent} from './chart-renderer.component';
-@Component({selector:'app-chart-designer',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule,ChartRendererComponent],templateUrl:'./chart-designer.component.html',styleUrl:'./chart-designer.component.scss'})
+@Component({selector:'app-chart-designer',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,InputTextModule,ChartRendererComponent],templateUrl:'./chart-designer.component.html',styleUrl:'./chart-designer.component.scss'})
 export class ChartDesignerComponent implements OnInit,OnDestroy{
     @Input({required:true}) reportGuid!:string;
     @Output() dirtyChange=new EventEmitter<boolean>();

@@ -1,8 +1,8 @@
+import {DropdownOptionsPipe} from '../../../../Shared/Components/dropdown/dropdown-options.pipe';
 
 
 import {MessageService} from 'primeng/api';
 import {AfterViewInit, Component, Input, OnInit} from '@angular/core';
-import {SelectModule} from 'primeng/select';
 import {InputTextModule} from 'primeng/inputtext';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -21,7 +21,7 @@ import {FilterMode,filterMode,filterEnabled,eligibleColumns,validSystemFilters,s
 
 @Component({
     selector: 'CreateTable',
-    imports: [PanelModule,FormsModule,ButtonModule,DropdownComponent,InputStringComponent,SelectModule,InputTextModule],
+    imports: [DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,DropdownComponent,InputStringComponent,InputTextModule],
     providers:[TableClient,ReportCategoryClient],
     templateUrl: './CreateTable.component.html',
     styleUrl: './CreateTable.component.scss',

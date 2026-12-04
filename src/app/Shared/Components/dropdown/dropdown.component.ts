@@ -1,5 +1,5 @@
 import { NgForm, ControlContainer, FormsModule } from '@angular/forms';
-import { Component, OnInit, Input, EventEmitter, Output, SimpleChanges } from '@angular/core';
+import { Component, OnInit, Input, EventEmitter, Output, SimpleChanges, inject } from '@angular/core';
 import { DropdownModule } from 'primeng/dropdown';
 import { NgIf } from '@angular/common';
 import { HttpClient,HttpParams } from '@angular/common/http';
@@ -8,8 +8,10 @@ import { StaticFunctions } from '../../Services/StaticFunctions';
 
 @Component({
     selector: 'app-dropdown',
+    host: {'[class.controlled-value]':'ValueMode'},
     templateUrl: './dropdown.component.html',
-    viewProviders: [{ provide: ControlContainer, useExisting: NgForm }],
+    // Report designers use standalone controls; older template-driven forms keep their NgForm.
+    viewProviders: [{ provide: ControlContainer, useFactory: () => inject(NgForm, {optional:true, skipSelf:true}) }],
     styleUrls: ['./dropdown.component.css'],
     imports: [
         DropdownModule,
@@ -19,6 +21,16 @@ import { StaticFunctions } from '../../Services/StaticFunctions';
     standalone: true
 })
 export class DropdownComponent implements OnInit {
+    // Opt-in controlled-value mode for local option lists. Legacy API-backed forms remain unchanged.
+    @Input() ValueMode = false;
+    @Input() Standalone = true;
+    @Input() ControlName = '';
+    @Input() InputId = '';
+    @Input() AriaLabel = '';
+    @Input() Placeholder = '';
+    @Input() ShowClear = false;
+    @Input() Loading = false;
+    @Input() OptionDisabled = 'disabled';
     @Input() Submitted: boolean = false
     @Input() appendTo: any = null
     @Input() Required: boolean = false
@@ -54,7 +66,16 @@ export class DropdownComponent implements OnInit {
 
     ngOnInit(): void {
         this.Name = StaticFunctions.GetUUID();
-        this.LoadOptions()
+        if (!this.ValueMode) this.LoadOptions()
+    }
+
+    valueChanged(value: any) {
+        if (this.ReadOnly || this.Loading) return;
+        const item = this.Options.find(option => Object.is(option?.[this.DataIdName], value));
+        if (item?.[this.OptionDisabled] || (!item && !(this.ShowClear && value==null))) return;
+        // Never coerce 0, false, empty string or null. A null value may be an explicit option.
+        this.DataValueChange.emit(value);
+        this.DataChange.emit(item ?? null);
     }
 
     setData() {

@@ -1,10 +1,10 @@
+import {DropdownComponent} from '../../../Shared/Components/dropdown/dropdown.component';
 import {Component,OnInit} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {ActivatedRoute,Router} from '@angular/router';
 import {MessageService} from 'primeng/api';
 import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
-import {SelectModule} from 'primeng/select';
 import {InputNumberModule} from 'primeng/inputnumber';
 import {InputStringComponent} from '../../../Shared/Components/input-string/input-string.component';
 import {CreateReportCategoryCommand,UpdateReportCategoryCommand,ReportCategoryClient} from '../../../Services/Report-client';
@@ -14,7 +14,7 @@ import {CategoryItem,parentOptions} from './category-hierarchy';
 
 @Component({
     selector:'app-create-report-category',standalone:true,
-    imports:[FormsModule,PanelModule,ButtonModule,SelectModule,InputNumberModule,InputStringComponent],
+    imports:[DropdownComponent,FormsModule,PanelModule,ButtonModule,InputNumberModule,InputStringComponent],
     providers:[ReportCategoryClient],templateUrl:'./CreateReportCategory.component.html'
 })
 export class CreateReportCategoryComponent implements OnInit {
