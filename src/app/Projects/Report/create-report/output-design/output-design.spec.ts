@@ -128,3 +128,19 @@ describe('RPT-23 transformed output columns',()=>{
   expect((await load).columns[1].transformations).toEqual(year.transformations);http.verify();
  });
 });
+
+describe('RPT-25 advanced transformed formula inputs',()=>{
+ const source:SourceField={guid:'birth',reportTableGuid:null,sourceName:'پرسنل',name:'سال',fieldType:'text'};
+ const other:SourceField={...source,guid:'other'};
+ const c=createColumn(source,'formula');c.mode='formula';
+ it('checks numeric operands after conversion and conditional dependencies',()=>{
+  const number=newTransformation('toInteger');
+  c.formula={kind:'divide',otherFieldGuid:'other',conditions:[],primaryTransformations:[number],otherTransformations:[number]};
+  expect(validFormula(c.formula,source,[source,other])).toBeTrue();
+  expect(validFormula({...c.formula,otherTransformations:null},source,[source,other])).toBeFalse();
+  c.formula={kind:'countWhere',otherFieldGuid:null,conditions:[{fieldGuid:'other',operator:'gte',values:['1373'],transformations:[newTransformation('left'),number]}]};
+  expect(validFormula(c.formula,source,[source,other])).toBeTrue();
+  expect(validFormula(c.formula,source,[source])).toBeFalse();
+  expect(validFormula({...c.formula,conditions:[{...c.formula.conditions[0],operator:'contains'}]},source,[source,other])).toBeFalse();
+ });
+});
