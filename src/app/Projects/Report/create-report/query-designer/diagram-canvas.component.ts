@@ -6,7 +6,7 @@ import {DiagramNode,DiagramSettingsDto,SemanticSourceService,SemanticItem,Relati
 import {RelatedSelectionEditorComponent} from './related-selection-editor.component';
 import {selectionLabel} from './related-selection';
 import {firstValueFrom} from 'rxjs';
-import {SourceField,OutputColumn} from '../output-design/output-design.service';
+import {SourceField,OutputColumn,isPlainColumn} from '../output-design/output-design.service';
 import {Layout,Point,autoLayout,mergeLayout,edgePath,NODE_WIDTH,NODE_HEIGHT,CLOSED_HEIGHT,filterNodeFields} from './diagram-layout';
 
 @Component({selector:'app-diagram-canvas',standalone:true,imports:[FormsModule,DragDropModule,ButtonModule,RelatedSelectionEditorComponent],templateUrl:'./diagram-canvas.component.html',styleUrl:'./diagram-canvas.component.scss'})
@@ -178,7 +178,7 @@ export class DiagramCanvasComponent implements OnChanges,OnDestroy{
  sourceTitle(n:DiagramNode){return n.sourceTitle||n.title;}
  displayNode(n:DiagramNode){return this.sourceTitle(n)===n.title?n.title:this.sourceTitle(n)+' — '+n.title;}
  parentDisplay(n:DiagramNode){const parent=this.parent(n);return parent?this.displayNode(parent):'منبع مبدا';}
- plain(id:string){return this.columns.some(c=>c.reportFieldGuid===id&&c.mode==='raw'&&!c.caseDefinition);}
+ plain(id:string){return this.columns.some(c=>c.reportFieldGuid===id&&isPlainColumn(c));}
  count(id:string){return this.columns.filter(c=>c.reportFieldGuid===id).length;}
  kind(f:SourceField){return ({number:'عدد',text:'متن',date:'تاریخ',boolean:'بله / خیر',identifier:'شناسه',other:'سایر'} as Record<string,string>)[f.fieldType]??'سایر';}
  point(id:string):Point{return this.positions[id]??{x:32,y:32};}

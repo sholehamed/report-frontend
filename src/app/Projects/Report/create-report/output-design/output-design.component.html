@@ -14,15 +14,16 @@
   @if(!sortValid){<p class="notice error">برای هر ستون مرتب‌شده، یک اولویت صحیح و غیرتکراری از ۱ تا ۵۰۰ تعیین کنید.</p>}
   <div class="grid-scroll">
    <table class="output-grid">
-    <thead><tr><th></th><th>عنوان خروجی</th><th>منبع و فیلد</th><th>محاسبه</th><th>مقدار شرطی</th><th>مرتب‌سازی ردیف‌ها</th><th>شرط محاسبه</th><th>عملیات</th></tr></thead>
+    <thead><tr><th></th><th>عنوان خروجی</th><th>منبع و فیلد</th><th>تبدیل مقدار</th><th>محاسبه</th><th>مقدار شرطی</th><th>مرتب‌سازی ردیف‌ها</th><th>شرط محاسبه</th><th>عملیات</th></tr></thead>
     <tbody cdkDropList [cdkDropListDisabled]="!editable" [cdkDropListData]="columns" (cdkDropListDropped)="drop($event)">
      @for(c of columns;track c.guid;let i=$index){
       <tr cdkDrag [cdkDragDisabled]="!editable" cdkDragLockAxis="y">
        <td><span class="drag-handle" cdkDragHandle><i class="pi pi-bars"></i> {{i+1}}</span></td>
        <td><input pInputText [(ngModel)]="c.label" (ngModelChange)="changed()" maxlength="256" [disabled]="!editable" [attr.aria-label]="'عنوان ستون '+(i+1)"/></td>
-       <td><select class="p-inputtext" [ngModel]="c.reportFieldGuid" (ngModelChange)="changeSource(c,$event)" [disabled]="!editable||hasAggregateConditions(c)||c.mode==='formula'" aria-label="فیلد مبنا">@for(g of sources;track g.id){<optgroup [label]="g.label">@for(f of g.fields;track f.guid){<option [value]="f.guid">{{f.sourceLabel}} — {{f.name}}</option>}</optgroup>}</select></td>
-       <td><select class="p-inputtext" [ngModel]="c.mode" (ngModelChange)="changeMode(c,$event)" [disabled]="!editable||hasAggregateConditions(c)" aria-label="محاسبه">@if(c.mode==='formula'){<option value="formula">{{formulaLabel(c)}}</option>}@for(m of availableModes(c.reportFieldGuid,c.caseDefinition);track m.value){<option [value]="m.value">{{m.label}}</option>}</select></td>
-       <td><div class="formula-actions"><p-button size="small" [text]="true" [label]="c.formula?'ویرایش محاسبه':'محاسبه پیشرفته'" [disabled]="!editable||hasAggregateConditions(c)" (onClick)="editFormula(c)"/><p-button size="small" [text]="!c.caseDefinition" [label]="c.caseDefinition?c.caseDefinition.branches.length+' شرط':'تعریف شرط'" [disabled]="!editable||c.mode==='countRows'||c.mode==='formula'||hasAggregateConditions(c)" (onClick)="editCase(c)"/></div></td>
+       <td><select class="p-inputtext" [ngModel]="c.reportFieldGuid" (ngModelChange)="changeSource(c,$event)" [disabled]="!editable||hasAggregateConditions(c)||c.mode==='formula'||!!c.transformations?.length" aria-label="فیلد مبنا">@for(g of sources;track g.id){<optgroup [label]="g.label">@for(f of g.fields;track f.guid){<option [value]="f.guid">{{f.sourceLabel}} — {{f.name}}</option>}</optgroup>}</select></td>
+       <td class="expression-cell"><p-button size="small" icon="pi pi-sliders-h" [text]="!c.transformations?.length" [label]="c.transformations?.length?(c.transformations?.length||0)+' تبدیل':'تعریف تبدیل'" [disabled]="!canTransform(c)" (onClick)="editExpression(c)"/>@if(c.transformations?.length){<small>@for(t of c.transformations;track $index){<span>{{transformationLabel(t)}} @if(!$last){ · }</span>}</small>}</td>
+       <td><select class="p-inputtext" [ngModel]="c.mode" (ngModelChange)="changeMode(c,$event)" [disabled]="!editable||hasAggregateConditions(c)" aria-label="محاسبه">@if(c.mode==='formula'){<option value="formula">{{formulaLabel(c)}}</option>}@for(m of availableModes(c.reportFieldGuid,c.caseDefinition,c.transformations??null);track m.value){<option [value]="m.value">{{m.label}}</option>}</select></td>
+       <td><div class="formula-actions"><p-button size="small" [text]="true" [label]="c.formula?'ویرایش محاسبه':'محاسبه پیشرفته'" [disabled]="!editable||hasAggregateConditions(c)||!!c.transformations?.length" (onClick)="editFormula(c)"/><p-button size="small" [text]="!c.caseDefinition" [label]="c.caseDefinition?c.caseDefinition.branches.length+' شرط':'تعریف شرط'" [disabled]="!editable||c.mode==='countRows'||c.mode==='formula'||hasAggregateConditions(c)||!!c.transformations?.length" (onClick)="editCase(c)"/></div></td>
        <td><div class="sort-cell"><select class="p-inputtext" [ngModel]="c.sortDirection??''" (ngModelChange)="setSort(c,$event)" [disabled]="!editable||!canSort(c)" aria-label="جهت مرتب‌سازی"><option value="">بدون ترتیب</option><option value="asc">صعودی</option><option value="desc">نزولی</option></select>
         @if(c.sortDirection){<input pInputText type="number" min="1" max="500" step="1" [ngModel]="c.sortPriority" (ngModelChange)="setPriority(c,$event)" [disabled]="!editable" aria-label="اولویت مرتب‌سازی" title="اولویت؛ عدد کمتر زودتر اعمال می‌شود"/>}</div></td>
        <td>@if(isAggregate(c)){<p-button size="small" [text]="!hasAggregateConditions(c)" [label]="hasAggregateConditions(c)?(c.aggregateConditions?.length||0)+' شرط':'افزودن شرط'" [disabled]="!editable" (onClick)="editAggregate(c)"/>}@else{<small class="not-applicable">—</small>}</td>
@@ -98,5 +99,27 @@
   }
   <small>محاسبه پیشرفته جایگزین نوع محاسبه و مقدار شرطی قبلی این ستون می‌شود. برای حفظ ستون قبلی، ابتدا آن را تکثیر کنید.</small>
   <div class="actions"><p-button label="اعمال محاسبه" icon="pi pi-check" [disabled]="!formulaValid||!editable" (onClick)="applyFormula()"/><p-button label="لغو" severity="secondary" [text]="true" (onClick)="formulaVisible=false"/></div>
+ </div>
+</p-dialog>
+
+<p-dialog [header]="'تبدیل مقدار — '+(expressionColumn?.label||'')" [(visible)]="expressionVisible" [modal]="true" [style]="{width:'min(50rem,96vw)'}">
+ <div class="expression-editor" dir="rtl">
+  <p-panel header="فیلد مبنا"><strong>{{expressionField?.name}}</strong><small> — {{expressionField?.sourceName}}</small></p-panel>
+  <p class="notice">تبدیل‌ها به ترتیب از بالا به پایین اجرا می‌شوند. برای تاریخ شمسی متنی، استخراج از ابتدا با ۴ کاراکتر را انتخاب کنید. تبدیل به عدد اختیاری است؛ مقدار نامعتبر در تبدیل عددی NULL خواهد شد.</p>
+  @for(t of expressionDraft;track $index;let i=$index){
+   <div class="expression-step">
+    <strong>مرحله {{i+1}}</strong>
+    <select class="p-inputtext" [ngModel]="t.function" (ngModelChange)="changeTransformation(i,$event)" aria-label="نوع تبدیل">
+     @for(f of functionsAt(i);track f.id){<option [value]="f.id">{{f.label}}</option>}
+    </select>
+    @if(expressionFunction(t.function);as f){@for(a of f.args;track a.key){<label>{{a.label}}<input pInputText [(ngModel)]="t.arguments[a.key]" [attr.inputmode]="a.kind==='position'?'numeric':'text'" maxlength="256"/></label>}}
+    <div class="actions"><p-button icon="pi pi-arrow-up" size="small" [text]="true" ariaLabel="انتقال تبدیل به بالا" [disabled]="i===0" (onClick)="moveTransformation(i,-1)"/><p-button icon="pi pi-arrow-down" size="small" [text]="true" ariaLabel="انتقال تبدیل به پایین" [disabled]="i===expressionDraft.length-1" (onClick)="moveTransformation(i,1)"/><p-button icon="pi pi-trash" size="small" severity="danger" [text]="true" ariaLabel="حذف تبدیل" (onClick)="removeTransformation(i)"/></div>
+   </div>
+  }
+  <p-button label="افزودن تبدیل" icon="pi pi-plus" [outlined]="true" size="small" [disabled]="expressionDraft.length>=8||!functionsAt(expressionDraft.length).length" (onClick)="addTransformation()"/>
+  <div class="expression-result">نوع نتیجه: <strong>{{expressionTypeLabel(expressionResult)}}</strong></div>
+  @if(!expressionValid){<p class="notice error">ترتیب، پارامترهای تبدیل یا نوع محاسبه سازگار نیست. برای تغییر نوع محاسبه ابتدا ستون را به مقدار اصلی برگردانید.</p>}
+  <small>برای گروه‌بندی، بعد از اعمال تبدیل در ستون، نوع محاسبه را روی گروه‌بندی بگذارید. تغییرات همراه با ذخیره ستون‌ها ثبت می‌شوند.</small>
+  <div class="actions"><p-button label="اعمال تبدیل" icon="pi pi-check" [disabled]="!expressionValid||!editable" (onClick)="applyExpression()"/><p-button label="لغو" severity="secondary" [text]="true" (onClick)="expressionVisible=false"/></div>
  </div>
 </p-dialog>

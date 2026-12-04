@@ -4,7 +4,8 @@ import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
 import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
-import {SourceField,OutputDesign,OutputDesignService,columnsChanged,copyColumns,createColumn,groupSourceFields,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,numericResult,validFormula,isAggregate,setPlainSelection} from './output-design.service';
+import {SourceField,OutputDesign,OutputDesignService,columnsChanged,copyColumns,createColumn,groupSourceFields,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,numericResult,validFormula,isAggregate,setPlainSelection,isPlainColumn} from './output-design.service';
+import {newTransformation,transformedType,normalizeTransformations,allowedFunctions} from './field-expression';
 describe('Independent report output columns',()=>{
     const field:SourceField={guid:'source',fieldGuid:'physical',reportTableGuid:null,sourceName:'Root',name:'Amount',enName:'Amount',fieldType:'int'};
     it('creates independent columns from one source and copies CASE without mutating baseline',()=>{
@@ -88,5 +89,42 @@ describe('RPT-18 plain field selection',()=>{
   const existing=Array.from({length:500},(_,i)=>createColumn(a,String(i),'count'));
   expect(setPlainSelection(existing,[a,b],true,()=> 'new')).toBeNull();
   expect(existing.length).toBe(500);
+ });
+});
+
+describe('RPT-23 transformed output columns',()=>{
+ const field:SourceField={guid:'birth',reportTableGuid:null,sourceName:'پرسنل',name:'تاریخ تولد',fieldType:'text'};
+ it('validates typed chains and normalizes Persian integer arguments',()=>{
+  const left=newTransformation('left');left.arguments['length']='۴';
+  const steps=[left,newTransformation('toInteger')];
+  expect(transformedType('text',steps)).toBe('number');
+  expect(normalizeTransformations(steps)[0].arguments['length']).toBe('4');
+  expect(transformedType('text',[...steps,left])).toBeNull();
+  expect(transformedType('text',[newTransformation('year')])).toBeNull();
+  expect(transformedType('text',[{function:'left',arguments:{length:'4;--'}}])).toBeNull();
+  expect(transformedType('text',[{function:'replace',arguments:{search:'',replacement:'x'}}])).toBeNull();
+  expect(allowedFunctions('number').map(f=>f.id)).toEqual(['toInteger','toDecimal']);
+ });
+ it('keeps transformed columns independent of the plain selection and preserves numeric type',()=>{
+  const year=createColumn(field,'year');year.transformations=[newTransformation('left'),newTransformation('toInteger')];
+  expect(isPlainColumn(year)).toBeFalse();expect(numericResult(year,field)).toBeTrue();
+  const selected=setPlainSelection([year],[field],true,()=> 'raw')!;
+  expect(selected.map(c=>c.guid)).toEqual(['year','raw']);
+  expect(setPlainSelection(selected,[field],false,()=> 'unused')).toEqual([year]);
+  const copy=copyColumns([year]);copy[0].transformations![0].arguments['length']='2';
+  expect(year.transformations[0].arguments['length']).toBe('4');
+ });
+ it('round-trips optional transformations through the existing output API',async()=>{
+  const base='http://127.0.0.1:1006',url=base+'/Report/Report/Designer/Output';
+  TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]});
+  const api=TestBed.inject(OutputDesignService),http=TestBed.inject(HttpTestingController);
+  const old=createColumn(field,'raw'),year=createColumn(field,'year','group');year.transformations=[newTransformation('left')];
+  const columns=[old,year],response:OutputDesign={reportGuid:'report',reportName:'Test',revision:'new',fields:[field],columns,hiddenColumnCount:0};
+  const save=firstValueFrom(api.save('report','old',columns));const put=http.expectOne(url);
+  expect(put.request.body.columns[0].transformations).toBeUndefined();
+  expect(put.request.body.columns[1].transformations[0].arguments.length).toBe('4');
+  put.flush(response);await save;
+  const load=firstValueFrom(api.get('report'));http.expectOne(url+'/report').flush(response);
+  expect((await load).columns[1].transformations).toEqual(year.transformations);http.verify();
  });
 });
