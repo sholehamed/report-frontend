@@ -9991,4 +9991,4 @@ function blobToText(blob: any): Observable<string> {
     });
 }
 
-export interface JoinCondition {side:'src'|'dest';column:string;operator:string;kind:'column'|'value';otherSide:'src'|'dest'|null;otherColumn:string|null;values:string[]|null;}
+export interface JoinCondition {side:'src'|'dest';column:string;operator:string;kind:'column'|'value';otherSide:'src'|'dest'|null;otherColumn:string|null;values:string[]|null;transformations?:{function:string;arguments:Record<string,string>}[]|null;otherTransformations?:{function:string;arguments:Record<string,string>}[]|null;}
