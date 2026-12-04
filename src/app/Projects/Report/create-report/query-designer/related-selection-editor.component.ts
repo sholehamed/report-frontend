@@ -47,7 +47,7 @@ export class RelatedSelectionEditorComponent implements OnInit,OnDestroy{
  addCondition(){if(this.allowed.length&&this.draft.conditions.length<40)this.draft.conditions.push(newCondition(this.allowed.find(f=>f.reportTableGuid===this.node.guid)??this.allowed[0]));}
  changeField(i:number,id:string){const f=this.field(id);if(f)this.draft.conditions[i]=newCondition(f);}
  changeKind(c:RelatedCondition,column:boolean){
-  if(column){const f=this.others(c)[0];if(!f)return;c.otherFieldGuid=f.guid;c.otherTransformations=null;c.values=null;c.operator='eq';}
+  if(column){const candidates=this.others(c);const f=candidates.find(x=>x.fieldType===this.effective(c)?.fieldType)??candidates[0];if(!f)return;c.otherFieldGuid=f.guid;c.otherTransformations=null;c.values=null;c.operator='eq';}
   else{c.otherFieldGuid=null;c.otherTransformations=null;c.operator=valueOps(this.effective(c))[0];c.values=Array(fixedCount(c.operator)).fill('');}
  }
  changeOperator(c:RelatedCondition,op:string){c.operator=op;if(c.otherFieldGuid===null)c.values=Array(fixedCount(op)).fill('');}
