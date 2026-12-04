@@ -4,9 +4,10 @@ import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
 import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
-import {filterPayload,validRuntime,RuntimeFilterDto,ReportFilterService} from './report-filter.service';
+import {filterPayload,validRuntime,RuntimeFilterDto,ReportFilterService,effectiveFilterType,validTransformedRules,allowedOperators,allowedControls,FilterDocument,FilterField} from './report-filter.service';
 import {ReportPreviewService} from '../report-viewer/report-preview.service';
 import {ReportChartService} from '../charts/report-chart.service';
+import {newTransformation} from '../output-design/field-expression';
 describe('Runtime report filters',()=>{
  const defs:RuntimeFilterDto[]=[{definition:{guid:'gender',fieldGuid:'f',label:'Gender',control:'multi',operator:'in',options:[]},fieldType:'number'},{definition:{guid:'date',fieldGuid:'d',label:'Date',control:'range',operator:'between',options:[]},fieldType:'date'}];
  it('keeps zero, omits blank values and blocks incomplete ranges',()=>{expect(filterPayload(defs,{gender:['0'],date:['','']})).toEqual([{filterGuid:'gender',values:['0']}]);expect(validRuntime(defs,{date:['2026-01-01','']})).toBeFalse();});
@@ -32,5 +33,33 @@ describe('Dynamic lookup options',()=>{
   const definitions:RuntimeFilterDto[]=[{definition:{guid:'filter',fieldGuid:'id',label:'واحد',control:'multi',operator:'in',options:[],lookupLabelFieldGuid:'label'},fieldType:'number'}];
   expect(filterPayload(definitions,{filter:['1','2']})).toEqual([{filterGuid:'filter',values:['1','2']}]);
   expect(validRuntime(definitions,{filter:Array.from({length:101},(_,i)=>String(i))})).toBeFalse();http.verify();
+ });
+});
+
+describe('RPT-24 filter transformations',()=>{
+ const field:FilterField={guid:'birth',label:'تاریخ تولد',source:'پرسنل',type:'text'};
+ const steps=[newTransformation('left'),newTransformation('toInteger')];
+ const document:FilterDocument={root:{guid:'root',kind:'group',logic:'and',fieldGuid:null,operator:null,values:null,children:[{guid:'rule',kind:'rule',logic:null,fieldGuid:'birth',operator:'gte',values:['1373'],children:null,transformations:steps}]},filters:[{guid:'year',fieldGuid:'birth',label:'سال',control:'multi',operator:'in',options:[],lookupLabelFieldGuid:'birth',transformations:steps}]};
+ it('uses the transformed type for fixed operators and runtime controls but preserves legacy field types',()=>{
+  expect(effectiveFilterType('guid',undefined)).toBe('guid');
+  expect(effectiveFilterType('boolean',null)).toBe('boolean');
+  expect(effectiveFilterType('text',steps)).toBe('number');
+  expect(allowedOperators('number').some(o=>o.value==='gte')).toBeTrue();
+  expect(allowedControls('number').some(c=>c.value==='range')).toBeTrue();
+  expect(validTransformedRules(document.root,[field])).toBeTrue();
+  const copy=structuredClone(document.root);copy.children![0].operator='contains';
+  expect(validTransformedRules(copy,[field])).toBeFalse();
+  expect(validTransformedRules(document.root,[])).toBeFalse();
+ });
+ it('round-trips saved transformation definitions and sends only values at runtime',async()=>{
+  const base='http://127.0.0.1:1006';TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]});
+  const http=TestBed.inject(HttpTestingController),api=TestBed.inject(ReportFilterService),url=base+'/Report/Report/Designer/Filters';
+  const save=firstValueFrom(api.save('report','old',document));
+  const req=http.expectOne(url);expect(req.request.body.document).toEqual(document);
+  const response={revision:'new',document,fields:[field]};req.flush(response);await save;
+  const load=firstValueFrom(api.design('report'));http.expectOne(url+'/report').flush(response);
+  expect((await load).document.filters[0].transformations).toEqual(steps);
+  expect(filterPayload([{definition:document.filters[0],fieldType:'number'}],{year:['1373']})).toEqual([{filterGuid:'year',values:['1373']}]);
+  http.verify();
  });
 });
