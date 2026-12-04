@@ -8,6 +8,7 @@
 }@else{
  <div class="rule">
   <label>فیلد<select class="p-inputtext" [ngModel]="node.fieldGuid" (ngModelChange)="changeField($event)" [disabled]="disabled">@for(f of fields;track f.guid){<option [value]="f.guid">{{f.label}} — {{f.source}}</option>}</select></label>
+  <app-filter-expression [type]="field?.type??'other'" [label]="field?.label??''" [steps]="node.transformations" [disabled]="disabled||!!legacy" (applied)="applyTransformations($event)"/>
   <label>عملگر<select class="p-inputtext" [ngModel]="node.operator" (ngModelChange)="changeOperator($event)" [disabled]="disabled">@if(legacy){<option [value]="node.operator">شرط قبلی</option>}@for(o of options;track o.value){<option [value]="o.value">{{o.label}}</option>}</select></label>
   @if(count>0){<label>{{count===2?'از مقدار':'مقدار'}}<input pInputText [type]="inputType" [ngModel]="node.values?.[0]" (ngModelChange)="setValue(0,$event)" [disabled]="disabled" maxlength="256"/></label>}
   @if(count===2){<label>تا مقدار<input pInputText [type]="inputType" [ngModel]="node.values?.[1]" (ngModelChange)="setValue(1,$event)" [disabled]="disabled" maxlength="256"/></label>}
