@@ -1,6 +1,7 @@
 import {Injectable,Inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
+import {FieldTransformation,transformedType} from './field-expression';
 import {DiagramNode} from '../query-designer/semantic-source.service';
 export type OutputMode='raw'|'group'|'sum'|'avg'|'count'|'countDistinct'|'countRows'|'min'|'max'|'formula';
 export interface CaseBranch {operator:string;value:string|null;then:string}
@@ -25,11 +26,12 @@ export const formulaKinds:{value:FormulaKind;label:string;description:string}[]=
 export const conditionalFormula=(kind:FormulaKind)=>['countWhere','sumWhere','percentWhere'].includes(kind);
 export const aggregateFormula=(kind:FormulaKind)=>conditionalFormula(kind)||['ratio','percentRatio'].includes(kind);
 export const needsNumericPrimary=(kind:FormulaKind)=>!['countWhere','percentWhere'].includes(kind);
-export interface OutputColumn {guid:string;reportFieldGuid:string;mode:OutputMode;label:string;caseDefinition:FieldCase|null;sortDirection?:SortDirection|null;sortPriority?:number|null;aggregateConditions?:AggregateCondition[]|null;formula?:ReportFormula|null}
+export interface OutputColumn {guid:string;reportFieldGuid:string;mode:OutputMode;label:string;caseDefinition:FieldCase|null;sortDirection?:SortDirection|null;sortPriority?:number|null;aggregateConditions?:AggregateCondition[]|null;formula?:ReportFormula|null;transformations?:FieldTransformation[]|null}
 export interface OutputDesign {reportGuid:string;reportName:string;revision:string;fields:SourceField[];columns:OutputColumn[];hiddenColumnCount:number;nodes?:DiagramNode[]}
 export const isAggregate=(column:OutputColumn)=>column.mode==='formula'?!!column.formula&&aggregateFormula(column.formula.kind):!['raw','group'].includes(column.mode);
-export const numericResult=(column:OutputColumn,field?:SourceField)=>['count','countDistinct','countRows','sum','avg','formula'].includes(column.mode)||(!column.caseDefinition&&!!field&&(field.fieldType==='number'||/^(tinyint|smallint|int|bigint|decimal|numeric|money|smallmoney|real|float)$/i.test(field.fieldType.split('(')[0])));
-export const sortableResult=(column:OutputColumn,field?:SourceField)=>column.mode==='formula'||isAggregate(column)||!!column.caseDefinition||!!field&&field.fieldType!=='other';
+export const isPlainColumn=(column:OutputColumn)=>column.mode==='raw'&&!column.caseDefinition&&!column.transformations?.length;
+export const numericResult=(column:OutputColumn,field?:SourceField)=>['count','countDistinct','countRows','sum','avg','formula'].includes(column.mode)||(!column.caseDefinition&&!!field&&transformedType(field.fieldType,column.transformations)==='number');
+export const sortableResult=(column:OutputColumn,field?:SourceField)=>column.mode==='formula'||isAggregate(column)||!!column.caseDefinition||!!field&&(column.transformations?.length?transformedType(field.fieldType,column.transformations)!==null:field.fieldType!=='other');
 export function nextSortPriority(columns:OutputColumn[]){
     const used=new Set(columns.filter(c=>c.sortDirection).map(c=>c.sortPriority));
     for(let i=1;i<=500;i++)if(!used.has(i))return i;
@@ -93,7 +95,7 @@ export class OutputDesignService {
 // Bulk plain selection is atomic; computed and conditional columns are never removed.
 export function setPlainSelection(columns:OutputColumn[],fields:SourceField[],checked:boolean,newId:()=>string):OutputColumn[]|null{
  const unique=[...new Map(fields.map(f=>[f.guid,f])).values()];const ids=new Set(unique.map(f=>f.guid));
- const plain=(c:OutputColumn)=>c.mode==='raw'&&!c.caseDefinition;
+ const plain=isPlainColumn;
  if(!checked)return columns.filter(c=>!ids.has(c.reportFieldGuid)||!plain(c));
  const missing=unique.filter(f=>!columns.some(c=>c.reportFieldGuid===f.guid&&plain(c)));
  if(columns.length+missing.length>500)return null;
