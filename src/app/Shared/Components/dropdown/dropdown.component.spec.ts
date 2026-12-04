@@ -50,6 +50,28 @@ describe('RPT-26 shared dropdown controlled mode',()=>{
   expect(option).toBeDefined();option?.click();await render(f);
   expect(h.value).toBeFalse();expect(h.events).toEqual([false]);
  });
+ it('keeps the selected label and arrow in one horizontal row in a narrow RTL grid',async()=>{
+  const f=TestBed.createComponent(Host),h=f.componentInstance;
+  h.options=[{value:'a',label:'پرسنل — نام خانوادگی'},{value:'b',label:'مقدار اصلی'}];
+  h.value='a';
+  (f.nativeElement as HTMLElement).style.cssText='display:block;width:180px;direction:rtl';
+  await render(f);
+  const control=f.nativeElement.querySelector('p-dropdown') as HTMLElement;
+  const label=control.querySelector('.p-select-label, .p-dropdown-label') as HTMLElement;
+  const arrow=control.querySelector('.p-select-dropdown, .p-dropdown-trigger') as HTMLElement;
+  expect(label).not.toBeNull();expect(arrow).not.toBeNull();
+  expect(getComputedStyle(control).display).toBe('flex');
+  expect(getComputedStyle(label).whiteSpace).toBe('nowrap');
+  expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
+  const bounds=control.getBoundingClientRect(), l=label.getBoundingClientRect(), a=arrow.getBoundingClientRect();
+  expect(l.width).toBeGreaterThan(40);
+  expect(Math.abs((l.top+l.bottom)/2-(a.top+a.bottom)/2)).toBeLessThan(3);
+  expect(l.left).toBeGreaterThanOrEqual(bounds.left-1);
+  expect(a.left).toBeGreaterThanOrEqual(bounds.left-1);
+  expect(l.right).toBeLessThanOrEqual(bounds.right+1);
+  expect(a.right).toBeLessThanOrEqual(bounds.right+1);
+  expect(h.value).toBe('a');expect(h.events).toEqual([]);
+ });
  it('does not emit on asynchronous option refresh or external model reset',async()=>{
   const f=TestBed.createComponent(Host),h=f.componentInstance;
   h.value='a';await render(f);
