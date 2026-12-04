@@ -23,7 +23,7 @@
        <td><select class="p-inputtext" [ngModel]="c.reportFieldGuid" (ngModelChange)="changeSource(c,$event)" [disabled]="!editable||hasAggregateConditions(c)||c.mode==='formula'||!!c.transformations?.length" aria-label="فیلد مبنا">@for(g of sources;track g.id){<optgroup [label]="g.label">@for(f of g.fields;track f.guid){<option [value]="f.guid">{{f.sourceLabel}} — {{f.name}}</option>}</optgroup>}</select></td>
        <td class="expression-cell"><p-button size="small" icon="pi pi-sliders-h" [text]="!c.transformations?.length" [label]="c.transformations?.length?(c.transformations?.length||0)+' تبدیل':'تعریف تبدیل'" [disabled]="!canTransform(c)" (onClick)="editExpression(c)"/>@if(c.transformations?.length){<small>@for(t of c.transformations;track $index){<span>{{transformationLabel(t)}} @if(!$last){ · }</span>}</small>}</td>
        <td><select class="p-inputtext" [ngModel]="c.mode" (ngModelChange)="changeMode(c,$event)" [disabled]="!editable||hasAggregateConditions(c)" aria-label="محاسبه">@if(c.mode==='formula'){<option value="formula">{{formulaLabel(c)}}</option>}@for(m of availableModes(c.reportFieldGuid,c.caseDefinition,c.transformations??null);track m.value){<option [value]="m.value">{{m.label}}</option>}</select></td>
-       <td><div class="formula-actions"><p-button size="small" [text]="true" [label]="c.formula?'ویرایش محاسبه':'محاسبه پیشرفته'" [disabled]="!editable||hasAggregateConditions(c)||!!c.transformations?.length" (onClick)="editFormula(c)"/><p-button size="small" [text]="!c.caseDefinition" [label]="c.caseDefinition?c.caseDefinition.branches.length+' شرط':'تعریف شرط'" [disabled]="!editable||c.mode==='countRows'||c.mode==='formula'||hasAggregateConditions(c)||!!c.transformations?.length" (onClick)="editCase(c)"/></div></td>
+       <td><div class="formula-actions"><p-button size="small" [text]="true" [label]="c.formula?'ویرایش محاسبه':'محاسبه پیشرفته'" [disabled]="!editable||hasAggregateConditions(c)" (onClick)="editFormula(c)"/><p-button size="small" [text]="!c.caseDefinition" [label]="c.caseDefinition?c.caseDefinition.branches.length+' شرط':'تعریف شرط'" [disabled]="!editable||c.mode==='countRows'||c.mode==='formula'||hasAggregateConditions(c)" (onClick)="editCase(c)"/></div></td>
        <td><div class="sort-cell"><select class="p-inputtext" [ngModel]="c.sortDirection??''" (ngModelChange)="setSort(c,$event)" [disabled]="!editable||!canSort(c)" aria-label="جهت مرتب‌سازی"><option value="">بدون ترتیب</option><option value="asc">صعودی</option><option value="desc">نزولی</option></select>
         @if(c.sortDirection){<input pInputText type="number" min="1" max="500" step="1" [ngModel]="c.sortPriority" (ngModelChange)="setPriority(c,$event)" [disabled]="!editable" aria-label="اولویت مرتب‌سازی" title="اولویت؛ عدد کمتر زودتر اعمال می‌شود"/>}</div></td>
        <td>@if(isAggregate(c)){<p-button size="small" [text]="!hasAggregateConditions(c)" [label]="hasAggregateConditions(c)?(c.aggregateConditions?.length||0)+' شرط':'افزودن شرط'" [disabled]="!editable" (onClick)="editAggregate(c)"/>}@else{<small class="not-applicable">—</small>}</td>
@@ -38,10 +38,10 @@
 </div></p-panel>
 <p-dialog [header]="'مقدار شرطی — '+(editing?.label||'')" [(visible)]="caseVisible" [modal]="true" [style]="{width:'min(55rem,96vw)'}">
     <div class="case-editor" dir="rtl">
-        <p>فیلد مبنا: <strong>{{field(editing?.reportFieldGuid||'')?.name}}</strong> — {{field(editing?.reportFieldGuid||'')?.sourceName}}. اولین شرط برقرار، مقدار متنی خروجی را تعیین می‌کند.</p>
+        <p>فیلد مبنا: <strong>{{field(editing?.reportFieldGuid||'')?.name}}</strong> — {{field(editing?.reportFieldGuid||'')?.sourceName}}. اولین شرط برقرار، مقدار متنی خروجی را تعیین می‌کند. در صورت تعریف تبدیل، مقایسه بر اساس نتیجه تبدیل انجام می‌شود.</p>
         @for(branch of caseDraft.branches;track $index;let i=$index){
             <div class="case-branch"><span class="branch-index">شرط {{i+1}}</span>
-                <select class="p-inputtext" [(ngModel)]="branch.operator" aria-label="عملگر شرط">@for(o of operators;track o.value){<option [value]="o.value">{{o.label}}</option>}</select>
+                <select class="p-inputtext" [(ngModel)]="branch.operator" aria-label="عملگر شرط">@for(o of caseOperators;track o.value){<option [value]="o.value">{{o.label}}</option>}</select>
                 <input pInputText [(ngModel)]="branch.value" placeholder="مقدار مقایسه" aria-label="مقدار مقایسه" maxlength="256" [disabled]="branch.operator==='isNull'||branch.operator==='isNotNull'"/>
                 <input pInputText [(ngModel)]="branch.then" placeholder="مقدار خروجی" aria-label="خروجی شرط" maxlength="256"/>
                 <p-button icon="pi pi-trash" severity="danger" [text]="true" [disabled]="caseDraft.branches.length===1" ariaLabel="حذف شرط" (onClick)="removeBranch(i)"/>
@@ -80,17 +80,20 @@
  <div class="formula-editor" dir="rtl">
   <label>نوع محاسبه<select class="p-inputtext" [ngModel]="formulaDraft.kind" (ngModelChange)="changeFormulaKind($event)">@for(k of formulaKinds;track k.value){<option [value]="k.value">{{k.label}}</option>}</select></label>
   <p>{{formulaDescription}}</p>
-  <label>فیلد مبنا<select class="p-inputtext" [(ngModel)]="formulaPrimary"><option value="">انتخاب فیلد</option>@for(f of formulaPrimaryFields;track f.guid){<option [value]="f.guid">{{f.sourceName}} — {{f.name}}</option>}</select></label>
+  <label>فیلد مبنا<select class="p-inputtext" [ngModel]="formulaPrimary" (ngModelChange)="changeFormulaPrimary($event)"><option value="">انتخاب فیلد</option>@for(f of formulaPrimaryFields;track f.guid){<option [value]="f.guid">{{f.sourceName}} — {{f.name}}</option>}</select></label>
+  <app-filter-expression [type]="field(formulaPrimary)?.fieldType??'other'" [label]="field(formulaPrimary)?.name??''" [steps]="formulaDraft.primaryTransformations" [disabled]="!editable||!formulaPrimary" (applied)="formulaDraft.primaryTransformations=$event"/>
   @if(!formulaConditional){
-   <label>فیلد دوم<select class="p-inputtext" [(ngModel)]="formulaDraft.otherFieldGuid"><option [ngValue]="null">انتخاب فیلد عددی</option>@for(f of formulaNumericFields;track f.guid){<option [ngValue]="f.guid">{{f.sourceName}} — {{f.name}}</option>}</select></label>
+   <label>فیلد دوم<select class="p-inputtext" [ngModel]="formulaDraft.otherFieldGuid" (ngModelChange)="changeFormulaOther($event)"><option [ngValue]="null">انتخاب فیلد (نتیجه باید عددی باشد)</option>@for(f of formulaNumericFields;track f.guid){<option [ngValue]="f.guid">{{f.sourceName}} — {{f.name}}</option>}</select></label>
+   <app-filter-expression [type]="field(formulaDraft.otherFieldGuid??'')?.fieldType??'other'" [label]="field(formulaDraft.otherFieldGuid??'')?.name??''" [steps]="formulaDraft.otherTransformations" [disabled]="!editable||!formulaDraft.otherFieldGuid" (applied)="formulaDraft.otherTransformations=$event"/>
    <small>در صورت صفر بودن مخرج، نتیجه بدون مقدار است.</small>
   }@else{
    <strong>شروط انتخاب موارد</strong><small>همه شروط باید برقرار باشند. فیلد شرط می‌تواند از منبع دیگری باشد.</small>
    @for(a of formulaDraft.conditions;track $index;let i=$index){
     <div class="formula-condition">
      <select class="p-inputtext" [ngModel]="a.fieldGuid" (ngModelChange)="changeFormulaField(a,$event)" aria-label="فیلد شرط">@for(g of sources;track g.id){<optgroup [label]="g.label">@for(f of g.fields;track f.guid){<option [value]="f.guid">{{f.name}}</option>}</optgroup>}</select>
+     <app-filter-expression [type]="field(a.fieldGuid)?.fieldType??'other'" [label]="field(a.fieldGuid)?.name??''" [steps]="a.transformations" [disabled]="!editable" (applied)="applyFormulaCondition(a,$event)"/>
      <select class="p-inputtext" [ngModel]="a.operator" (ngModelChange)="changeFormulaOperator(a,$event)" aria-label="عملگر">@for(o of formulaChoices(a);track o.value){<option [value]="o.value">{{o.label}}</option>}</select>
-     @if(a.values.length){<input pInputText [type]="field(a.fieldGuid)?.fieldType==='date'?'date':'text'" [ngModel]="a.values[0]" (ngModelChange)="setFormulaValue(a,0,$event)" aria-label="مقدار شرط" placeholder="مقدار شرط" maxlength="256"/>}
+     @if(a.values.length){<input pInputText [type]="formulaConditionField(a)?.fieldType==='date'?'date':'text'" [ngModel]="a.values[0]" (ngModelChange)="setFormulaValue(a,0,$event)" aria-label="مقدار شرط" placeholder="مقدار شرط" maxlength="256"/>}
      @if(a.values.length===2){<input pInputText [type]="field(a.fieldGuid)?.fieldType==='date'?'date':'text'" [ngModel]="a.values[1]" (ngModelChange)="setFormulaValue(a,1,$event)" aria-label="انتهای بازه" maxlength="256"/>}
      <p-button icon="pi pi-trash" severity="danger" [text]="true" ariaLabel="حذف شرط" (onClick)="removeFormulaCondition(i)"/>
     </div>
