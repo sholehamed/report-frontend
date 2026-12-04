@@ -93,8 +93,8 @@
      <select class="p-inputtext" [ngModel]="a.fieldGuid" (ngModelChange)="changeFormulaField(a,$event)" aria-label="فیلد شرط">@for(g of sources;track g.id){<optgroup [label]="g.label">@for(f of g.fields;track f.guid){<option [value]="f.guid">{{f.name}}</option>}</optgroup>}</select>
      <app-filter-expression [type]="field(a.fieldGuid)?.fieldType??'other'" [label]="field(a.fieldGuid)?.name??''" [steps]="a.transformations" [disabled]="!editable" (applied)="applyFormulaCondition(a,$event)"/>
      <select class="p-inputtext" [ngModel]="a.operator" (ngModelChange)="changeFormulaOperator(a,$event)" aria-label="عملگر">@for(o of formulaChoices(a);track o.value){<option [value]="o.value">{{o.label}}</option>}</select>
-     @if(a.values.length){<input pInputText [type]="formulaConditionField(a)?.fieldType==='date'?'date':'text'" [ngModel]="a.values[0]" (ngModelChange)="setFormulaValue(a,0,$event)" aria-label="مقدار شرط" placeholder="مقدار شرط" maxlength="256"/>}
-     @if(a.values.length===2){<input pInputText [type]="field(a.fieldGuid)?.fieldType==='date'?'date':'text'" [ngModel]="a.values[1]" (ngModelChange)="setFormulaValue(a,1,$event)" aria-label="انتهای بازه" maxlength="256"/>}
+     @if(a.values.length){<input pInputText [type]="formulaInputType(a)" [ngModel]="a.values[0]" (ngModelChange)="setFormulaValue(a,0,$event)" aria-label="مقدار شرط" placeholder="مقدار شرط" maxlength="256"/>}
+     @if(a.values.length===2){<input pInputText [type]="formulaInputType(a)" [ngModel]="a.values[1]" (ngModelChange)="setFormulaValue(a,1,$event)" aria-label="انتهای بازه" maxlength="256"/>}
      <p-button icon="pi pi-trash" severity="danger" [text]="true" ariaLabel="حذف شرط" (onClick)="removeFormulaCondition(i)"/>
     </div>
    }
