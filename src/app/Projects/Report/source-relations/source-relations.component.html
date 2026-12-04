@@ -29,11 +29,13 @@
                 <div class="condition-row">
                     <span class="and-label">AND</span>
                     <label>طرف شرط<select class="p-inputtext" [ngModel]="c.side" (ngModelChange)="changeSide(c,$event)" [disabled]="loading||saving"><option value="src">منبع اول</option><option value="dest">منبع دوم</option></select></label>
-                    <label>ستون<select class="p-inputtext" [(ngModel)]="c.column" [disabled]="loading||saving||src.loading||dest.loading"><option value="">انتخاب ستون</option>@for(f of columnsFor(c.side);track f.columnName){<option [value]="f.columnName">{{f.columnName}} ({{f.dataType}})</option>}</select></label>
+                    <label>ستون<select class="p-inputtext" [ngModel]="c.column" (ngModelChange)="changeColumn(c,$event)" [disabled]="loading||saving||src.loading||dest.loading"><option value="">انتخاب ستون</option>@for(f of columnsFor(c.side);track f.columnName){<option [value]="f.columnName">{{f.columnName}} ({{f.dataType}})</option>}</select></label>
+                    <app-filter-expression [type]="columnType(c.side,c.column)" [label]="c.column" [steps]="c.transformations" [disabled]="loading||saving||!c.column" (applied)="applyTransform(c,$event)"/>
                     <label>نوع مقایسه<select class="p-inputtext" [ngModel]="c.kind" (ngModelChange)="changeKind(c,$event)" [disabled]="loading||saving"><option value="value">مقدار ثابت</option><option value="column">ستون طرف دیگر</option></select></label>
                     <label>عملگر<select class="p-inputtext" [ngModel]="c.operator" (ngModelChange)="changeOperator(c,$event)" [disabled]="loading||saving">@for(o of operatorsFor(c);track o.id){<option [value]="o.id">{{o.label}}</option>}</select></label>
                     @if(c.kind==='column'){
-                        <label>ستون {{c.otherSide==='src'?'منبع اول':'منبع دوم'}}<select class="p-inputtext" [(ngModel)]="c.otherColumn" [disabled]="loading||saving||src.loading||dest.loading"><option value="">انتخاب ستون</option>@for(f of columnsFor(c.otherSide==='src'?'src':'dest');track f.columnName){<option [value]="f.columnName">{{f.columnName}} ({{f.dataType}})</option>}</select></label>
+                        <label>ستون {{c.otherSide==='src'?'منبع اول':'منبع دوم'}}<select class="p-inputtext" [ngModel]="c.otherColumn" (ngModelChange)="changeColumn(c,$event,true)" [disabled]="loading||saving||src.loading||dest.loading"><option value="">انتخاب ستون</option>@for(f of columnsFor(c.otherSide==='src'?'src':'dest');track f.columnName){<option [value]="f.columnName">{{f.columnName}} ({{f.dataType}})</option>}</select></label>
+                        <app-filter-expression [type]="columnType(c.otherSide,c.otherColumn)" [label]="c.otherColumn??''" [steps]="c.otherTransformations" [disabled]="loading||saving||!c.otherColumn" (applied)="applyTransform(c,$event,true)"/>
                     }@else if(c.operator!=='isNull'&&c.operator!=='isNotNull'){
                         <label>مقدار ثابت<input pInputText [ngModel]="c.values?.[0]??''" (ngModelChange)="setValue(c,$event)" maxlength="256" placeholder="مثلاً 10" [disabled]="loading||saving"/></label>
                     }

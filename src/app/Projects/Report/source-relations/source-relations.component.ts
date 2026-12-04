@@ -7,11 +7,13 @@ import {firstValueFrom} from 'rxjs';
 import {SqlDatabaseClient,SqlDatabaseFindAllDTO,TableClient,TableFindAllDTO,TableRelationClient,TableRelationFindAllDTO,CreateTableRelationCommand,UpdateTableRelationCommand,JoinCondition} from '../../../Services/Report-client';
 import {SourceMetadataService,SourceColumn} from '../Table/source-metadata.service';
 
+import {FilterExpressionComponent} from '../create-report/filters/filter-expression.component';
+import {FieldTransformation,transformedType} from '../create-report/output-design/field-expression';
 import {newJoinCondition,joinOperators,setJoinKind,setJoinSide,setJoinOperator,completeJoinCondition,describeJoinCondition} from './join-condition.model';
 
 interface Side {catalog:string;table:string;key:string;tables:TableFindAllDTO[];columns:SourceColumn[];loading:boolean;version:number;error:string}
 const blank=():Side=>({catalog:'',table:'',key:'',tables:[],columns:[],loading:false,version:0,error:''});
-@Component({selector:'app-source-relations',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule],
+@Component({selector:'app-source-relations',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule,FilterExpressionComponent],
 providers:[SqlDatabaseClient,TableClient,TableRelationClient],templateUrl:'./source-relations.component.html',styleUrl:'./source-relations.component.scss'})
 export class SourceRelationsComponent implements OnInit {
     catalogs:SqlDatabaseFindAllDTO[]=[];relations:TableRelationFindAllDTO[]=[];
@@ -25,8 +27,19 @@ export class SourceRelationsComponent implements OnInit {
     readonly changeOperator=setJoinOperator;
     readonly describe=describeJoinCondition;
     get samePrimary(){return !!this.original&&this.original.src===this.src.table&&this.original.dest===this.dest.table&&this.original.srcKey===this.src.key&&this.original.destKey===this.dest.key;}
-    get conditionReady(){return this.conditions.every(c=>completeJoinCondition(c,this.src.columns.map(f=>f.columnName),this.dest.columns.map(f=>f.columnName)));}
+    get conditionReady(){return this.conditions.every(c=>completeJoinCondition(c,this.src.columns.map(f=>f.columnName),this.dest.columns.map(f=>f.columnName))&&this.expressionReady(c));}
     columnsFor(side:'src'|'dest'){return side==='src'?this.src.columns:this.dest.columns;}
+    columnType(side:'src'|'dest'|null,column:string|null){return this.columnsFor(side==='src'?'src':'dest').find(f=>f.columnName===column)?.dataType??'other';}
+    expressionReady(c:JoinCondition){
+        if(!c.transformations?.length&&!c.otherTransformations?.length)return true;
+        const left=transformedType(this.columnType(c.side,c.column),c.transformations);
+        const right=transformedType(this.columnType(c.otherSide,c.otherColumn),c.otherTransformations);
+        if(!left||left==='other')return false;
+        if(c.kind==='column'&&left!==right)return false;
+        return ['eq','ne','isNull','isNotNull'].includes(c.operator)||left==='number'||left==='date';
+    }
+    changeColumn(c:JoinCondition,column:string,other=false){if(other){c.otherColumn=column;c.otherTransformations=null;}else{c.column=column;c.transformations=null;}}
+    applyTransform(c:JoinCondition,steps:FieldTransformation[]|null,other=false){if(other)c.otherTransformations=steps;else c.transformations=steps;this.changeOperator(c,'eq');}
     addCondition(){if(this.conditions.length<40)this.conditions.push(newJoinCondition());}
     removeCondition(i:number){this.conditions.splice(i,1);}
     operatorsFor(c:JoinCondition){return this.operators.filter(o=>c.kind==='value'||!['isNull','isNotNull'].includes(o.id));}

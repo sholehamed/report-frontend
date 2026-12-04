@@ -54,3 +54,9 @@ export function normalizeTransformations(steps:FieldTransformation[]):FieldTrans
 }
 export const transformationLabel=(step:FieldTransformation)=>expressionFunction(step.function)?.label??'تبدیل نامعتبر';
 export const expressionTypeLabel=(t:ExpressionType|null)=>t==='text'?'متنی':t==='number'?'عددی':t==='date'?'تاریخ':t==='other'?'سایر':'نامعتبر';
+
+// Keep semantic identifier/boolean types when no transformation is present.
+export function effectiveSourceField<T extends {fieldType:string}>(field:T|undefined,steps:FieldTransformation[]|null|undefined):T|undefined{
+ if(!field||!steps?.length)return field;
+ const type=transformedType(field.fieldType,steps);return type===null?undefined:{...field,fieldType:type};
+}

@@ -4,7 +4,7 @@ import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
 import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
-import {SourceField,OutputDesign,OutputDesignService,columnsChanged,copyColumns,createColumn,groupSourceFields,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,numericResult,validFormula,isAggregate,setPlainSelection,isPlainColumn} from './output-design.service';
+import {SourceField,OutputDesign,OutputDesignService,columnsChanged,copyColumns,createColumn,groupSourceFields,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,numericResult,validFormula,isAggregate,setPlainSelection,isPlainColumn,changeFormulaKindDraft,formulaConditionInputType} from './output-design.service';
 import {newTransformation,transformedType,normalizeTransformations,allowedFunctions} from './field-expression';
 describe('Independent report output columns',()=>{
     const field:SourceField={guid:'source',fieldGuid:'physical',reportTableGuid:null,sourceName:'Root',name:'Amount',enName:'Amount',fieldType:'int'};
@@ -126,5 +126,37 @@ describe('RPT-23 transformed output columns',()=>{
   put.flush(response);await save;
   const load=firstValueFrom(api.get('report'));http.expectOne(url+'/report').flush(response);
   expect((await load).columns[1].transformations).toEqual(year.transformations);http.verify();
+ });
+});
+
+describe('RPT-25 advanced transformed formula inputs',()=>{
+ const source:SourceField={guid:'birth',reportTableGuid:null,sourceName:'پرسنل',name:'سال',fieldType:'text'};
+ const other:SourceField={...source,guid:'other'};
+ const c=createColumn(source,'formula');c.mode='formula';
+ it('checks numeric operands after conversion and conditional dependencies',()=>{
+  const number=newTransformation('toInteger');
+  c.formula={kind:'divide',otherFieldGuid:'other',conditions:[],primaryTransformations:[number],otherTransformations:[number]};
+  expect(validFormula(c.formula,source,[source,other])).toBeTrue();
+  expect(validFormula({...c.formula,otherTransformations:null},source,[source,other])).toBeFalse();
+  c.formula={kind:'countWhere',otherFieldGuid:null,conditions:[{fieldGuid:'other',operator:'gte',values:['1373'],transformations:[newTransformation('left'),number]}]};
+  expect(validFormula(c.formula,source,[source,other])).toBeTrue();
+  expect(validFormula(c.formula,source,[source])).toBeFalse();
+  expect(validFormula({...c.formula,conditions:[{...c.formula.conditions[0],operator:'contains'}]},source,[source,other])).toBeFalse();
+ });
+});
+
+describe('RPT-25 review: formula draft stability',()=>{
+ const field:SourceField={guid:'date',reportTableGuid:null,sourceName:'پرسنل',name:'تاریخ',fieldType:'date'};
+ it('uses the transformed type for both bounds of the date-part range',()=>{
+  const condition={fieldGuid:'date',operator:'between',values:['2020','2026'],transformations:[newTransformation('year')]};
+  expect(formulaConditionInputType(field,condition)).toBe('text');
+  expect(formulaConditionInputType(field,{...condition,transformations:[]})).toBe('date');
+ });
+ it('retains the independent primary conversion when changing calculation kind',()=>{
+  const formula={kind:'countWhere' as const,otherFieldGuid:null,conditions:[],primaryTransformations:[newTransformation('year')]};
+  const next=changeFormulaKindDraft(formula,'sumWhere');
+  expect(next.primaryTransformations).toEqual(formula.primaryTransformations);
+  expect(next.primaryTransformations).not.toBe(formula.primaryTransformations);
+  expect(next.kind).toBe('sumWhere');
  });
 });

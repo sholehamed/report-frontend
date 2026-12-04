@@ -1,7 +1,8 @@
+import {FieldTransformation,effectiveSourceField} from '../output-design/field-expression';
 import type {SourceField} from '../output-design/output-design.service';
 import {normalizeNumber} from '../output-design/output-design.service';
-export interface RelatedSort {fieldGuid:string;direction:'asc'|'desc'}
-export interface RelatedCondition {fieldGuid:string;operator:string;otherFieldGuid:string|null;values:string[]|null}
+export interface RelatedSort {fieldGuid:string;direction:'asc'|'desc';transformations?:FieldTransformation[]|null}
+export interface RelatedCondition {fieldGuid:string;operator:string;otherFieldGuid:string|null;values:string[]|null;transformations?:FieldTransformation[]|null;otherTransformations?:FieldTransformation[]|null}
 export interface RelatedSelection {limit:number|null;sort:RelatedSort[];conditions:RelatedCondition[]}
 export interface RelatedSelectionDto {revision:string;selection:RelatedSelection}
 export interface RelatedSummary {limit:number|null;conditionCount:number}
@@ -37,10 +38,11 @@ function validValue(f:SourceField,v:string):boolean{
 export function validSelection(doc:RelatedSelection,fields:SourceField[],root:string,src:string,dest:string):boolean{
  const allowed=relationFields(fields,root,src,dest);const sort=sortableFields(allowed,root,dest);
  if(doc.limit!==null&&(!Number.isInteger(doc.limit)||doc.limit<1||doc.limit>1000||!doc.sort.length)||doc.limit===null&&doc.sort.length>0||doc.sort.length>10||doc.conditions.length>40)return false;
- if(new Set(doc.sort.map(s=>s.fieldGuid)).size!==doc.sort.length||doc.sort.some(s=>!sort.some(f=>f.guid===s.fieldGuid)||!['asc','desc'].includes(s.direction)))return false;
+ if(new Set(doc.sort.map(s=>s.fieldGuid)).size!==doc.sort.length||doc.sort.some(s=>!sort.some(f=>f.guid===s.fieldGuid)||!['asc','desc'].includes(s.direction)||!effectiveSourceField(sort.find(f=>f.guid===s.fieldGuid),s.transformations)))return false;
  return doc.conditions.every(c=>{
-  const f=allowed.find(x=>x.guid===c.fieldGuid);if(!f)return false;
-  if(c.otherFieldGuid!==null)return otherFields(allowed,f,root).some(x=>x.guid===c.otherFieldGuid)&&columnOps(f).includes(c.operator)&&!c.values?.length;
+  const f=effectiveSourceField(allowed.find(x=>x.guid===c.fieldGuid),c.transformations);if(!f)return false;
+  if(c.otherFieldGuid!==null){const other=effectiveSourceField(allowed.find(x=>x.guid===c.otherFieldGuid),c.otherTransformations);return !!other&&otherFields([other],f,root).length>0&&columnOps(f).includes(c.operator)&&!c.values?.length;}
+  if(c.otherTransformations?.length)return false;
   if(!valueOps(f).includes(c.operator)||!c.values)return false;
   if(c.operator==='in'?(c.values.length<1||c.values.length>100):c.values.length!==fixedCount(c.operator))return false;
   if(!c.values.every(v=>validValue(f,v)))return false;
@@ -48,7 +50,7 @@ export function validSelection(doc:RelatedSelection,fields:SourceField[],root:st
  });
 }
 export function selectionPayload(doc:RelatedSelection,fields:SourceField[]):RelatedSelection{
- return {limit:doc.limit,sort:doc.sort.map(s=>({...s})),conditions:doc.conditions.map(c=>({...c,values:c.otherFieldGuid!==null?null:(c.values??[]).map(v=>{const f=fields.find(x=>x.guid===c.fieldGuid);return f?norm(f,v):v;})}))};
+ return {limit:doc.limit,sort:doc.sort.map(s=>({...s})),conditions:doc.conditions.map(c=>({...c,values:c.otherFieldGuid!==null?null:(c.values??[]).map(v=>{const f=effectiveSourceField(fields.find(x=>x.guid===c.fieldGuid),c.transformations);return f?norm(f,v):v;})}))};
 }
 export function selectionLabel(mode:'inner'|'left',summary?:RelatedSummary):string{
  const type=mode==='left'?'حفظ مبدا':'فقط مرتبط';

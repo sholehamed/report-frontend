@@ -1,7 +1,7 @@
 import {Injectable,Inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
-import {FieldTransformation,transformedType} from './field-expression';
+import {FieldTransformation,transformedType,effectiveSourceField} from './field-expression';
 import {DiagramNode} from '../query-designer/semantic-source.service';
 export type OutputMode='raw'|'group'|'sum'|'avg'|'count'|'countDistinct'|'countRows'|'min'|'max'|'formula';
 export interface CaseBranch {operator:string;value:string|null;then:string}
@@ -10,8 +10,8 @@ export interface SourceField {guid:string;fieldGuid?:string;reportTableGuid:stri
 export type SortDirection='asc'|'desc';
 export interface AggregateCondition {operator:string;values:string[]}
 export type FormulaKind='add'|'subtract'|'multiply'|'divide'|'countWhere'|'sumWhere'|'percentWhere'|'ratio'|'percentRatio';
-export interface FormulaCondition {fieldGuid:string;operator:string;values:string[]}
-export interface ReportFormula {kind:FormulaKind;otherFieldGuid:string|null;conditions:FormulaCondition[]}
+export interface FormulaCondition {fieldGuid:string;operator:string;values:string[];transformations?:FieldTransformation[]|null}
+export interface ReportFormula {kind:FormulaKind;otherFieldGuid:string|null;conditions:FormulaCondition[];primaryTransformations?:FieldTransformation[]|null;otherTransformations?:FieldTransformation[]|null}
 export const formulaKinds:{value:FormulaKind;label:string;description:string}[]=[
  {value:'add',label:'جمع دو فیلد',description:'جمع مقدار دو فیلد در هر ردیف'},
  {value:'subtract',label:'تفاضل دو فیلد',description:'مقدار فیلد مبنا منهای فیلد دوم'},
@@ -23,6 +23,13 @@ export const formulaKinds:{value:FormulaKind;label:string;description:string}[]=
  {value:'ratio',label:'نسبت مجموع‌ها',description:'مجموع فیلد مبنا تقسیم بر مجموع فیلد دوم'},
  {value:'percentRatio',label:'درصد نسبت مجموع‌ها',description:'نسبت مجموع‌ها × ۱۰۰'}
 ];
+// Switching the formula kind resets kind-specific operands, not the unchanged primary input.
+export function changeFormulaKindDraft(formula:ReportFormula,kind:FormulaKind):ReportFormula{
+ return {kind,otherFieldGuid:null,conditions:[],...(formula.primaryTransformations?.length?{primaryTransformations:structuredClone(formula.primaryTransformations)}:{})};
+}
+export function formulaConditionInputType(field:SourceField|undefined,condition:FormulaCondition):'date'|'text'{
+ return effectiveSourceField(field,condition.transformations)?.fieldType==='date'?'date':'text';
+}
 export const conditionalFormula=(kind:FormulaKind)=>['countWhere','sumWhere','percentWhere'].includes(kind);
 export const aggregateFormula=(kind:FormulaKind)=>conditionalFormula(kind)||['ratio','percentRatio'].includes(kind);
 export const needsNumericPrimary=(kind:FormulaKind)=>!['countWhere','percentWhere'].includes(kind);
@@ -57,10 +64,11 @@ export function normalizeFormulaValue(field:SourceField|undefined,value:string){
  return field?.fieldType==='number'?normalizeNumber(value):value;
 }
 export function validFormula(formula:ReportFormula|undefined|null,primary:SourceField|undefined,fields:SourceField[]):boolean{
+ primary=effectiveSourceField(primary,formula?.primaryTransformations);
  if(!formula||!primary||!formulaKinds.some(k=>k.value===formula.kind)||needsNumericPrimary(formula.kind)&&primary.fieldType!=='number')return false;
- if(!conditionalFormula(formula.kind))return fields.some(f=>f.guid===formula.otherFieldGuid&&f.fieldType==='number')&&!(formula.conditions?.length);
- return !formula.otherFieldGuid&&!!formula.conditions?.length&&formula.conditions.length<=20&&formula.conditions.every(c=>{
-  const field=fields.find(f=>f.guid===c.fieldGuid);
+ if(!conditionalFormula(formula.kind))return fields.some(f=>f.guid===formula.otherFieldGuid&&effectiveSourceField(f,formula.otherTransformations)?.fieldType==='number')&&!(formula.conditions?.length);
+ return !formula.otherFieldGuid&&!formula.otherTransformations?.length&&!!formula.conditions?.length&&formula.conditions.length<=20&&formula.conditions.every(c=>{
+  const field=effectiveSourceField(fields.find(f=>f.guid===c.fieldGuid),c.transformations);
   if(!field||!formulaOperators(field).includes(c.operator))return false;
   const n=['isNull','isNotNull'].includes(c.operator)?0:c.operator==='between'?2:1;
   return c.values.length===n&&c.values.every(v=>v.length<=256&&(field.fieldType==='text'||v.trim()!=='')&&(field.fieldType!=='number'||validAggregateCondition({operator:'eq',values:[v]},true)));

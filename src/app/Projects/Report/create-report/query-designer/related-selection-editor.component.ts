@@ -5,9 +5,11 @@ import {DialogModule} from 'primeng/dialog';
 import {firstValueFrom} from 'rxjs';
 import {SemanticSourceService,DiagramNode} from './semantic-source.service';
 import type {SourceField} from '../output-design/output-design.service';
-import {RelatedSelection,RelatedCondition,emptySelection,relationFields,sortableFields,otherFields,valueOps,columnOps,fixedCount,newCondition,validSelection,selectionPayload,opLabel} from './related-selection';
+import {FilterExpressionComponent} from '../filters/filter-expression.component';
+import {FieldTransformation,effectiveSourceField} from '../output-design/field-expression';
+import {RelatedSelection,RelatedCondition,RelatedSort,emptySelection,relationFields,sortableFields,otherFields,valueOps,columnOps,fixedCount,newCondition,validSelection,selectionPayload,opLabel} from './related-selection';
 
-@Component({selector:'app-related-selection-editor',standalone:true,imports:[FormsModule,ButtonModule,DialogModule],
+@Component({selector:'app-related-selection-editor',standalone:true,imports:[FormsModule,ButtonModule,DialogModule,FilterExpressionComponent],
 templateUrl:'./related-selection-editor.component.html',styleUrl:'./related-selection-editor.component.scss'})
 export class RelatedSelectionEditorComponent implements OnInit,OnDestroy{
  @Input({required:true}) reportId!:string;@Input({required:true}) node!:DiagramNode;
@@ -23,8 +25,13 @@ export class RelatedSelectionEditorComponent implements OnInit,OnDestroy{
  get sortFields(){return sortableFields(this.allowed,this.root,this.node.guid);}
  field(id:string){return this.allowed.find(f=>f.guid===id);}
  label(f:SourceField){return (f.sourceLabel||f.sourceName)+' — '+f.name;}
- others(c:RelatedCondition){return otherFields(this.allowed,this.field(c.fieldGuid),this.root);}
- ops(c:RelatedCondition){return c.otherFieldGuid===null?valueOps(this.field(c.fieldGuid)):columnOps(this.field(c.fieldGuid));}
+ effective(c:RelatedCondition){return effectiveSourceField(this.field(c.fieldGuid),c.transformations);}
+ others(c:RelatedCondition){return this.allowed.filter(f=>{const left=this.field(c.fieldGuid);return !!left&&(f.reportTableGuid??this.root)!==(left.reportTableGuid??this.root);});}
+ changeSortField(s:RelatedSort,id:string){s.fieldGuid=id;s.transformations=null;}
+ changeOther(c:RelatedCondition,id:string){c.otherFieldGuid=id;c.otherTransformations=null;}
+ applyCondition(c:RelatedCondition,steps:FieldTransformation[]|null){c.transformations=steps;this.changeOperator(c,this.ops(c).includes(c.operator)?c.operator:this.ops(c)[0]);}
+ applyOther(c:RelatedCondition,steps:FieldTransformation[]|null){c.otherTransformations=steps;}
+ ops(c:RelatedCondition){return c.otherFieldGuid===null?valueOps(this.effective(c)):columnOps(this.effective(c));}
  get valid(){return !!this.revision&&(!this.limited||this.draft.limit!==null)&&validSelection(this.draft,this.fields,this.root,this.node.parentGuid??this.root,this.node.guid);}
  async load(){
   const v=++this.version;this.loading=true;this.revision='';this.error='';
@@ -40,11 +47,11 @@ export class RelatedSelectionEditorComponent implements OnInit,OnDestroy{
  addCondition(){if(this.allowed.length&&this.draft.conditions.length<40)this.draft.conditions.push(newCondition(this.allowed.find(f=>f.reportTableGuid===this.node.guid)??this.allowed[0]));}
  changeField(i:number,id:string){const f=this.field(id);if(f)this.draft.conditions[i]=newCondition(f);}
  changeKind(c:RelatedCondition,column:boolean){
-  if(column){const f=this.others(c)[0];if(!f)return;c.otherFieldGuid=f.guid;c.values=null;c.operator='eq';}
-  else{c.otherFieldGuid=null;c.operator=valueOps(this.field(c.fieldGuid))[0];c.values=Array(fixedCount(c.operator)).fill('');}
+  if(column){const candidates=this.others(c);const f=candidates.find(x=>x.fieldType===this.effective(c)?.fieldType)??candidates[0];if(!f)return;c.otherFieldGuid=f.guid;c.otherTransformations=null;c.values=null;c.operator='eq';}
+  else{c.otherFieldGuid=null;c.otherTransformations=null;c.operator=valueOps(this.effective(c))[0];c.values=Array(fixedCount(c.operator)).fill('');}
  }
  changeOperator(c:RelatedCondition,op:string){c.operator=op;if(c.otherFieldGuid===null)c.values=Array(fixedCount(op)).fill('');}
- inputType(c:RelatedCondition){return this.field(c.fieldGuid)?.fieldType==='date'?'date':'text';}
+ inputType(c:RelatedCondition){return this.effective(c)?.fieldType==='date'?'date':'text';}
  setValue(c:RelatedCondition,i:number,v:string){if(c.values)c.values[i]=v;}
  clear(){this.draft=emptySelection();this.limited=false;}
  async save(){

@@ -10,7 +10,7 @@ import {FieldTransformation,expressionFunction,allowedFunctions,newTransformatio
  template:`
  <p-button size="small" icon="pi pi-sliders-h" [text]="!steps?.length" [label]="steps?.length?(steps?.length||0)+' تبدیل':'تبدیل مقدار'" [disabled]="disabled||(!steps?.length&&!available)" (onClick)="open()"/>
  @if(steps?.length){<small class="summary">@for(t of steps;track $index){<span>{{transformationLabel(t)}} @if(!$last){ · }</span>}</small>}
- <p-dialog header="تبدیل مقدار فیلتر" [(visible)]="visible" [modal]="true" [style]="{width:'min(48rem,96vw)'}">
+ <p-dialog header="تبدیل مقدار فیلتر" [(visible)]="visible" [modal]="true" [baseZIndex]="1400" appendTo="body" [style]="{width:'min(48rem,96vw)'}">
   <div class="editor" dir="rtl">
    <strong>{{label}}</strong>
    <p class="hint">تبدیل‌ها پیش از مقایسه اجرا می‌شوند. برای سال تاریخ شمسی متنی، استخراج ۴ کاراکتر اول و سپس تبدیل به عدد را انتخاب کنید. تغییر تبدیل ممکن است نیاز به تنظیم مجدد مقدار شرط یا گزینه‌های فیلتر داشته باشد.</p>

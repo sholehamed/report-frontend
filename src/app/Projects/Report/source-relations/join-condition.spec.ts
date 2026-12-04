@@ -19,3 +19,14 @@ describe('Join conditions',()=>{
   expect(completeJoinCondition(condition,['Org'],['Org'])).toBeFalse();
  });
 });
+describe('RPT-25 registered relation transformations',()=>{
+ it('serializes both transformation chains and clears stale operands on side changes',()=>{
+  const c=newJoinCondition();c.column='Birth';setJoinKind(c,'column');c.otherColumn='Year';
+  c.transformations=[{function:'left',arguments:{length:'4'}},{function:'toInteger',arguments:{}}];
+  c.otherTransformations=[{function:'toInteger',arguments:{}}];
+  const cmd=new CreateTableRelationCommand({conditions:[c]});
+  expect(cmd.toJSON().conditions[0].transformations).toEqual(c.transformations);
+  expect(TableRelationFindAllDTO.fromJS({conditions:[c]}).conditions?.[0].otherTransformations).toEqual(c.otherTransformations);
+  setJoinSide(c,'src');expect(c.transformations).toBeNull();expect(c.otherTransformations).toBeNull();
+ });
+});

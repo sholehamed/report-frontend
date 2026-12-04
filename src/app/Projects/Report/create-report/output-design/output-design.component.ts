@@ -8,10 +8,11 @@ import {DragDropModule,CdkDragDrop,moveItemInArray} from '@angular/cdk/drag-drop
 import {DiagramCanvasComponent} from '../query-designer/diagram-canvas.component';
 import {DiagramNode,SemanticItem} from '../query-designer/semantic-source.service';
 import {firstValueFrom} from 'rxjs';
-import {FieldTransformation,expressionFunction,allowedFunctions,newTransformation,transformedType,normalizeTransformations,transformationLabel,expressionTypeLabel} from './field-expression';
-import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaKind,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue,setPlainSelection,isPlainColumn} from './output-design.service';
+import {FilterExpressionComponent} from '../filters/filter-expression.component';
+import {FieldTransformation,effectiveSourceField,expressionFunction,allowedFunctions,newTransformation,transformedType,normalizeTransformations,transformationLabel,expressionTypeLabel} from './field-expression';
+import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaKind,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue,setPlainSelection,isPlainColumn,changeFormulaKindDraft,formulaConditionInputType} from './output-design.service';
 
-@Component({selector:'app-output-design',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
+@Component({selector:'app-output-design',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent,FilterExpressionComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
 export class OutputDesignComponent implements OnInit {
     @Input({required:true}) reportGuid!:string;
     @Input() sourceBusy=false;
@@ -51,7 +52,7 @@ export class OutputDesignComponent implements OnInit {
     get expressionField(){return this.field(this.expressionColumn?.reportFieldGuid??'');}
     get expressionResult(){return transformedType(this.expressionField?.fieldType,this.expressionDraft);}
     functionsAt(i:number){const type=transformedType(this.expressionField?.fieldType,this.expressionDraft.slice(0,i));return type?allowedFunctions(type):[];}
-    get expressionValid(){const c=this.expressionColumn;return !!c&&this.expressionResult!==null&&this.availableModes(c.reportFieldGuid,c.caseDefinition,this.expressionDraft).some(m=>m.value===c.mode);}
+    get expressionValid(){const c=this.expressionColumn;return !!c&&this.expressionResult!==null&&(!c.caseDefinition||JSON.stringify(normalizeTransformations(this.expressionDraft))===JSON.stringify(c.transformations??[]))&&this.availableModes(c.reportFieldGuid,c.caseDefinition,this.expressionDraft).some(m=>m.value===c.mode);}
     canTransform(c:OutputColumn){return this.editable&&!c.caseDefinition&&c.mode!=='formula'&&c.mode!=='countRows'&&!this.hasAggregateConditions(c)&&(!!c.transformations?.length||allowedFunctions(transformedType(this.field(c.reportFieldGuid)?.fieldType,null)??'other').length>0);}
     editExpression(c:OutputColumn){if(!this.canTransform(c))return;this.expressionId=c.guid;this.expressionDraft=structuredClone(c.transformations??[]);this.expressionVisible=true;}
     addTransformation(){const choices=this.functionsAt(this.expressionDraft.length);if(choices.length&&this.expressionDraft.length<8)this.expressionDraft.push(newTransformation(choices[0].id));}
@@ -104,29 +105,34 @@ export class OutputDesignComponent implements OnInit {
     }
     get editable(){return !this.sourceBusy&&!this.diagramBusy&&!this.loading&&!this.saving&&!this.hiddenColumnCount&&!!this.revision;}
     get sortValid(){return validSort(this.columns);}
-    get valid(){return this.sortValid&&this.columns.every(c=>!!c.label?.trim()&&c.label.trim().length<=256&&(c.mode!=='formula'||validFormula(c.formula,this.field(c.reportFieldGuid),this.fields))&&(!c.transformations?.length||(!c.caseDefinition&&c.mode!=='formula'&&c.mode!=='countRows'&&transformedType(this.field(c.reportFieldGuid)?.fieldType,c.transformations)!==null&&this.availableModes(c.reportFieldGuid,c.caseDefinition,c.transformations).some(m=>m.value===c.mode)))&&(!c.sortDirection||this.canSort(c))&&(!(c.aggregateConditions?.length)||this.isAggregate(c)&&c.aggregateConditions.length<=20&&c.aggregateConditions.every(a=>validAggregateCondition(a,this.numericResult(c)))));}
+    get valid(){return this.sortValid&&this.columns.every(c=>!!c.label?.trim()&&c.label.trim().length<=256&&(c.mode!=='formula'||validFormula(c.formula,this.field(c.reportFieldGuid),this.fields))&&(!c.transformations?.length||(c.mode!=='formula'&&c.mode!=='countRows'&&transformedType(this.field(c.reportFieldGuid)?.fieldType,c.transformations)!==null&&this.availableModes(c.reportFieldGuid,c.caseDefinition,c.transformations).some(m=>m.value===c.mode)))&&(!c.sortDirection||this.canSort(c))&&(!(c.aggregateConditions?.length)||this.isAggregate(c)&&c.aggregateConditions.length<=20&&c.aggregateConditions.every(a=>validAggregateCondition(a,this.numericResult(c)))));}
     get formulaEditing(){return this.columns.find(c=>c.guid===this.formulaEditingId);}
     get formulaConditional(){return conditionalFormula(this.formulaDraft.kind);}
     get formulaDescription(){return formulaKinds.find(k=>k.value===this.formulaDraft.kind)?.description??'';}
-    get formulaPrimaryFields(){return needsNumericPrimary(this.formulaDraft.kind)?this.fields.filter(f=>f.fieldType==='number'):this.fields;}
-    get formulaNumericFields(){return this.fields.filter(f=>f.fieldType==='number');}
+    get formulaPrimaryFields(){return this.fields;}
+    get formulaNumericFields(){return this.fields;}
     get formulaValid(){return validFormula(this.formulaDraft,this.field(this.formulaPrimary),this.fields);}
     formulaLabel(c:OutputColumn){return formulaKinds.find(k=>k.value===c.formula?.kind)?.label??'محاسبه پیشرفته';}
-    editFormula(c:OutputColumn){if(!this.editable||this.hasAggregateConditions(c)||c.transformations?.length)return;this.formulaEditingId=c.guid;this.formulaPrimary=c.reportFieldGuid;this.formulaDraft=structuredClone(c.formula??{kind:'countWhere',otherFieldGuid:null,conditions:[]});this.formulaVisible=true;}
+    editFormula(c:OutputColumn){if(!this.editable||this.hasAggregateConditions(c))return;this.formulaEditingId=c.guid;this.formulaPrimary=c.reportFieldGuid;this.formulaDraft=structuredClone(c.formula??{kind:'countWhere',otherFieldGuid:null,conditions:[],primaryTransformations:c.transformations??null});this.formulaVisible=true;}
     changeFormulaKind(kind:FormulaKind){
-        this.formulaDraft={kind,otherFieldGuid:null,conditions:[]};
-        if(!this.formulaPrimaryFields.some(f=>f.guid===this.formulaPrimary))this.formulaPrimary=this.formulaPrimaryFields[0]?.guid??'';
+        this.formulaDraft=changeFormulaKindDraft(this.formulaDraft,kind);
+        if(!this.formulaPrimaryFields.some(f=>f.guid===this.formulaPrimary))this.changeFormulaPrimary(this.formulaPrimaryFields[0]?.guid??'');
     }
-    formulaChoices(c:FormulaCondition){return this.conditionOperators.filter(o=>formulaOperators(this.field(c.fieldGuid)).includes(o.value));}
+    formulaInputType(c:FormulaCondition){return formulaConditionInputType(this.field(c.fieldGuid),c);}
+    formulaConditionField(c:FormulaCondition){return effectiveSourceField(this.field(c.fieldGuid),c.transformations);}
+    changeFormulaPrimary(id:string){this.formulaPrimary=id;this.formulaDraft.primaryTransformations=null;}
+    changeFormulaOther(id:string|null){this.formulaDraft.otherFieldGuid=id;this.formulaDraft.otherTransformations=null;}
+    applyFormulaCondition(c:FormulaCondition,steps:FieldTransformation[]|null){c.transformations=steps;this.changeFormulaOperator(c,this.formulaChoices(c).some(o=>o.value===c.operator)?c.operator:'isNotNull');}
+    formulaChoices(c:FormulaCondition){return this.conditionOperators.filter(o=>formulaOperators(this.formulaConditionField(c)).includes(o.value));}
     addFormulaCondition(){if(this.formulaDraft.conditions.length<20){const f=this.field(this.formulaPrimary)??this.fields[0];if(f)this.formulaDraft.conditions.push({fieldGuid:f.guid,operator:'isNotNull',values:[]});}}
-    changeFormulaField(c:FormulaCondition,id:string){c.fieldGuid=id;c.operator='isNotNull';c.values=[];}
+    changeFormulaField(c:FormulaCondition,id:string){c.fieldGuid=id;c.transformations=null;c.operator='isNotNull';c.values=[];}
     changeFormulaOperator(c:FormulaCondition,op:string){c.operator=op;c.values=['isNull','isNotNull'].includes(op)?[]:op==='between'?['','']:[''];}
     setFormulaValue(c:FormulaCondition,i:number,value:string){c.values[i]=value;}
     removeFormulaCondition(i:number){this.formulaDraft.conditions.splice(i,1);}
     applyFormula(){
         const c=this.formulaEditing;if(!c||!this.editable||!this.formulaValid)return;
-        c.reportFieldGuid=this.formulaPrimary;c.mode='formula';c.caseDefinition=null;
-        c.formula={...structuredClone(this.formulaDraft),conditions:this.formulaDraft.conditions.map(a=>({...a,values:a.values.map(v=>normalizeFormulaValue(this.field(a.fieldGuid),v))}))};
+        c.reportFieldGuid=this.formulaPrimary;c.mode='formula';c.caseDefinition=null;c.transformations=null;
+        c.formula={...structuredClone(this.formulaDraft),conditions:this.formulaDraft.conditions.map(a=>({...a,values:a.values.map(v=>normalizeFormulaValue(this.formulaConditionField(a),v))}))};
         this.formulaVisible=false;this.changed();
     }
     get sortedColumns(){return this.columns.filter(c=>c.sortDirection).slice().sort((a,b)=>(a.sortPriority??501)-(b.sortPriority??501));}
@@ -174,11 +180,12 @@ export class OutputDesignComponent implements OnInit {
     move(i:number,delta:number){const j=i+delta;if(!this.editable||j<0||j>=this.columns.length)return;[this.columns[i],this.columns[j]]=[this.columns[j],this.columns[i]];this.changed();}
     changeSource(c:OutputColumn,id:string){if(c.mode==='formula'||this.hasAggregateConditions(c)||c.transformations?.length)return;c.reportFieldGuid=id;c.caseDefinition=null;if(!this.availableModes(id).some(m=>m.value===c.mode))c.mode='raw';if(!this.canSort(c)){c.sortDirection=null;c.sortPriority=null;}this.changed();}
     changeMode(c:OutputColumn,mode:OutputMode){if(this.hasAggregateConditions(c)||mode==='formula'||!this.availableModes(c.reportFieldGuid,c.caseDefinition,c.transformations??null).some(m=>m.value===mode))return;c.mode=mode;c.formula=null;if(!this.canSort(c)){c.sortDirection=null;c.sortPriority=null;}this.changed();}
-    editCase(c:OutputColumn){if(!this.editable||c.mode==='countRows'||c.mode==='formula'||this.hasAggregateConditions(c)||c.transformations?.length)return;this.editingId=c.guid;this.caseDraft=structuredClone(c.caseDefinition??{branches:[{operator:'eq',value:'',then:''}],else:''});this.caseVisible=true;}
+    editCase(c:OutputColumn){if(!this.editable||c.mode==='countRows'||c.mode==='formula'||this.hasAggregateConditions(c))return;this.editingId=c.guid;this.caseDraft=structuredClone(c.caseDefinition??{branches:[{operator:'eq',value:'',then:''}],else:''});this.caseVisible=true;}
+    get caseOperators(){const c=this.editing;if(!c?.transformations?.length)return this.operators;const type=transformedType(this.field(c.reportFieldGuid)?.fieldType,c.transformations);return this.operators.filter(o=>['eq','ne','isNull','isNotNull'].includes(o.value)||type==='number'||type==='date');}
     addBranch(){if(this.caseDraft.branches.length<20)this.caseDraft.branches.push({operator:'eq',value:'',then:''});}
     removeBranch(i:number){if(this.caseDraft.branches.length>1)this.caseDraft.branches.splice(i,1);}
     applyCase(saveAll=false){
-        const c=this.editing;if(!c||!this.editable||!this.caseDraft.branches.length)return;
+        const c=this.editing;if(!c||!this.editable||!this.caseDraft.branches.length||this.caseDraft.branches.some(b=>!this.caseOperators.some(o=>o.value===b.operator)))return;
         c.caseDefinition=structuredClone(this.caseDraft);if(['sum','avg'].includes(c.mode))c.mode='raw';
         this.caseVisible=false;this.changed();if(saveAll)void this.save();
     }
