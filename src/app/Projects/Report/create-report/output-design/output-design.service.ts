@@ -23,6 +23,13 @@ export const formulaKinds:{value:FormulaKind;label:string;description:string}[]=
  {value:'ratio',label:'نسبت مجموع‌ها',description:'مجموع فیلد مبنا تقسیم بر مجموع فیلد دوم'},
  {value:'percentRatio',label:'درصد نسبت مجموع‌ها',description:'نسبت مجموع‌ها × ۱۰۰'}
 ];
+// Switching the formula kind resets kind-specific operands, not the unchanged primary input.
+export function changeFormulaKindDraft(formula:ReportFormula,kind:FormulaKind):ReportFormula{
+ return {kind,otherFieldGuid:null,conditions:[],...(formula.primaryTransformations?.length?{primaryTransformations:structuredClone(formula.primaryTransformations)}:{})};
+}
+export function formulaConditionInputType(field:SourceField|undefined,condition:FormulaCondition):'date'|'text'{
+ return effectiveSourceField(field,condition.transformations)?.fieldType==='date'?'date':'text';
+}
 export const conditionalFormula=(kind:FormulaKind)=>['countWhere','sumWhere','percentWhere'].includes(kind);
 export const aggregateFormula=(kind:FormulaKind)=>conditionalFormula(kind)||['ratio','percentRatio'].includes(kind);
 export const needsNumericPrimary=(kind:FormulaKind)=>!['countWhere','percentWhere'].includes(kind);
