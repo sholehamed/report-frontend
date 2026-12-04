@@ -1,3 +1,5 @@
+import {DropdownOptionsPipe} from '../../../../Shared/Components/dropdown/dropdown-options.pipe';
+import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {Component,Input,Output,EventEmitter,OnInit,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {ButtonModule} from 'primeng/button';
@@ -9,7 +11,7 @@ import {FilterExpressionComponent} from '../filters/filter-expression.component'
 import {FieldTransformation,effectiveSourceField} from '../output-design/field-expression';
 import {RelatedSelection,RelatedCondition,RelatedSort,emptySelection,relationFields,sortableFields,otherFields,valueOps,columnOps,fixedCount,newCondition,validSelection,selectionPayload,opLabel} from './related-selection';
 
-@Component({selector:'app-related-selection-editor',standalone:true,imports:[FormsModule,ButtonModule,DialogModule,FilterExpressionComponent],
+@Component({selector:'app-related-selection-editor',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,FormsModule,ButtonModule,DialogModule,FilterExpressionComponent],
 templateUrl:'./related-selection-editor.component.html',styleUrl:'./related-selection-editor.component.scss'})
 export class RelatedSelectionEditorComponent implements OnInit,OnDestroy{
  @Input({required:true}) reportId!:string;@Input({required:true}) node!:DiagramNode;
@@ -42,6 +44,8 @@ export class RelatedSelectionEditorComponent implements OnInit,OnDestroy{
  }
  setLimited(value:boolean){this.limited=value;if(value){this.draft.limit=1;this.addSort();}else{this.draft.limit=null;this.draft.sort=[];}}
  addSort(){const f=this.sortFields.find(f=>!this.draft.sort.some(s=>s.fieldGuid===f.guid));if(f&&this.draft.sort.length<10)this.draft.sort.push({fieldGuid:f.guid,direction:'desc'});}
+ sortDropdownOptions(i:number){return this.sortFields.map(f=>({value:f.guid,label:f.name,disabled:this.sortUsed(f.guid,i)}));}
+ operatorDropdownOptions(c:RelatedCondition){return this.ops(c).map(op=>({value:op,label:this.opLabel(op)}));}
  sortUsed(id:string,i:number){return this.draft.sort.some((s,j)=>j!==i&&s.fieldGuid===id);}
  moveSort(i:number,delta:number){const j=i+delta;if(j<0||j>=this.draft.sort.length)return;[this.draft.sort[i],this.draft.sort[j]]=[this.draft.sort[j],this.draft.sort[i]];}
  addCondition(){if(this.allowed.length&&this.draft.conditions.length<40)this.draft.conditions.push(newCondition(this.allowed.find(f=>f.reportTableGuid===this.node.guid)??this.allowed[0]));}

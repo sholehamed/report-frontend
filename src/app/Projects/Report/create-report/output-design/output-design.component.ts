@@ -1,3 +1,5 @@
+import {DropdownOptionsPipe} from '../../../../Shared/Components/dropdown/dropdown-options.pipe';
+import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {Component,Input,Output,EventEmitter,OnInit,HostListener} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -12,7 +14,7 @@ import {FilterExpressionComponent} from '../filters/filter-expression.component'
 import {FieldTransformation,effectiveSourceField,expressionFunction,allowedFunctions,newTransformation,transformedType,normalizeTransformations,transformationLabel,expressionTypeLabel} from './field-expression';
 import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaKind,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue,setPlainSelection,isPlainColumn,changeFormulaKindDraft,formulaConditionInputType} from './output-design.service';
 
-@Component({selector:'app-output-design',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent,FilterExpressionComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
+@Component({selector:'app-output-design',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent,FilterExpressionComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
 export class OutputDesignComponent implements OnInit {
     @Input({required:true}) reportGuid!:string;
     @Input() sourceBusy=false;

@@ -1,3 +1,5 @@
+import {DropdownOptionsPipe} from '../../../Shared/Components/dropdown/dropdown-options.pipe';
+import {DropdownComponent} from '../../../Shared/Components/dropdown/dropdown.component';
 import {Component,OnInit} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -13,7 +15,7 @@ import {newJoinCondition,joinOperators,setJoinKind,setJoinSide,setJoinOperator,c
 
 interface Side {catalog:string;table:string;key:string;tables:TableFindAllDTO[];columns:SourceColumn[];loading:boolean;version:number;error:string}
 const blank=():Side=>({catalog:'',table:'',key:'',tables:[],columns:[],loading:false,version:0,error:''});
-@Component({selector:'app-source-relations',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule,FilterExpressionComponent],
+@Component({selector:'app-source-relations',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,InputTextModule,FilterExpressionComponent],
 providers:[SqlDatabaseClient,TableClient,TableRelationClient],templateUrl:'./source-relations.component.html',styleUrl:'./source-relations.component.scss'})
 export class SourceRelationsComponent implements OnInit {
     catalogs:SqlDatabaseFindAllDTO[]=[];relations:TableRelationFindAllDTO[]=[];
@@ -28,6 +30,7 @@ export class SourceRelationsComponent implements OnInit {
     readonly describe=describeJoinCondition;
     get samePrimary(){return !!this.original&&this.original.src===this.src.table&&this.original.dest===this.dest.table&&this.original.srcKey===this.src.key&&this.original.destKey===this.dest.key;}
     get conditionReady(){return this.conditions.every(c=>completeJoinCondition(c,this.src.columns.map(f=>f.columnName),this.dest.columns.map(f=>f.columnName))&&this.expressionReady(c));}
+    columnDropdownOptions(columns:SourceColumn[],showPk:boolean){return [{value:'',label:'انتخاب ستون'},...columns.map(f=>({value:f.columnName,label:f.columnName+' ('+f.dataType+')'+(showPk&&f.isPrimaryKey?' · PK':'')}))];}
     columnsFor(side:'src'|'dest'){return side==='src'?this.src.columns:this.dest.columns;}
     columnType(side:'src'|'dest'|null,column:string|null){return this.columnsFor(side==='src'?'src':'dest').find(f=>f.columnName===column)?.dataType??'other';}
     expressionReady(c:JoinCondition){

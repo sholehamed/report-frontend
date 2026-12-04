@@ -1,3 +1,5 @@
+import {DropdownOptionsPipe} from '../../../../Shared/Components/dropdown/dropdown-options.pipe';
+import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {Component,Input,Output,EventEmitter,OnInit,HostListener} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -8,7 +10,7 @@ import {FieldTransformation} from '../output-design/field-expression';
 import {FilterExpressionComponent} from './filter-expression.component';
 import {ConditionTreeComponent} from './condition-tree.component';
 import {ReportFilterService,FilterDesign,FilterDocument,FilterField,RuntimeFilter,FilterControl,newGroup,newId,allowedControls,controlOperators,operators,effectiveFilterType,validTransformedRules} from './report-filter.service';
-@Component({selector:'app-filter-designer',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule,ConditionTreeComponent,FilterExpressionComponent],templateUrl:'./filter-designer.component.html',styleUrl:'./filter-designer.component.scss'})
+@Component({selector:'app-filter-designer',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,InputTextModule,ConditionTreeComponent,FilterExpressionComponent],templateUrl:'./filter-designer.component.html',styleUrl:'./filter-designer.component.scss'})
 export class FilterDesignerComponent implements OnInit{
  @Input({required:true}) reportGuid!:string;
  @Output() dirtyChange=new EventEmitter<boolean>();
