@@ -20,11 +20,11 @@
       <tr cdkDrag [cdkDragDisabled]="!editable" cdkDragLockAxis="y">
        <td><span class="drag-handle" cdkDragHandle><i class="pi pi-bars"></i> {{i+1}}</span></td>
        <td><input pInputText [(ngModel)]="c.label" (ngModelChange)="changed()" maxlength="256" [disabled]="!editable" [attr.aria-label]="'عنوان ستون '+(i+1)"/></td>
-       <td><select class="p-inputtext" [ngModel]="c.reportFieldGuid" (ngModelChange)="changeSource(c,$event)" [disabled]="!editable||hasAggregateConditions(c)||c.mode==='formula'||!!c.transformations?.length" aria-label="فیلد مبنا">@for(g of sources;track g.id){<optgroup [label]="g.label">@for(f of g.fields;track f.guid){<option [value]="f.guid">{{f.sourceLabel}} — {{f.name}}</option>}</optgroup>}</select></td>
+       <td><app-dropdown [ValueMode]="true" [Options]="fields | dropdownOptions:'guid':'{sourceLabel|sourceName} — {name}'" DataIdName="value" OptionName="label" [Data]="c.reportFieldGuid" (DataValueChange)="changeSource(c,$event)" [ReadOnly]="!editable||hasAggregateConditions(c)||c.mode==='formula'||!!c.transformations?.length" AriaLabel="فیلد مبنا"/></td>
        <td class="expression-cell"><p-button size="small" icon="pi pi-sliders-h" [text]="!c.transformations?.length" [label]="c.transformations?.length?(c.transformations?.length||0)+' تبدیل':'تعریف تبدیل'" [disabled]="!canTransform(c)" (onClick)="editExpression(c)"/>@if(c.transformations?.length){<small>@for(t of c.transformations;track $index){<span>{{transformationLabel(t)}} @if(!$last){ · }</span>}</small>}</td>
-       <td><select class="p-inputtext" [ngModel]="c.mode" (ngModelChange)="changeMode(c,$event)" [disabled]="!editable||hasAggregateConditions(c)" aria-label="محاسبه">@if(c.mode==='formula'){<option value="formula">{{formulaLabel(c)}}</option>}@for(m of availableModes(c.reportFieldGuid,c.caseDefinition,c.transformations??null);track m.value){<option [value]="m.value">{{m.label}}</option>}</select></td>
+       <td><app-dropdown [ValueMode]="true" [Options]="availableModes(c.reportFieldGuid,c.caseDefinition,c.transformations??null) | dropdownOptions:'value':'{label}':c.mode==='formula'?[{value:'formula',label:formulaLabel(c)}]:[]" DataIdName="value" OptionName="label" [Data]="c.mode" (DataValueChange)="changeMode(c,$event)" [ReadOnly]="!editable||hasAggregateConditions(c)" AriaLabel="محاسبه"/></td>
        <td><div class="formula-actions"><p-button size="small" [text]="true" [label]="c.formula?'ویرایش محاسبه':'محاسبه پیشرفته'" [disabled]="!editable||hasAggregateConditions(c)" (onClick)="editFormula(c)"/><p-button size="small" [text]="!c.caseDefinition" [label]="c.caseDefinition?c.caseDefinition.branches.length+' شرط':'تعریف شرط'" [disabled]="!editable||c.mode==='countRows'||c.mode==='formula'||hasAggregateConditions(c)" (onClick)="editCase(c)"/></div></td>
-       <td><div class="sort-cell"><select class="p-inputtext" [ngModel]="c.sortDirection??''" (ngModelChange)="setSort(c,$event)" [disabled]="!editable||!canSort(c)" aria-label="جهت مرتب‌سازی"><option value="">بدون ترتیب</option><option value="asc">صعودی</option><option value="desc">نزولی</option></select>
+       <td><div class="sort-cell"><app-dropdown [ValueMode]="true" [Options]="[{value:'',label:'بدون ترتیب'},{value:'asc',label:'صعودی'},{value:'desc',label:'نزولی'}]" DataIdName="value" OptionName="label" [Data]="c.sortDirection??''" (DataValueChange)="setSort(c,$event)" [ReadOnly]="!editable||!canSort(c)" AriaLabel="جهت مرتب‌سازی" Placeholder="بدون ترتیب"/>
         @if(c.sortDirection){<input pInputText type="number" min="1" max="500" step="1" [ngModel]="c.sortPriority" (ngModelChange)="setPriority(c,$event)" [disabled]="!editable" aria-label="اولویت مرتب‌سازی" title="اولویت؛ عدد کمتر زودتر اعمال می‌شود"/>}</div></td>
        <td>@if(isAggregate(c)){<p-button size="small" [text]="!hasAggregateConditions(c)" [label]="hasAggregateConditions(c)?(c.aggregateConditions?.length||0)+' شرط':'افزودن شرط'" [disabled]="!editable" (onClick)="editAggregate(c)"/>}@else{<small class="not-applicable">—</small>}</td>
        <td><div class="row-actions"><p-button icon="pi pi-arrow-up" ariaLabel="انتقال به بالا" [text]="true" size="small" [disabled]="!editable||i===0" (onClick)="move(i,-1)"/><p-button icon="pi pi-arrow-down" ariaLabel="انتقال به پایین" [text]="true" size="small" [disabled]="!editable||i===columns.length-1" (onClick)="move(i,1)"/><p-button icon="pi pi-copy" ariaLabel="تکثیر ستون" [text]="true" size="small" [disabled]="!editable||columns.length>=500" (onClick)="duplicate(c)"/><p-button icon="pi pi-trash" ariaLabel="حذف ستون" severity="danger" [text]="true" size="small" [disabled]="!editable" (onClick)="remove(c)"/></div></td>
@@ -41,7 +41,7 @@
         <p>فیلد مبنا: <strong>{{field(editing?.reportFieldGuid||'')?.name}}</strong> — {{field(editing?.reportFieldGuid||'')?.sourceName}}. اولین شرط برقرار، مقدار متنی خروجی را تعیین می‌کند. در صورت تعریف تبدیل، مقایسه بر اساس نتیجه تبدیل انجام می‌شود.</p>
         @for(branch of caseDraft.branches;track $index;let i=$index){
             <div class="case-branch"><span class="branch-index">شرط {{i+1}}</span>
-                <select class="p-inputtext" [(ngModel)]="branch.operator" aria-label="عملگر شرط">@for(o of caseOperators;track o.value){<option [value]="o.value">{{o.label}}</option>}</select>
+                <app-dropdown [ValueMode]="true" [Options]="caseOperators | dropdownOptions:'value':'{label}'" DataIdName="value" OptionName="label" [Data]="branch.operator" (DataValueChange)="branch.operator=$event" AriaLabel="عملگر شرط"/>
                 <input pInputText [(ngModel)]="branch.value" placeholder="مقدار مقایسه" aria-label="مقدار مقایسه" maxlength="256" [disabled]="branch.operator==='isNull'||branch.operator==='isNotNull'"/>
                 <input pInputText [(ngModel)]="branch.then" placeholder="مقدار خروجی" aria-label="خروجی شرط" maxlength="256"/>
                 <p-button icon="pi pi-trash" severity="danger" [text]="true" [disabled]="caseDraft.branches.length===1" ariaLabel="حذف شرط" (onClick)="removeBranch(i)"/>
@@ -63,7 +63,7 @@
   <p>این شرط‌ها پس از محاسبه نتیجه گروه‌ها اعمال می‌شوند. فقط نتایجی که همه شرط‌ها را دارند نمایش داده خواهند شد.</p>
   @for(a of aggregateDraft;track $index;let i=$index){
    <div class="aggregate-row">
-    <select class="p-inputtext" [ngModel]="a.operator" (ngModelChange)="changeAggregateOperator(a,$event)" aria-label="نوع شرط محاسبه">@for(o of aggregateChoices;track o.value){<option [value]="o.value">{{o.label}}</option>}</select>
+    <app-dropdown [ValueMode]="true" [Options]="aggregateChoices | dropdownOptions:'value':'{label}'" DataIdName="value" OptionName="label" [Data]="a.operator" (DataValueChange)="changeAggregateOperator(a,$event)" AriaLabel="نوع شرط محاسبه"/>
     @if(a.values.length){<input pInputText inputmode="decimal" [ngModel]="a.values[0]" (ngModelChange)="setAggregateValue(a,0,$event)" placeholder="مقدار" aria-label="مقدار شرط" maxlength="256"/>}
     @if(a.values.length===2){<input pInputText inputmode="decimal" [ngModel]="a.values[1]" (ngModelChange)="setAggregateValue(a,1,$event)" placeholder="تا مقدار" aria-label="انتهای بازه" maxlength="256"/>}
     <p-button icon="pi pi-trash" severity="danger" [text]="true" ariaLabel="حذف شرط محاسبه" (onClick)="removeAggregate(i)"/>
@@ -78,21 +78,21 @@
 
 <p-dialog [header]="'محاسبه پیشرفته — '+(formulaEditing?.label||'')" [(visible)]="formulaVisible" [modal]="true" [style]="{width:'min(54rem,96vw)'}">
  <div class="formula-editor" dir="rtl">
-  <label>نوع محاسبه<select class="p-inputtext" [ngModel]="formulaDraft.kind" (ngModelChange)="changeFormulaKind($event)">@for(k of formulaKinds;track k.value){<option [value]="k.value">{{k.label}}</option>}</select></label>
+  <label>نوع محاسبه<app-dropdown [ValueMode]="true" [Options]="formulaKinds | dropdownOptions:'value':'{label}'" DataIdName="value" OptionName="label" [Data]="formulaDraft.kind" (DataValueChange)="changeFormulaKind($event)" AriaLabel="نوع محاسبه"/></label>
   <p>{{formulaDescription}}</p>
-  <label>فیلد مبنا<select class="p-inputtext" [ngModel]="formulaPrimary" (ngModelChange)="changeFormulaPrimary($event)"><option value="">انتخاب فیلد</option>@for(f of formulaPrimaryFields;track f.guid){<option [value]="f.guid">{{f.sourceName}} — {{f.name}}</option>}</select></label>
+  <label>فیلد مبنا<app-dropdown [ValueMode]="true" [Options]="formulaPrimaryFields | dropdownOptions:'guid':'{sourceName} — {name}':[{value:'',label:'انتخاب فیلد'}]" DataIdName="value" OptionName="label" [Data]="formulaPrimary" (DataValueChange)="changeFormulaPrimary($event)" AriaLabel="فیلد مبنا" Placeholder="انتخاب فیلد"/></label>
   <app-filter-expression [type]="field(formulaPrimary)?.fieldType??'other'" [label]="field(formulaPrimary)?.name??''" [steps]="formulaDraft.primaryTransformations" [disabled]="!editable||!formulaPrimary" (applied)="formulaDraft.primaryTransformations=$event"/>
   @if(!formulaConditional){
-   <label>فیلد دوم<select class="p-inputtext" [ngModel]="formulaDraft.otherFieldGuid" (ngModelChange)="changeFormulaOther($event)"><option [ngValue]="null">انتخاب فیلد (نتیجه باید عددی باشد)</option>@for(f of formulaNumericFields;track f.guid){<option [ngValue]="f.guid">{{f.sourceName}} — {{f.name}}</option>}</select></label>
+   <label>فیلد دوم<app-dropdown [ValueMode]="true" [Options]="formulaNumericFields | dropdownOptions:'guid':'{sourceName} — {name}':[{value:null,label:'انتخاب فیلد (نتیجه باید عددی باشد)'}]" DataIdName="value" OptionName="label" [Data]="formulaDraft.otherFieldGuid" (DataValueChange)="changeFormulaOther($event)" AriaLabel="فیلد دوم" Placeholder="انتخاب فیلد (نتیجه باید عددی باشد)"/></label>
    <app-filter-expression [type]="field(formulaDraft.otherFieldGuid??'')?.fieldType??'other'" [label]="field(formulaDraft.otherFieldGuid??'')?.name??''" [steps]="formulaDraft.otherTransformations" [disabled]="!editable||!formulaDraft.otherFieldGuid" (applied)="formulaDraft.otherTransformations=$event"/>
    <small>در صورت صفر بودن مخرج، نتیجه بدون مقدار است.</small>
   }@else{
    <strong>شروط انتخاب موارد</strong><small>همه شروط باید برقرار باشند. فیلد شرط می‌تواند از منبع دیگری باشد.</small>
    @for(a of formulaDraft.conditions;track $index;let i=$index){
     <div class="formula-condition">
-     <select class="p-inputtext" [ngModel]="a.fieldGuid" (ngModelChange)="changeFormulaField(a,$event)" aria-label="فیلد شرط">@for(g of sources;track g.id){<optgroup [label]="g.label">@for(f of g.fields;track f.guid){<option [value]="f.guid">{{f.name}}</option>}</optgroup>}</select>
+     <app-dropdown [ValueMode]="true" [Options]="fields | dropdownOptions:'guid':'{sourceLabel|sourceName} — {name}'" DataIdName="value" OptionName="label" [Data]="a.fieldGuid" (DataValueChange)="changeFormulaField(a,$event)" AriaLabel="فیلد شرط"/>
      <app-filter-expression [type]="field(a.fieldGuid)?.fieldType??'other'" [label]="field(a.fieldGuid)?.name??''" [steps]="a.transformations" [disabled]="!editable" (applied)="applyFormulaCondition(a,$event)"/>
-     <select class="p-inputtext" [ngModel]="a.operator" (ngModelChange)="changeFormulaOperator(a,$event)" aria-label="عملگر">@for(o of formulaChoices(a);track o.value){<option [value]="o.value">{{o.label}}</option>}</select>
+     <app-dropdown [ValueMode]="true" [Options]="formulaChoices(a) | dropdownOptions:'value':'{label}'" DataIdName="value" OptionName="label" [Data]="a.operator" (DataValueChange)="changeFormulaOperator(a,$event)" AriaLabel="عملگر"/>
      @if(a.values.length){<input pInputText [type]="formulaInputType(a)" [ngModel]="a.values[0]" (ngModelChange)="setFormulaValue(a,0,$event)" aria-label="مقدار شرط" placeholder="مقدار شرط" maxlength="256"/>}
      @if(a.values.length===2){<input pInputText [type]="formulaInputType(a)" [ngModel]="a.values[1]" (ngModelChange)="setFormulaValue(a,1,$event)" aria-label="انتهای بازه" maxlength="256"/>}
      <p-button icon="pi pi-trash" severity="danger" [text]="true" ariaLabel="حذف شرط" (onClick)="removeFormulaCondition(i)"/>
@@ -112,9 +112,7 @@
   @for(t of expressionDraft;track $index;let i=$index){
    <div class="expression-step">
     <strong>مرحله {{i+1}}</strong>
-    <select class="p-inputtext" [ngModel]="t.function" (ngModelChange)="changeTransformation(i,$event)" aria-label="نوع تبدیل">
-     @for(f of functionsAt(i);track f.id){<option [value]="f.id">{{f.label}}</option>}
-    </select>
+    <app-dropdown [ValueMode]="true" [Options]="functionsAt(i) | dropdownOptions:'id':'{label}'" DataIdName="value" OptionName="label" [Data]="t.function" (DataValueChange)="changeTransformation(i,$event)" AriaLabel="نوع تبدیل"/>
     @if(expressionFunction(t.function);as f){@for(a of f.args;track a.key){<label>{{a.label}}<input pInputText [(ngModel)]="t.arguments[a.key]" [attr.inputmode]="a.kind==='position'?'numeric':'text'" maxlength="256"/></label>}}
     <div class="actions"><p-button icon="pi pi-arrow-up" size="small" [text]="true" ariaLabel="انتقال تبدیل به بالا" [disabled]="i===0" (onClick)="moveTransformation(i,-1)"/><p-button icon="pi pi-arrow-down" size="small" [text]="true" ariaLabel="انتقال تبدیل به پایین" [disabled]="i===expressionDraft.length-1" (onClick)="moveTransformation(i,1)"/><p-button icon="pi pi-trash" size="small" severity="danger" [text]="true" ariaLabel="حذف تبدیل" (onClick)="removeTransformation(i)"/></div>
    </div>

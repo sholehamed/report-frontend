@@ -8,15 +8,9 @@
             @for(side of [src,dest];track $index;let i=$index){
                 <div class="side">
                     <strong>{{i===0?'منبع اول':'منبع دوم'}}</strong>
-                    <label>کاتالوگ<select class="p-inputtext" [(ngModel)]="side.catalog" (ngModelChange)="loadTables(side)" [disabled]="loading||saving||side.loading">
-                        <option value="">انتخاب کاتالوگ</option>@for(c of catalogs;track c.guid){<option [value]="c.guid">{{c.faName}} — {{c.enName}}</option>}
-                    </select></label>
-                    <label>جدول یا View<select class="p-inputtext" [(ngModel)]="side.table" (ngModelChange)="loadColumns(side)" [disabled]="loading||saving||side.loading">
-                        <option value="">انتخاب منبع</option>@for(t of side.tables;track t.guid){<option [value]="t.guid">{{t.name}} — {{t.schema}}.{{t.enName}}</option>}
-                    </select></label>
-                    <label>ستون ارتباط<select class="p-inputtext" [(ngModel)]="side.key" [disabled]="loading||saving||side.loading">
-                        <option value="">انتخاب ستون</option>@for(f of side.columns;track f.columnName){<option [value]="f.columnName">{{f.columnName}} ({{f.dataType}}){{f.isPrimaryKey?' · PK':''}}</option>}
-                    </select></label>
+                    <label>کاتالوگ<app-dropdown [ValueMode]="true" [Options]="catalogs | dropdownOptions:'guid':'{faName} — {enName}':[{value:'',label:'انتخاب کاتالوگ'}]" DataIdName="value" OptionName="label" [Data]="side.catalog" (DataValueChange)="side.catalog=$event; loadTables(side)" [ReadOnly]="loading||saving||side.loading" AriaLabel="کاتالوگ" Placeholder="انتخاب کاتالوگ"/></label>
+                    <label>جدول یا View<app-dropdown [ValueMode]="true" [Options]="side.tables | dropdownOptions:'guid':'{name} — {schema}.{enName}':[{value:'',label:'انتخاب منبع'}]" DataIdName="value" OptionName="label" [Data]="side.table" (DataValueChange)="side.table=$event; loadColumns(side)" [ReadOnly]="loading||saving||side.loading" AriaLabel="جدول یا View" Placeholder="انتخاب منبع"/></label>
+                    <label>ستون ارتباط<app-dropdown [ValueMode]="true" [Options]="columnDropdownOptions(side.columns,true)" DataIdName="value" OptionName="label" [Data]="side.key" (DataValueChange)="side.key=$event" [ReadOnly]="loading||saving||side.loading" AriaLabel="ستون ارتباط" Placeholder="انتخاب ستون"/></label>
                     @if(side.loading){<small>در حال دریافت...</small>}
                     @if(side.error){<small class="error">{{side.error}}</small>}
                 </div>
@@ -28,13 +22,13 @@
             @for(c of conditions;track $index;let i=$index){
                 <div class="condition-row">
                     <span class="and-label">AND</span>
-                    <label>طرف شرط<select class="p-inputtext" [ngModel]="c.side" (ngModelChange)="changeSide(c,$event)" [disabled]="loading||saving"><option value="src">منبع اول</option><option value="dest">منبع دوم</option></select></label>
-                    <label>ستون<select class="p-inputtext" [ngModel]="c.column" (ngModelChange)="changeColumn(c,$event)" [disabled]="loading||saving||src.loading||dest.loading"><option value="">انتخاب ستون</option>@for(f of columnsFor(c.side);track f.columnName){<option [value]="f.columnName">{{f.columnName}} ({{f.dataType}})</option>}</select></label>
+                    <label>طرف شرط<app-dropdown [ValueMode]="true" [Options]="[{value:'src',label:'منبع اول'},{value:'dest',label:'منبع دوم'}]" DataIdName="value" OptionName="label" [Data]="c.side" (DataValueChange)="changeSide(c,$event)" [ReadOnly]="loading||saving" AriaLabel="طرف شرط"/></label>
+                    <label>ستون<app-dropdown [ValueMode]="true" [Options]="columnDropdownOptions(columnsFor(c.side),false)" DataIdName="value" OptionName="label" [Data]="c.column" (DataValueChange)="changeColumn(c,$event)" [ReadOnly]="loading||saving||src.loading||dest.loading" AriaLabel="ستون شرط" Placeholder="انتخاب ستون"/></label>
                     <app-filter-expression [type]="columnType(c.side,c.column)" [label]="c.column" [steps]="c.transformations" [disabled]="loading||saving||!c.column" (applied)="applyTransform(c,$event)"/>
-                    <label>نوع مقایسه<select class="p-inputtext" [ngModel]="c.kind" (ngModelChange)="changeKind(c,$event)" [disabled]="loading||saving"><option value="value">مقدار ثابت</option><option value="column">ستون طرف دیگر</option></select></label>
-                    <label>عملگر<select class="p-inputtext" [ngModel]="c.operator" (ngModelChange)="changeOperator(c,$event)" [disabled]="loading||saving">@for(o of operatorsFor(c);track o.id){<option [value]="o.id">{{o.label}}</option>}</select></label>
+                    <label>نوع مقایسه<app-dropdown [ValueMode]="true" [Options]="[{value:'value',label:'مقدار ثابت'},{value:'column',label:'ستون طرف دیگر'}]" DataIdName="value" OptionName="label" [Data]="c.kind" (DataValueChange)="changeKind(c,$event)" [ReadOnly]="loading||saving" AriaLabel="نوع مقایسه"/></label>
+                    <label>عملگر<app-dropdown [ValueMode]="true" [Options]="operatorsFor(c) | dropdownOptions:'id':'{label}'" DataIdName="value" OptionName="label" [Data]="c.operator" (DataValueChange)="changeOperator(c,$event)" [ReadOnly]="loading||saving" AriaLabel="عملگر"/></label>
                     @if(c.kind==='column'){
-                        <label>ستون {{c.otherSide==='src'?'منبع اول':'منبع دوم'}}<select class="p-inputtext" [ngModel]="c.otherColumn" (ngModelChange)="changeColumn(c,$event,true)" [disabled]="loading||saving||src.loading||dest.loading"><option value="">انتخاب ستون</option>@for(f of columnsFor(c.otherSide==='src'?'src':'dest');track f.columnName){<option [value]="f.columnName">{{f.columnName}} ({{f.dataType}})</option>}</select></label>
+                        <label>ستون {{c.otherSide==='src'?'منبع اول':'منبع دوم'}}<app-dropdown [ValueMode]="true" [Options]="columnDropdownOptions(columnsFor(c.otherSide==='src'?'src':'dest'),false)" DataIdName="value" OptionName="label" [Data]="c.otherColumn" (DataValueChange)="changeColumn(c,$event,true)" [ReadOnly]="loading||saving||src.loading||dest.loading" AriaLabel="ستون طرف دیگر" Placeholder="انتخاب ستون"/></label>
                         <app-filter-expression [type]="columnType(c.otherSide,c.otherColumn)" [label]="c.otherColumn??''" [steps]="c.otherTransformations" [disabled]="loading||saving||!c.otherColumn" (applied)="applyTransform(c,$event,true)"/>
                     }@else if(c.operator!=='isNull'&&c.operator!=='isNotNull'){
                         <label>مقدار ثابت<input pInputText [ngModel]="c.values?.[0]??''" (ngModelChange)="setValue(c,$event)" maxlength="256" placeholder="مثلاً 10" [disabled]="loading||saving"/></label>

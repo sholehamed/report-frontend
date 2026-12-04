@@ -17,9 +17,7 @@
             </div>
             <div class="col-span-12 md:col-span-6 lg:col-span-4 xl:col-span-3">
                 <label for="source-category" class="block mb-2">دسته‌بندی <span class="text-red-500">*</span></label>
-                <p-select inputId="source-category" name="category" [options]="categories" optionLabel="title" optionValue="guid"
-                    [(ngModel)]="CreateTableCommand.categoryGUID" [filter]="true" filterBy="title"
-                    [loading]="categoryLoading" [required]="true" placeholder="انتخاب دسته‌بندی" class="w-full" />
+                <app-dropdown [ValueMode]="true" [Options]="categories" [Data]="CreateTableCommand.categoryGUID" (DataValueChange)="CreateTableCommand.categoryGUID=$event" AriaLabel="دسته‌بندی" DataIdName="guid" OptionName="title" [Standalone]="false" ControlName="category" InputId="source-category" [Loading]="categoryLoading" [Required]="true" [Submitted]="Form.submitted" Placeholder="انتخاب دسته‌بندی"/>
                 @if (categoryError) {
                     <small class="text-red-500">{{categoryError}}</small>
                     <p-button type="button" label="تلاش مجدد" severity="secondary" size="small" (onClick)="loadCategories()" />
@@ -95,15 +93,11 @@
                     <div class="col-span-12 md:col-span-6 border border-surface rounded p-3">
                         <h5 class="font-semibold mb-2">فیلتر حذف منطقی</h5>
                         <label for="soft-mode" class="block mb-1 text-sm">روش اعمال</label>
-                        <select id="soft-mode" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [ngModel]="softMode" (ngModelChange)="changeSoftMode($event)" [disabled]="saving">
-                            <option value="auto">تشخیص خودکار (رفتار قبلی)</option><option value="column">انتخاب ستون</option><option value="off">غیرفعال</option>
-                        </select>
+                        <app-dropdown [ValueMode]="true" [Options]="[{value:'auto',label:'تشخیص خودکار (رفتار قبلی)'},{value:'column',label:'انتخاب ستون'},{value:'off',label:'غیرفعال'}]" DataIdName="value" OptionName="label" [Data]="softMode" (DataValueChange)="changeSoftMode($event)" [ReadOnly]="saving" AriaLabel="روش اعمال حذف منطقی" InputId="soft-mode"/>
                         @if(softMode==='auto'){<p class="text-sm text-muted-color mt-2">ستون تشخیص‌داده‌شده: {{info.softDeleteColumnName || 'وجود ندارد'}}</p>}
                         @if(softMode==='column'){
                             <label for="soft-column" class="block mt-3 mb-1 text-sm">ستون حذف منطقی (bit)</label>
-                            <select id="soft-column" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [(ngModel)]="CreateTableCommand.softDeleteColumn" [disabled]="saving">
-                                <option [ngValue]="null">انتخاب ستون</option>@for(col of softColumns;track col.columnName){<option [ngValue]="col.columnName">{{col.columnName}}</option>}
-                            </select>
+                            <app-dropdown [ValueMode]="true" [Options]="softColumns | dropdownOptions:'columnName':'{columnName}':[{value:null,label:'انتخاب ستون'}]" DataIdName="value" OptionName="label" [Data]="CreateTableCommand.softDeleteColumn" (DataValueChange)="CreateTableCommand.softDeleteColumn=$event" [ReadOnly]="saving" AriaLabel="ستون حذف منطقی" InputId="soft-column" Placeholder="انتخاب ستون"/>
                             @if(!softColumns.length){<small class="text-red-500">ستون سازگار یافت نشد.</small>}
                         }
                         @if(softMode==='off'){<p class="text-sm text-orange-500 mt-2">رکوردهای حذف‌شده نیز ممکن است در گزارش‌ها نمایش داده شوند.</p>}
@@ -111,15 +105,11 @@
                     <div class="col-span-12 md:col-span-6 border border-surface rounded p-3">
                         <h5 class="font-semibold mb-2">محدودیت سازمانی</h5>
                         <label for="org-mode" class="block mb-1 text-sm">روش اعمال</label>
-                        <select id="org-mode" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [ngModel]="orgMode" (ngModelChange)="changeOrgMode($event)" [disabled]="saving">
-                            <option value="auto">تشخیص خودکار (رفتار قبلی)</option><option value="column">انتخاب ستون</option><option value="off">غیرفعال</option>
-                        </select>
+                        <app-dropdown [ValueMode]="true" [Options]="[{value:'auto',label:'تشخیص خودکار (رفتار قبلی)'},{value:'column',label:'انتخاب ستون'},{value:'off',label:'غیرفعال'}]" DataIdName="value" OptionName="label" [Data]="orgMode" (DataValueChange)="changeOrgMode($event)" [ReadOnly]="saving" AriaLabel="روش اعمال محدودیت سازمانی" InputId="org-mode"/>
                         @if(orgMode==='auto'){<p class="text-sm text-muted-color mt-2">ستون تشخیص‌داده‌شده: {{info.orgColumnName || 'وجود ندارد'}}</p>}
                         @if(orgMode==='column'){
                             <label for="org-column" class="block mt-3 mb-1 text-sm">ستون سازمانی (uniqueidentifier)</label>
-                            <select id="org-column" class="p-inputtext w-full" [ngModelOptions]="{standalone:true}" [(ngModel)]="CreateTableCommand.orgLocationColumn" [disabled]="saving">
-                                <option [ngValue]="null">انتخاب ستون</option>@for(col of orgColumns;track col.columnName){<option [ngValue]="col.columnName">{{col.columnName}}</option>}
-                            </select>
+                            <app-dropdown [ValueMode]="true" [Options]="orgColumns | dropdownOptions:'columnName':'{columnName}':[{value:null,label:'انتخاب ستون'}]" DataIdName="value" OptionName="label" [Data]="CreateTableCommand.orgLocationColumn" (DataValueChange)="CreateTableCommand.orgLocationColumn=$event" [ReadOnly]="saving" AriaLabel="ستون سازمانی" InputId="org-column" Placeholder="انتخاب ستون"/>
                             @if(!orgColumns.length){<small class="text-red-500">ستون سازگار یافت نشد.</small>}
                         }
                         @if(orgMode==='off'){<p class="text-sm text-red-500 mt-2">هشدار: محدودیت سازمانی این منبع اعمال نمی‌شود. فقط برای منابع مشترک یا دارای کنترل دسترسی مستقل استفاده کنید.</p>}

@@ -10,24 +10,15 @@
     <div class="grid grid-cols-12 gap-4 mb-4">
         <div class="col-span-12 md:col-span-6 lg:col-span-3">
             <label for="permission-role" class="block mb-2 font-medium">نقش</label>
-            <select id="permission-role" class="p-inputtext w-full" [(ngModel)]="roleId" (ngModelChange)="loadPermissions()" [disabled]="loading || saving">
-                <option value="">انتخاب نقش</option>
-                @for (role of roles; track role.guid) { <option [value]="role.guid">{{role.name}}</option> }
-            </select>
+            <app-dropdown [ValueMode]="true" [Options]="roles | dropdownOptions:'guid':'{name}':[{value:'',label:'انتخاب نقش'}]" DataIdName="value" OptionName="label" [Data]="roleId" (DataValueChange)="roleId=$event; loadPermissions()" [ReadOnly]="loading || saving" AriaLabel="نقش" InputId="permission-role" Placeholder="انتخاب نقش"/>
         </div>
         <div class="col-span-12 md:col-span-6 lg:col-span-3">
             <label for="permission-catalog" class="block mb-2 font-medium">کاتالوگ</label>
-            <select id="permission-catalog" class="p-inputtext w-full" [(ngModel)]="catalogId" (ngModelChange)="onCatalogChange()" [disabled]="loading || saving">
-                <option value="">انتخاب کاتالوگ</option>
-                @for (catalog of catalogs; track catalog.guid) { <option [value]="catalog.guid">{{catalog.faName}} — {{catalog.enName}}</option> }
-            </select>
+            <app-dropdown [ValueMode]="true" [Options]="catalogs | dropdownOptions:'guid':'{faName} — {enName}':[{value:'',label:'انتخاب کاتالوگ'}]" DataIdName="value" OptionName="label" [Data]="catalogId" (DataValueChange)="catalogId=$event; onCatalogChange()" [ReadOnly]="loading || saving" AriaLabel="کاتالوگ" InputId="permission-catalog" Placeholder="انتخاب کاتالوگ"/>
         </div>
         <div class="col-span-12 md:col-span-6 lg:col-span-3">
             <label for="permission-group" class="block mb-2 font-medium">گروه جدول</label>
-            <select id="permission-group" class="p-inputtext w-full" [(ngModel)]="categoryFilter" [disabled]="tableLoading">
-                <option value="all">همه گروه‌ها</option>
-                @for (group of groupOptions; track group) { <option [value]="group">{{groupName(group)}}</option> }
-            </select>
+            <app-dropdown [ValueMode]="true" [Options]="groupDropdownOptions" DataIdName="value" OptionName="label" [Data]="categoryFilter" (DataValueChange)="categoryFilter=$event" [ReadOnly]="tableLoading" AriaLabel="گروه" InputId="permission-group"/>
         </div>
         <div class="col-span-12 md:col-span-6 lg:col-span-3">
             <label for="permission-table" class="block mb-2 font-medium">جدول یا اسکیما</label>

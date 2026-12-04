@@ -20,9 +20,9 @@
      @for(s of draft.sort;track $index;let i=$index){
       <div class="sort-row">
        <span class="index">{{i+1}}</span>
-       <label>فیلد منبع مرتبط<select class="p-inputtext" [ngModel]="s.fieldGuid" (ngModelChange)="changeSortField(s,$event)" aria-label="فیلد مرتب سازی">@for(f of sortFields;track f.guid){<option [value]="f.guid" [disabled]="sortUsed(f.guid,i)">{{f.name}}</option>}</select></label>
+       <label>فیلد منبع مرتبط<app-dropdown [ValueMode]="true" [Options]="sortDropdownOptions(i)" DataIdName="value" OptionName="label" [Data]="s.fieldGuid" (DataValueChange)="changeSortField(s,$event)" AriaLabel="فیلد مرتب سازی"/></label>
        <app-filter-expression [type]="field(s.fieldGuid)?.fieldType??'other'" [label]="field(s.fieldGuid)?.name??''" [steps]="s.transformations" [disabled]="saving" (applied)="s.transformations=$event"/>
-       <label>جهت<select class="p-inputtext" [(ngModel)]="s.direction" aria-label="جهت انتخاب"><option value="desc">نزولی / جدیدترین</option><option value="asc">صعودی / قدیمی‌ترین</option></select></label>
+       <label>جهت<app-dropdown [ValueMode]="true" [Options]="[{value:'desc',label:'نزولی / جدیدترین'},{value:'asc',label:'صعودی / قدیمی‌ترین'}]" DataIdName="value" OptionName="label" [Data]="s.direction" (DataValueChange)="s.direction=$event" AriaLabel="جهت انتخاب"/></label>
        <div class="actions"><p-button icon="pi pi-arrow-up" ariaLabel="افزایش اولویت" size="small" [text]="true" [disabled]="i===0||saving" (onClick)="moveSort(i,-1)"/><p-button icon="pi pi-arrow-down" ariaLabel="کاهش اولویت" size="small" [text]="true" [disabled]="i===draft.sort.length-1||saving" (onClick)="moveSort(i,1)"/><p-button icon="pi pi-trash" ariaLabel="حذف ترتیب" size="small" severity="danger" [text]="true" [disabled]="saving" (onClick)="draft.sort.splice(i,1)"/></div>
       </div>
      }
@@ -37,15 +37,15 @@
      <div class="condition">
       <div class="condition-head"><strong>شرط {{i+1}}</strong><p-button icon="pi pi-trash" ariaLabel="حذف شرط" size="small" severity="danger" [text]="true" [disabled]="saving" (onClick)="draft.conditions.splice(i,1)"/></div>
       <div class="condition-grid">
-       <label>فیلد<select class="p-inputtext" [ngModel]="c.fieldGuid" (ngModelChange)="changeField(i,$event)" aria-label="فیلد شرط">@for(f of allowed;track f.guid){<option [value]="f.guid">{{label(f)}}</option>}</select></label>
+       <label>فیلد<app-dropdown [ValueMode]="true" [Options]="allowed | dropdownOptions:'guid':'{sourceLabel|sourceName} — {name}'" DataIdName="value" OptionName="label" [Data]="c.fieldGuid" (DataValueChange)="changeField(i,$event)" AriaLabel="فیلد شرط"/></label>
        <app-filter-expression [type]="field(c.fieldGuid)?.fieldType??'other'" [label]="field(c.fieldGuid)?.name??''" [steps]="c.transformations" [disabled]="saving" (applied)="applyCondition(c,$event)"/>
-       <label>مقایسه با<select class="p-inputtext" [ngModel]="c.otherFieldGuid!==null" (ngModelChange)="changeKind(c,$event)" aria-label="نوع شرط"><option [ngValue]="false">مقدار ثابت</option><option [ngValue]="true" [disabled]="!others(c).length">فیلد منبع مقابل</option></select></label>
-       <label>عملگر<select class="p-inputtext" [ngModel]="c.operator" (ngModelChange)="changeOperator(c,$event)" aria-label="عملگر شرط">@for(op of ops(c);track op){<option [value]="op">{{opLabel(op)}}</option>}</select></label>
-       @if(c.otherFieldGuid!==null){<label>فیلد مقابل<select class="p-inputtext" [ngModel]="c.otherFieldGuid" (ngModelChange)="changeOther(c,$event)" aria-label="فیلد مقابل">@for(f of others(c);track f.guid){<option [value]="f.guid">{{label(f)}}</option>}</select></label><app-filter-expression [type]="field(c.otherFieldGuid!)?.fieldType??'other'" [label]="field(c.otherFieldGuid!)?.name??''" [steps]="c.otherTransformations" [disabled]="saving" (applied)="applyOther(c,$event)"/>}
+       <label>مقایسه با<app-dropdown [ValueMode]="true" [Options]="[{value:false,label:'مقدار ثابت'},{value:true,label:'فیلد منبع مقابل',disabled:!others(c).length}]" DataIdName="value" OptionName="label" [Data]="c.otherFieldGuid!==null" (DataValueChange)="changeKind(c,$event)" AriaLabel="نوع شرط"/></label>
+       <label>عملگر<app-dropdown [ValueMode]="true" [Options]="operatorDropdownOptions(c)" DataIdName="value" OptionName="label" [Data]="c.operator" (DataValueChange)="changeOperator(c,$event)" AriaLabel="عملگر شرط"/></label>
+       @if(c.otherFieldGuid!==null){<label>فیلد مقابل<app-dropdown [ValueMode]="true" [Options]="others(c) | dropdownOptions:'guid':'{sourceLabel|sourceName} — {name}'" DataIdName="value" OptionName="label" [Data]="c.otherFieldGuid" (DataValueChange)="changeOther(c,$event)" AriaLabel="فیلد مقابل"/></label><app-filter-expression [type]="field(c.otherFieldGuid!)?.fieldType??'other'" [label]="field(c.otherFieldGuid!)?.name??''" [steps]="c.otherTransformations" [disabled]="saving" (applied)="applyOther(c,$event)"/>}
        @else { @if(c.values;as values){
         @for(v of values;track $index;let j=$index){
          <label>{{c.operator==='between'?(j===0?'از مقدار':'تا مقدار'):'مقدار '+(j+1)}}
-          @if(effective(c)?.fieldType==='boolean'){<select class="p-inputtext" [ngModel]="v" (ngModelChange)="setValue(c,j,$event)" aria-label="مقدار شرط"><option value="">انتخاب کنید</option><option value="true">بله</option><option value="false">خیر</option></select>}
+          @if(effective(c)?.fieldType==='boolean'){<app-dropdown [ValueMode]="true" [Options]="[{value:'',label:'انتخاب کنید'},{value:'true',label:'بله'},{value:'false',label:'خیر'}]" DataIdName="value" OptionName="label" [Data]="v" (DataValueChange)="setValue(c,j,$event)" AriaLabel="مقدار شرط"/>}
           @else{<input class="p-inputtext" [type]="inputType(c)" [ngModel]="v" (ngModelChange)="setValue(c,j,$event)" maxlength="256" aria-label="مقدار شرط"/>}
           @if(c.operator==='in'&&values.length>1){<button class="remove-value" type="button" (click)="values.splice(j,1)">حذف مقدار</button>}
          </label>

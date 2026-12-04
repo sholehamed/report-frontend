@@ -1,15 +1,15 @@
 @if(node.kind==='group'){
  <section class="condition-group" [class.nested]="depth>0">
-  <header class="group-header"><span class="group-icon"><i class="pi pi-sitemap"></i></span><select class="p-inputtext" [(ngModel)]="node.logic" (ngModelChange)="changed.emit()" [disabled]="disabled" aria-label="نوع ترکیب شروط"><option value="and">همه شروط برقرار باشند</option><option value="or">حداقل یکی برقرار باشد</option></select>
+  <header class="group-header"><span class="group-icon"><i class="pi pi-sitemap"></i></span><app-dropdown [ValueMode]="true" [Options]="[{value:'and',label:'همه شروط برقرار باشند'},{value:'or',label:'حداقل یکی برقرار باشد'}]" DataIdName="value" OptionName="label" [Data]="node.logic" (DataValueChange)="node.logic=$event; changed.emit()" [ReadOnly]="disabled" AriaLabel="نوع ترکیب شروط"/>
   <div class="actions"><p-button label="شرط" icon="pi pi-plus" size="small" [outlined]="true" [disabled]="disabled||!fields.length" (onClick)="addRule()"/><p-button label="گروه" icon="pi pi-plus" size="small" severity="secondary" [outlined]="true" [disabled]="disabled||depth>=5" (onClick)="addGroup()"/>@if(depth>0){<p-button icon="pi pi-trash" size="small" severity="danger" [text]="true" ariaLabel="حذف گروه" [disabled]="disabled" (onClick)="removed.emit()"/>}</div></header>
   <div class="children">@for(child of node.children;track child.guid;let i=$index){<app-condition-tree [node]="child" [fields]="fields" [depth]="depth+1" [disabled]="disabled" (changed)="changed.emit()" (removed)="removeChild(i)"/>}
   @if(!node.children?.length){<p class="muted">{{depth===0?'شرط ثابتی تعریف نشده است.':'این گروه خالی است؛ شرط اضافه کنید.'}}</p>}</div>
  </section>
 }@else{
  <div class="rule">
-  <label>فیلد<select class="p-inputtext" [ngModel]="node.fieldGuid" (ngModelChange)="changeField($event)" [disabled]="disabled">@for(f of fields;track f.guid){<option [value]="f.guid">{{f.label}} — {{f.source}}</option>}</select></label>
+  <label>فیلد<app-dropdown [ValueMode]="true" [Options]="fields | dropdownOptions:'guid':'{label} — {source}'" DataIdName="value" OptionName="label" [Data]="node.fieldGuid" (DataValueChange)="changeField($event)" [ReadOnly]="disabled" AriaLabel="فیلد"/></label>
   <app-filter-expression [type]="field?.type??'other'" [label]="field?.label??''" [steps]="node.transformations" [disabled]="disabled||!!legacy" (applied)="applyTransformations($event)"/>
-  <label>عملگر<select class="p-inputtext" [ngModel]="node.operator" (ngModelChange)="changeOperator($event)" [disabled]="disabled">@if(legacy){<option [value]="node.operator">شرط قبلی</option>}@for(o of options;track o.value){<option [value]="o.value">{{o.label}}</option>}</select></label>
+  <label>عملگر<app-dropdown [ValueMode]="true" [Options]="options | dropdownOptions:'value':'{label}':legacy?[{value:node.operator,label:'شرط قبلی'}]:[]" DataIdName="value" OptionName="label" [Data]="node.operator" (DataValueChange)="changeOperator($event)" [ReadOnly]="disabled" AriaLabel="عملگر"/></label>
   @if(count>0){<label>{{count===2?'از مقدار':'مقدار'}}<input pInputText [type]="inputType" [ngModel]="node.values?.[0]" (ngModelChange)="setValue(0,$event)" [disabled]="disabled" maxlength="256"/></label>}
   @if(count===2){<label>تا مقدار<input pInputText [type]="inputType" [ngModel]="node.values?.[1]" (ngModelChange)="setValue(1,$event)" [disabled]="disabled" maxlength="256"/></label>}
   <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" ariaLabel="حذف شرط" [disabled]="disabled" (onClick)="removed.emit()"/>
