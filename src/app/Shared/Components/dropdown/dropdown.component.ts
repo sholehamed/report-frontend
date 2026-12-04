@@ -71,7 +71,7 @@ export class DropdownComponent implements OnInit {
     valueChanged(value: any) {
         if (this.ReadOnly || this.Loading) return;
         const item = this.Options.find(option => Object.is(option?.[this.DataIdName], value));
-        if (item?.[this.OptionDisabled]) return;
+        if (item?.[this.OptionDisabled] || (!item && !(this.ShowClear && value==null))) return;
         // Never coerce 0, false, empty string or null. A null value may be an explicit option.
         this.DataValueChange.emit(value);
         this.DataChange.emit(item ?? null);

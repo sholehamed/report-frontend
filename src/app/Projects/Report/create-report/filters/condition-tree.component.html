@@ -9,7 +9,7 @@
  <div class="rule">
   <label>فیلد<app-dropdown [ValueMode]="true" [Options]="fields | dropdownOptions:'guid':'{label} — {source}'" DataIdName="value" OptionName="label" [Data]="node.fieldGuid" (DataValueChange)="changeField($event)" [ReadOnly]="disabled" AriaLabel="فیلد"/></label>
   <app-filter-expression [type]="field?.type??'other'" [label]="field?.label??''" [steps]="node.transformations" [disabled]="disabled||!!legacy" (applied)="applyTransformations($event)"/>
-  <label>عملگر<app-dropdown [ValueMode]="true" [Options]="options | dropdownOptions:'value':'{label}':legacy?[{value:node.operator,label:'شرط قبلی'}]:[]" DataIdName="value" OptionName="label" [Data]="node.operator" (DataValueChange)="changeOperator($event)" [ReadOnly]="disabled" AriaLabel="عملگر"/></label>
+  <label>عملگر<app-dropdown [ValueMode]="true" [Options]="options | dropdownOptions:'value':'{label}':(legacy?[{value:node.operator,label:'شرط قبلی'}]:[])" DataIdName="value" OptionName="label" [Data]="node.operator" (DataValueChange)="changeOperator($event)" [ReadOnly]="disabled" AriaLabel="عملگر"/></label>
   @if(count>0){<label>{{count===2?'از مقدار':'مقدار'}}<input pInputText [type]="inputType" [ngModel]="node.values?.[0]" (ngModelChange)="setValue(0,$event)" [disabled]="disabled" maxlength="256"/></label>}
   @if(count===2){<label>تا مقدار<input pInputText [type]="inputType" [ngModel]="node.values?.[1]" (ngModelChange)="setValue(1,$event)" [disabled]="disabled" maxlength="256"/></label>}
   <p-button icon="pi pi-trash" severity="danger" [text]="true" size="small" ariaLabel="حذف شرط" [disabled]="disabled" (onClick)="removed.emit()"/>
