@@ -48,3 +48,20 @@ describe('RPT-20 advanced relationship selection',()=>{
   expect(http.put).toHaveBeenCalledWith('https://api.example/Report/Report/Designer/RelatedSelection',{reportGuid:'report',joinGuid:'join',revision:'r',selection:selection()});
  });
 });
+
+describe('RPT-25 transformed relationship operands',()=>{
+ const field=(guid:string,reportTableGuid:string|null,fieldType:string):SourceField=>({guid,reportTableGuid,fieldType,name:guid,sourceName:'semantic'});
+ const fields=[field('birth',null,'text'),field('year','e','number'),field('rank','e','text'),field('unrelated','x','text')];
+ const left={function:'left',arguments:{length:'4'}},number={function:'toInteger',arguments:{}};
+ const selection:RelatedSelection={limit:1,sort:[{fieldGuid:'rank',direction:'desc',transformations:[number]}],conditions:[{fieldGuid:'birth',operator:'eq',otherFieldGuid:'year',values:null,transformations:[left,number]}]};
+ it('validates transformed types without permitting unrelated fields',()=>{
+  expect(validSelection(selection,fields,'root','root','e')).toBeTrue();
+  const invalid=structuredClone(selection);invalid.conditions[0].transformations=[left];
+  expect(validSelection(invalid,fields,'root','root','e')).toBeFalse();
+  invalid.conditions[0].otherFieldGuid='unrelated';
+  expect(validSelection(invalid,fields,'root','root','e')).toBeFalse();
+  const literal=structuredClone(selection);literal.conditions=[{fieldGuid:'birth',operator:'gte',otherFieldGuid:null,values:['۱۳۷۳'],transformations:[left,number]}];
+  expect(validSelection(literal,fields,'root','root','e')).toBeTrue();
+  expect(selectionPayload(literal,fields).conditions[0].values).toEqual(['1373']);
+ });
+});
