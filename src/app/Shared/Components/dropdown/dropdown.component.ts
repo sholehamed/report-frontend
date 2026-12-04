@@ -8,6 +8,7 @@ import { StaticFunctions } from '../../Services/StaticFunctions';
 
 @Component({
     selector: 'app-dropdown',
+    host: {'[class.controlled-value]':'ValueMode'},
     templateUrl: './dropdown.component.html',
     // Report designers use standalone controls; older template-driven forms keep their NgForm.
     viewProviders: [{ provide: ControlContainer, useFactory: () => inject(NgForm, {optional:true, skipSelf:true}) }],

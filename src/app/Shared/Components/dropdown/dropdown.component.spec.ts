@@ -37,9 +37,18 @@ describe('RPT-26 shared dropdown controlled mode',()=>{
   const f=TestBed.createComponent(Host),h=f.componentInstance;
   h.options=[{value:false,label:'False'},{value:true,label:'True'},{value:0,label:'Zero'},{value:'0',label:'Text zero'},{value:'',label:'All'},{value:null,label:'None'}];
   await render(f);
-  for(const v of [false,true,0,'0','',null]){model(f).viewToModelUpdate(v);await render(f);expect(h.value).toBe(v);expect(model(f).control.value).toBe(v);}
+  for(const v of [false,true,0,'0','',null]){model(f).control.setValue(v);await render(f);expect(h.value).toBe(v);expect(model(f).control.value).toBe(v);}
   expect(h.events).toEqual([false,true,0,'0','',null]);
   expect(h.items.map(x=>x.value)).toEqual(h.events);
+ });
+ it('opens the actual PrimeNG overlay and selects a typed value',async()=>{
+  const f=TestBed.createComponent(Host),h=f.componentInstance;
+  h.options=[{value:false,label:'False option'},{value:true,label:'True option'}];await render(f);
+  const trigger=f.nativeElement.querySelector('[role="combobox"]') as HTMLElement;
+  expect(trigger).not.toBeNull();trigger.click();await render(f);
+  const option=Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find(el=>el.textContent?.includes('False option'));
+  expect(option).toBeDefined();option?.click();await render(f);
+  expect(h.value).toBeFalse();expect(h.events).toEqual([false]);
  });
  it('does not emit on asynchronous option refresh or external model reset',async()=>{
   const f=TestBed.createComponent(Host),h=f.componentInstance;
@@ -63,7 +72,7 @@ describe('RPT-26 shared dropdown controlled mode',()=>{
   const f=TestBed.createComponent(FormHost);await render(f);
   expect(f.componentInstance.form.controls['category']).toBeDefined();
   expect(f.componentInstance.form.valid).toBeFalse();
-  model(f).viewToModelUpdate('a');await render(f);
+  model(f).control.setValue('a');await render(f);
   expect(f.componentInstance.value).toBe('a');expect(f.componentInstance.form.valid).toBeTrue();
  });
  it('retains the existing API-backed object selection behavior in legacy forms',async()=>{
