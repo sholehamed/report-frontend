@@ -1,12 +1,13 @@
 import {Injectable,Inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
+import {FieldTransformation,transformedType} from '../output-design/field-expression';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 export type FieldType='text'|'number'|'date'|'guid'|'boolean'|'other';
 export interface FilterField {guid:string;label:string;source:string;enName?:string;type:FieldType}
-export interface FilterRule {guid:string;kind:'group'|'rule';logic:'and'|'or'|null;fieldGuid:string|null;operator:string|null;values:string[]|null;children:FilterRule[]|null}
+export interface FilterRule {guid:string;kind:'group'|'rule';logic:'and'|'or'|null;fieldGuid:string|null;operator:string|null;values:string[]|null;children:FilterRule[]|null;transformations?:FieldTransformation[]|null}
 export interface FilterOption {value:string;label:string}
 export type FilterControl='text'|'number'|'date'|'range'|'select'|'multi';
-export interface RuntimeFilter {guid:string;fieldGuid:string;label:string;control:FilterControl;operator:string;options:FilterOption[];lookupLabelFieldGuid?:string|null}
+export interface RuntimeFilter {guid:string;fieldGuid:string;label:string;control:FilterControl;operator:string;options:FilterOption[];lookupLabelFieldGuid?:string|null;transformations?:FieldTransformation[]|null}
 export interface FilterDocument {root:FilterRule;filters:RuntimeFilter[]}
 export interface FilterDesign {revision:string;document:FilterDocument;fields:FilterField[]}
 export interface RuntimeFilterDto {definition:RuntimeFilter;fieldType:FieldType}
@@ -14,6 +15,17 @@ export interface LookupPage {options:FilterOption[];hasMore:boolean;page:number}
 export interface RuntimeValue {filterGuid:string;values:string[]}
 export const operators=[{value:'eq',label:'مساوی'},{value:'ne',label:'نامساوی'},{value:'gt',label:'بزرگ‌تر'},{value:'gte',label:'بزرگ‌تر یا مساوی'},{value:'lt',label:'کوچک‌تر'},{value:'lte',label:'کوچک‌تر یا مساوی'},{value:'contains',label:'شامل'},{value:'starts',label:'شروع با'},{value:'ends',label:'پایان با'},{value:'between',label:'بین دو مقدار'},{value:'isNull',label:'NULL است'},{value:'isNotNull',label:'NULL نیست'}];
 export const controls:{value:FilterControl;label:string}[]=[{value:'text',label:'متن'},{value:'number',label:'عدد'},{value:'date',label:'تاریخ'},{value:'range',label:'بازه'},{value:'select',label:'انتخاب تکی'},{value:'multi',label:'انتخاب چندگانه'}];
+// Preserve guid/boolean/other for rules that have no transformations.
+export function effectiveFilterType(type:FieldType,steps:FieldTransformation[]|null|undefined):FieldType|null{
+ return steps?.length?transformedType(type,steps):type;
+}
+export function validTransformedRules(node:FilterRule,fields:FilterField[]):boolean{
+ if(node.kind==='group')return !node.transformations?.length&&(node.children??[]).every(c=>validTransformedRules(c,fields));
+ if(!node.transformations?.length)return true;
+ const field=fields.find(f=>f.guid===node.fieldGuid);
+ const type=field?effectiveFilterType(field.type,node.transformations):null;
+ return !!type&&allowedOperators(type).some(o=>o.value===node.operator)&&!!node.values&&node.values.length===valueCount(node.operator)&&node.values.every(v=>v.length<=256&&(type==='text'||v.trim()!==''));
+}
 export function allowedOperators(type:FieldType){return operators.filter(o=>['isNull','isNotNull'].includes(o.value)||type!=='other'&&(['eq','ne'].includes(o.value)||type==='text'&&['contains','starts','ends'].includes(o.value)||['number','date'].includes(type)&&['gt','gte','lt','lte','between'].includes(o.value)));}
 export function allowedControls(type:FieldType){return controls.filter(c=>c.value===type||c.value==='range'&&['number','date'].includes(type)||['select','multi'].includes(c.value)&&['number','text','guid','boolean'].includes(type));}
 export function controlOperators(control:FilterControl){const map:Record<FilterControl,string[]>={text:['contains','eq','starts','ends'],number:['eq','gte','lte','gt','lt'],date:['eq','gte','lte'],range:['between'],select:['eq'],multi:['in']};return map[control];}

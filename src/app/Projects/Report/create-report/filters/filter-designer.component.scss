@@ -3,3 +3,5 @@
 .option-source{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.5rem;padding:.65rem;border:1px solid var(--line);border-radius:.5rem}.option-source label{display:grid;gap:.3rem;font-size:.8rem;min-width:0}.option-source select{width:100%;min-width:0}.option-source p{grid-column:1/-1;margin:0}
 
 .heading{padding:.3rem 0 .65rem}.heading h2{color:var(--p-text-color,inherit)}.tabs{border:0;gap:.5rem;flex-wrap:wrap}.tabs button{border:1px solid var(--line);border-radius:.45rem;padding:.65rem .9rem}.tabs button.active{border-color:var(--p-blue-500,#3b82f6);background:color-mix(in srgb,var(--p-blue-500,#3b82f6) 10%,transparent);color:var(--p-blue-600,#2563eb);box-shadow:inset 0 -2px var(--p-blue-500,#3b82f6)}.filter-card{border-inline-start:3px solid var(--p-blue-500,#3b82f6)}.fields label{font-size:.82rem}.notice,.error{border-radius:.4rem}
+
+.filter-transform{display:grid;align-content:start;gap:.3rem;min-width:0;font-size:.75rem;color:var(--muted)}
