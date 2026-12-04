@@ -1,3 +1,17 @@
+@if(ValueMode){
+    <div class="controlled-dropdown" [dir]="Direction">
+        @if(Label){<label [for]="InputId||Name" [class.error]="Submitted&&Required&&(Data===null||Data===undefined||Data==='')">{{Label}} @if(Required&&!ReadOnly){<span class="RequiredStar">*</span>}</label>}
+        <p-dropdown [inputId]="InputId||Name" [name]="ControlName||Name" [appendTo]="appendTo||'body'"
+            [ariaLabel]="AriaLabel||Label||Placeholder||'انتخاب گزینه'"
+            [options]="Options" [optionLabel]="OptionName" [optionValue]="DataIdName" [optionDisabled]="OptionDisabled"
+            [ngModel]="Data" (ngModelChange)="valueChanged($event)" [ngModelOptions]="{standalone:Standalone}"
+            [disabled]="ReadOnly||Loading" [loading]="Loading" [required]="Required" [filter]="filter" [filterBy]="OptionName"
+            [showClear]="ShowClear" [placeholder]="Placeholder||'انتخاب کنید'" [style]="{width:'100%'}"
+            #ValueInput="ngModel" [class.ng-invalid]="Submitted&&ValueInput.invalid" [class.ng-dirty]="Submitted&&ValueInput.invalid">
+        </p-dropdown>
+        @if(Submitted&&ValueInput.invalid&&ValueInput.errors?.['required']){<span class="error">{{Label||AriaLabel||'انتخاب گزینه'}} اجباری می باشد.</span>}
+    </div>
+}@else{
 
 <div class="flex flex-col gap-2">
     <ng-container *ngIf="ViewInit">
@@ -23,3 +37,5 @@
 
     </ng-container>
 </div>
+
+}
