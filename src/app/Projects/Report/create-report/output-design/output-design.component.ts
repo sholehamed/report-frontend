@@ -10,7 +10,7 @@ import {DiagramNode,SemanticItem} from '../query-designer/semantic-source.servic
 import {firstValueFrom} from 'rxjs';
 import {FilterExpressionComponent} from '../filters/filter-expression.component';
 import {FieldTransformation,effectiveSourceField,expressionFunction,allowedFunctions,newTransformation,transformedType,normalizeTransformations,transformationLabel,expressionTypeLabel} from './field-expression';
-import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaKind,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue,setPlainSelection,isPlainColumn} from './output-design.service';
+import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaKind,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue,setPlainSelection,isPlainColumn,changeFormulaKindDraft,formulaConditionInputType} from './output-design.service';
 
 @Component({selector:'app-output-design',standalone:true,imports:[PanelModule,FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent,FilterExpressionComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
 export class OutputDesignComponent implements OnInit {
@@ -115,9 +115,10 @@ export class OutputDesignComponent implements OnInit {
     formulaLabel(c:OutputColumn){return formulaKinds.find(k=>k.value===c.formula?.kind)?.label??'محاسبه پیشرفته';}
     editFormula(c:OutputColumn){if(!this.editable||this.hasAggregateConditions(c))return;this.formulaEditingId=c.guid;this.formulaPrimary=c.reportFieldGuid;this.formulaDraft=structuredClone(c.formula??{kind:'countWhere',otherFieldGuid:null,conditions:[],primaryTransformations:c.transformations??null});this.formulaVisible=true;}
     changeFormulaKind(kind:FormulaKind){
-        this.formulaDraft={kind,otherFieldGuid:null,conditions:[]};
-        if(!this.formulaPrimaryFields.some(f=>f.guid===this.formulaPrimary))this.formulaPrimary=this.formulaPrimaryFields[0]?.guid??'';
+        this.formulaDraft=changeFormulaKindDraft(this.formulaDraft,kind);
+        if(!this.formulaPrimaryFields.some(f=>f.guid===this.formulaPrimary))this.changeFormulaPrimary(this.formulaPrimaryFields[0]?.guid??'');
     }
+    formulaInputType(c:FormulaCondition){return formulaConditionInputType(this.field(c.fieldGuid),c);}
     formulaConditionField(c:FormulaCondition){return effectiveSourceField(this.field(c.fieldGuid),c.transformations);}
     changeFormulaPrimary(id:string){this.formulaPrimary=id;this.formulaDraft.primaryTransformations=null;}
     changeFormulaOther(id:string|null){this.formulaDraft.otherFieldGuid=id;this.formulaDraft.otherTransformations=null;}
