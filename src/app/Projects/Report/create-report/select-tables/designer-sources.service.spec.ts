@@ -306,6 +306,17 @@ describe('RPT-31C2 SQL editor in Chrome',()=>{
   const read=http.expectOne(designRoot+'/Read');expect(read.request.body).toEqual({designGuid:'d1',values:{}});
   read.flush(design);fixture.detectChanges(false);
   expect(editor.activeDesign?.guid).toBe('d1');expect(editor.designPreview).toBeNull();
+  expect(host.querySelector('.query-parameters-open')).toBeNull();
+  editor.openParameters();expect(editor.parameterDesign).toBeNull();
+  fixture.componentRef.setInput('parametersEnabled',true);fixture.detectChanges(false);
+  host.querySelector<HTMLButtonElement>('.query-parameters-open')!.click();fixture.detectChanges(false);
+  const targetCatalog=http.expectOne(base+'/Report/Report/Designer/ParameterProfiles/Targets');
+  expect(targetCatalog.request.body).toEqual({designKind:'query',designGuid:'d1'});
+  targetCatalog.flush({designKind:'query',designGuid:'d1',targets:[],metadataVerified:false});
+  fixture.detectChanges(false);expect(host.querySelector('app-parameter-designer')).not.toBeNull();
+  editor.closeParameters();fixture.detectChanges(false);await fixture.whenStable();
+  expect(editor.activeDesign?.guid).toBe('d1');
+
   await enter(fixture,host.querySelector<HTMLInputElement>('#query-title')!,'ویرایش محلی');
   expect(host.querySelector('.query-design-workspace')).toBeNull();
   editor.loadDesigns();editor.createDesign();editor.runDesignPreview();http.expectNone(r=>r.url.startsWith(designRoot));
@@ -590,6 +601,17 @@ describe('RPT-32C4B1 visual composition in Chrome',()=>{
   expect(save.request.body.values).toEqual({left:{},right:{'@min':'0'}});
   save.flush({guid:'d',name:editor.name,definition:save.request.body.definition,columns,sourceKind:'composition',runtimeAvailable:false});
   fixture.detectChanges(false);expect(editor.dirty).toBeFalse();expect(editor.saved?.guid).toBe('d');
+  expect(host.querySelector('.composition-parameters-open')).toBeNull();
+  editor.openParameters();expect(editor.parameterDesign).toBeNull();
+  fixture.componentRef.setInput('parametersEnabled',true);fixture.detectChanges(false);
+  host.querySelector<HTMLButtonElement>('.composition-parameters-open')!.click();fixture.detectChanges(false);
+  const parameterCatalog=http.expectOne(root+'/ParameterProfiles/Targets');
+  expect(parameterCatalog.request.body).toEqual({designKind:'composition',designGuid:'d'});
+  parameterCatalog.flush({designKind:'composition',designGuid:'d',targets:[],metadataVerified:false});
+  fixture.detectChanges(false);
+  editor.closeParameters();fixture.detectChanges(false);await fixture.whenStable();
+  expect(editor.saved?.guid).toBe('d');
+
   editor.setValue('right',editor.right.parameters[0],'1');fixture.detectChanges(false);
   expect(editor.previewResult).toBeNull();expect(editor.keys.length).toBe(0);expect(editor.canPreview).toBeFalse();
   expect(editor.projection).toEqual([editor.ref('left',2)]);
