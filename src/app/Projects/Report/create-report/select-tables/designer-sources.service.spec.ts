@@ -8,6 +8,7 @@ import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {DesignerSourcesService} from './designer-sources.service';
 import {CustomQueryAuthorService,CustomQueryDraftPage} from '../query-designer/custom-query-author.service';
 import {SelectTablesComponent} from './select-tables.component';
+import {CustomQueryEditorComponent} from '../query-designer/custom-query-editor.component';
 import {provideNoopAnimations} from '@angular/platform-browser/animations';
 import {SemanticSourceService,SemanticSourceDescriptor} from '../query-designer/semantic-source.service';
 describe('Designer sources HTTP contract',()=>{
@@ -67,17 +68,26 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   {guid:'f2',name:'عنوان',fieldType:'text',available:true,nullable:true},
   {guid:'f3',name:'فیلد قدیمی',fieldType:'other',available:false,nullable:null}]};
  beforeEach(()=>TestBed.configureTestingModule({imports:[SelectTablesComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
- async function setup(){
+ async function setup(canAuthor=false){
   const fixture=TestBed.createComponent(SelectTablesComponent),http=TestBed.inject(HttpTestingController);
   fixture.detectChanges(false);
+  http.expectOne(root+'/CustomQueries/Access').flush({canAuthor,executionAllowed:false});
   http.expectOne(root+'/Catalogs').flush([{guid:'c',name:'اطلاعات'}]);
   await Promise.resolve();
   http.expectOne(root+'/Sources/c').flush(sources);
   await fixture.whenStable();fixture.detectChanges(false);
   return {fixture,http,host:fixture.nativeElement as HTMLElement};
  }
+ it('only exposes the query editor for an authorized author without affecting the source list',async()=>{
+  const {fixture,http,host}=await setup(true);
+  expect(host.querySelector('.query-editor-open')).not.toBeNull();
+  expect(host.querySelectorAll('.source-row').length).toBe(2);
+  http.expectNone(r=>r.url.includes('/CustomQueries/Catalog/'));
+  fixture.destroy();http.verify();
+ });
  it('loads fields only on demand and keeps the existing add action independent',async()=>{
   const {fixture,http,host}=await setup();
+  expect(host.querySelector('.query-editor-open')).toBeNull();
   http.expectNone(r=>r.url.includes('/SourceDescriptor/'));
   const detailButton=host.querySelector<HTMLButtonElement>('.source-detail-toggle')!;
   expect(detailButton.textContent).toContain('فیلدها');
@@ -216,5 +226,81 @@ describe('RPT-31C1 Custom SQL author HTTP contract',()=>{
   const stale=firstValueFrom(api.save(request));const rejected=expectAsync(stale).toBeRejected();
   http.expectOne(root).flush({message:'نسخه تغییر کرده است'}, {status:400,statusText:'Bad Request'});
   await rejected;
+ });
+});
+
+describe('RPT-31C2 SQL editor in Chrome',()=>{
+ const base='http://127.0.0.1:1006',root=base+'/Report/Report/Designer/CustomQueries';
+ const catalog='12345678-1234-1234-1234-123456789012';
+ const valid={structurallyValid:true,diagnostics:[],usedParameters:['@year'],references:[],executionAllowed:false as const};
+ beforeEach(()=>TestBed.configureTestingModule({imports:[CustomQueryEditorComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
+ async function setup(){
+  const fixture=TestBed.createComponent(CustomQueryEditorComponent),http=TestBed.inject(HttpTestingController);
+  fixture.componentRef.setInput('catalogGuid',catalog);
+  fixture.componentRef.setInput('catalogName','مجموعه آزمایشی');
+  fixture.detectChanges(false);
+  http.expectOne(root+'/Catalog/'+catalog+'?page=1').flush({page:1,hasMore:false,items:[]});
+  fixture.detectChanges(false);await fixture.whenStable();fixture.detectChanges(false);
+  return {fixture,http,host:fixture.nativeElement as HTMLElement,editor:fixture.componentInstance};
+ }
+ async function enter(fixture:any,element:HTMLInputElement|HTMLTextAreaElement,value:string){
+  element.value=value;element.dispatchEvent(new Event('input'));
+  await fixture.whenStable();fixture.detectChanges(false);
+ }
+ it('creates a draft, suggests AST parameters, invalidates analysis and saves exactly the analyzed version',async()=>{
+  const {fixture,http,host,editor}=await setup();
+  host.querySelector<HTMLButtonElement>('.new-query')!.click();fixture.detectChanges(false);await fixture.whenStable();
+  await enter(fixture,host.querySelector<HTMLInputElement>('#query-title')!,'گزارش سالانه');
+  await enter(fixture,host.querySelector<HTMLTextAreaElement>('#query-sql')!,'SELECT @year');
+  const saveButton=()=>host.querySelector<HTMLButtonElement>('.save-query')!;
+  expect(saveButton().disabled).toBeTrue();
+  host.querySelector<HTMLButtonElement>('.analyze-query')!.click();
+  http.expectOne(root+'/Analyze').flush({...valid,structurallyValid:false,diagnostics:[{code:'undeclared_parameter'}]});
+  fixture.detectChanges(false);
+  expect(host.querySelector('.missing-parameters')?.textContent).toContain('@year');
+  host.querySelector<HTMLButtonElement>('.missing-parameters button')!.click();fixture.detectChanges(false);await fixture.whenStable();
+  expect(editor.draft?.parameters[0].name).toBe('@year');
+  host.querySelector<HTMLButtonElement>('.analyze-query')!.click();
+  http.expectOne(root+'/Analyze').flush(valid);fixture.detectChanges(false);
+  expect(saveButton().disabled).toBeFalse();
+  await enter(fixture,host.querySelector<HTMLInputElement>('#query-title')!,'گزارش ویرایش‌شده');
+  expect(saveButton().disabled).toBeTrue();
+  host.querySelector<HTMLButtonElement>('.analyze-query')!.click();
+  http.expectOne(root+'/Analyze').flush(valid);fixture.detectChanges(false);
+  saveButton().click();
+  const req=http.expectOne(root);expect(req.request.method).toBe('POST');
+  expect(req.request.body.title).toBe('گزارش ویرایش‌شده');
+  const snapshot={queryGuid:'q',revisionGuid:'v1',version:1,draft:req.request.body,executionAllowed:false};
+  req.flush(snapshot);
+  http.expectOne(root+'/Catalog/'+catalog+'?page=1').flush({page:1,hasMore:false,items:[{queryGuid:'q',revisionGuid:'v1',version:1,title:snapshot.draft.title,created:'2026-12-13T00:00:00Z'}]});
+  fixture.detectChanges(false);
+  expect(editor.dirty).toBeFalse();expect(editor.snapshot?.revisionGuid).toBe('v1');
+  expect(host.textContent).toContain('ذخیره شد');
+  fixture.destroy();http.verify();
+ });
+ it('protects unsaved changes, reads a historical revision without saving and retains edits on errors',async()=>{
+  const {fixture,http,host,editor}=await setup();
+  const draft={...newQueryDraft(catalog),title:'گزارش',sql:'SELECT 1'};
+  const snapshot:CustomQueryDraftSnapshot={queryGuid:'q',revisionGuid:'v2',version:2,draft,executionAllowed:false};
+  const item={queryGuid:'q',revisionGuid:'v2',version:2,title:draft.title,created:'2026-12-13T00:00:00Z'};
+  editor.open(item);http.expectOne(root+'/q').flush(snapshot);fixture.detectChanges(false);await fixture.whenStable();
+  await enter(fixture,host.querySelector<HTMLInputElement>('#query-title')!,'ویرایش محلی');
+  expect(editor.dirty).toBeTrue();
+  const closed=spyOn(editor.close,'emit');
+  editor.requestClose();fixture.detectChanges(false);expect(host.querySelector('.discard-confirm')).not.toBeNull();
+  expect(closed).not.toHaveBeenCalled();editor.cancelDiscard();
+  editor.analyze();http.expectOne(root+'/Analyze').flush({...valid,usedParameters:[]});
+  editor.save();const put=http.expectOne(root);expect(put.request.method).toBe('PUT');expect(put.request.body.expectedRevisionGuid).toBe('v2');
+  put.flush({message:'private SQL error'}, {status:400,statusText:'Bad Request'});fixture.detectChanges(false);
+  expect(editor.draft?.title).toBe('ویرایش محلی');expect(editor.dirty).toBeTrue();
+  expect(host.textContent).not.toContain('private SQL error');
+  editor.loadHistory();http.expectOne(root+'/q/History?page=1').flush({page:1,hasMore:false,items:[{...item,revisionGuid:'v1',version:1}]});
+  editor.openRevision({...item,revisionGuid:'v1',version:1});expect(editor.discardAction).not.toBeNull();
+  editor.discard();http.expectOne(root+'/q?revisionGuid=v1').flush({...snapshot,revisionGuid:'v1',version:1});
+  fixture.detectChanges(false);
+  expect(editor.historical).toBeTrue();expect(editor.canSave).toBeFalse();
+  expect(host.querySelector<HTMLTextAreaElement>('#query-sql')!.readOnly).toBeTrue();
+  editor.requestClose();expect(closed).toHaveBeenCalled();
+  fixture.destroy();http.verify();
  });
 });
