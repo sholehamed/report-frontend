@@ -145,6 +145,55 @@
       </div>
      </p-panel>
     }
+    @if(designEnabled&&previewEnabled&&snapshot&&!dirty){
+     <p-panel header="طرح گزارش مبتنی بر کوئری">
+      <div class="editor-form query-design-workspace">
+       <small class="muted">طرح مستقل · وابسته به نسخه {{snapshot.version}} · اجرای نهایی، نمودارها و خروجی فایل هنوز فعال نیستند.</small>
+       <div class="actions">
+        <button pButton type="button" class="list-query-designs" severity="secondary" [outlined]="true" [disabled]="busy||!!discardAction" (click)="loadDesigns()">طرح‌های ذخیره‌شده این نسخه</button>
+       </div>
+       @if(designListOpen){
+        <div class="catalog-list">
+         @for(item of designItems;track item.guid){
+          <button type="button" class="query-item saved-query-design" [disabled]="!canUseDesign" [class.selected]="activeDesign?.guid===item.guid" (click)="openDesign(item)">{{item.name}}</button>
+         }@empty{<p class="muted">طرحی برای این نسخه ذخیره نشده است.</p>}
+         <div class="actions pager"><button type="button" [disabled]="busy||designPage<=1" (click)="loadDesigns(designPage-1)">قبلی</button><span>صفحه {{designPage}}</span><button type="button" [disabled]="busy||!designMore" (click)="loadDesigns(designPage+1)">بعدی</button></div>
+        </div>
+       }
+       @if(previewResult;as sample){
+        <label for="query-design-name">عنوان طرح جدید</label>
+        <input pInputText id="query-design-name" [(ngModel)]="designName" [readonly]="busy||!!discardAction" maxlength="256" placeholder="عنوان گزارش"/>
+        <div class="actions"><strong>ستون‌های خروجی</strong><button type="button" class="select-all-design" [disabled]="!canUseDesign" (click)="selectAllDesignColumns()">انتخاب همه</button><button type="button" [disabled]="!canUseDesign" (click)="clearDesignColumns()">پاک کردن انتخاب</button></div>
+        <div class="design-column-options">
+         @for(col of sample.columns;track col.ordinal){
+          <label><input type="checkbox" class="design-column-check" [checked]="designSelection.includes(col.ordinal)" [disabled]="!canUseDesign" (change)="toggleDesignColumn(col.ordinal,$any($event.target).checked)"/><span>{{col.label}}</span></label>
+         }
+        </div>
+        <strong>ترتیب خروجی ({{designSelection.length}} ستون)</strong>
+        @for(col of selectedDesignColumns;track col!.ordinal;let i=$index){
+         <div class="design-order-row"><span>{{i+1}}. {{col!.label}}</span><div class="actions"><button type="button" class="design-move-up" [attr.aria-label]="'انتقال '+col!.label+' به بالا'" [disabled]="!canUseDesign||i===0" (click)="moveDesignColumn(i,-1)">بالا</button><button type="button" [attr.aria-label]="'انتقال '+col!.label+' به پایین'" [disabled]="!canUseDesign||i===designSelection.length-1" (click)="moveDesignColumn(i,1)">پایین</button></div></div>
+        }@empty{<p class="muted">ستون‌های مورد نیاز را انتخاب کنید.</p>}
+        <button pButton type="button" class="create-query-design" [disabled]="!canCreateDesign" (click)="createDesign()">ذخیره طرح گزارش</button>
+       }@else{<p class="muted">برای ایجاد طرح جدید، ابتدا پیش‌نمایش کوئری را اجرا کنید.</p>}
+       @if(activeDesign;as saved){
+        <div class="active-query-design">
+         <strong>{{saved.name}}</strong>
+         <small class="muted">نسخه ثابت {{snapshot.version}} · {{saved.selectedOrdinals.length}} ستون</small>
+         <div class="actions">@for(col of activeDesignColumns;track col.ordinal){<span class="design-column-tag">{{col.label}}</span>}</div>
+         <button pButton type="button" class="preview-query-design" severity="secondary" [outlined]="true" [disabled]="!canUseDesign" (click)="runDesignPreview()">پیش‌نمایش طرح گزارش</button>
+         @if(designPreview;as result){
+          <p role="status" class="preview-summary">{{result.rows.length}} ردیف نمونه @if(result.hasMore){ · ردیف‌های بیشتری وجود دارد}</p>
+          <div class="preview-table-wrap" tabindex="0" aria-label="جدول پیش‌نمایش طرح">
+           <table class="preview-table query-design-table"><thead><tr>@for(col of activeDesignColumns;track col.ordinal){<th scope="col">{{col.label}}</th>}</tr></thead><tbody>
+            @for(row of result.rows;track $index){<tr>@for(cell of row;track $index){<td>@if(cell===null){<span class="null-cell">NULL</span>}@else if(cell===''){<span class="null-cell">متن خالی</span>}@else{<bdi>{{cell}}</bdi>}</td>}</tr>}
+           </tbody></table>
+          </div>
+         }
+        </div>
+       }
+      </div>
+     </p-panel>
+    }
     @if(historyOpen){
      <p-panel header="تاریخچه نسخه‌ها">
       <div class="catalog-list">
