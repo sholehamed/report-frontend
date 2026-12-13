@@ -26,3 +26,23 @@ export function queryDraftErrors(draft:CustomQueryDraft):string[]{
  }
  return errors;
 }
+
+/** A persisted, non-executable snapshot. A report will later pin revisionGuid, not the latest version. */
+export interface CustomQueryDraftSnapshot {
+ queryGuid:string;
+ revisionGuid:string;
+ version:number;
+ draft:CustomQueryDraft;
+ executionAllowed:false;
+}
+export interface SaveCustomQueryDraft {
+ queryGuid:string;
+ expectedRevisionGuid:string;
+ draft:CustomQueryDraft;
+}
+export function saveQueryDraftRequest(snapshot:CustomQueryDraftSnapshot,edited:CustomQueryDraft):SaveCustomQueryDraft{
+ if(edited.catalogGuid!==snapshot.draft.catalogGuid)throw new Error('catalog_change_not_allowed');
+ return {queryGuid:snapshot.queryGuid,expectedRevisionGuid:snapshot.revisionGuid,draft:{
+  ...edited,parameters:edited.parameters.map(p=>({...p}))
+ }};
+}

@@ -1,4 +1,4 @@
-import {newQueryDraft,queryDraftErrors,CustomQueryParameter} from '../query-designer/custom-query-draft';
+import {newQueryDraft,queryDraftErrors,CustomQueryParameter,CustomQueryDraftSnapshot,saveQueryDraftRequest} from '../query-designer/custom-query-draft';
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
 import {provideHttpClient} from '@angular/common/http';
@@ -155,5 +155,22 @@ describe('RPT-31A Custom SQL draft contract',()=>{
   expect(queryDraftErrors(draft)).toContain('invalid_parameter');
   draft.sql='x'.repeat(32001);
   expect(queryDraftErrors(draft)).toContain('invalid_sql_length');
+ });
+});
+
+describe('RPT-31B versioned Custom SQL draft contract',()=>{
+ const draft={...newQueryDraft('catalog'),title:'نسخه اول',sql:'SELECT @p',
+  parameters:[{name:'@p',label:'شناسه',type:'integer' as const,required:true,source:'user' as const}]};
+ const snapshot:CustomQueryDraftSnapshot={queryGuid:'q',revisionGuid:'v1',version:1,draft,executionAllowed:false};
+ it('pins the expected revision and copies the edit without changing the saved version',()=>{
+  const edited={...draft,title:'نسخه دوم'};
+  const request=saveQueryDraftRequest(snapshot,edited);
+  expect(request.queryGuid).toBe('q');expect(request.expectedRevisionGuid).toBe('v1');
+  expect(request.draft.title).toBe('نسخه دوم');expect(snapshot.draft.title).toBe('نسخه اول');
+  request.draft.parameters[0].label='ویرایش';expect(snapshot.draft.parameters[0].label).toBe('شناسه');
+  expect(snapshot.executionAllowed).toBeFalse();
+ });
+ it('rejects changing the registered catalog on a versioned draft',()=>{
+  expect(()=>saveQueryDraftRequest(snapshot,{...draft,catalogGuid:'other'})).toThrowError('catalog_change_not_allowed');
  });
 });
