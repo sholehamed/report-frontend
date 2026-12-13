@@ -76,10 +76,10 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   {guid:'f2',name:'عنوان',fieldType:'text',available:true,nullable:true},
   {guid:'f3',name:'فیلد قدیمی',fieldType:'other',available:false,nullable:null}]};
  beforeEach(()=>TestBed.configureTestingModule({imports:[SelectTablesComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
- async function setup(canAuthor=false,canCompose=false){
+ async function setup(canAuthor=false,canCompose=false,access:Record<string,boolean>={}){
   const fixture=TestBed.createComponent(SelectTablesComponent),http=TestBed.inject(HttpTestingController);
   fixture.detectChanges(false);
-  http.expectOne(root+'/CustomQueries/Access').flush({canAuthor,canCompose,executionAllowed:false});
+  http.expectOne(root+'/CustomQueries/Access').flush({canAuthor,canCompose,executionAllowed:false,...access});
   http.expectOne(root+'/Catalogs').flush([{guid:'c',name:'اطلاعات'}]);
   await Promise.resolve();
   http.expectOne(root+'/Sources/c').flush(sources);
@@ -92,6 +92,13 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   expect(host.querySelectorAll('.source-row').length).toBe(2);
   http.expectNone(r=>r.url.includes('/CustomQueries/Catalog/'));
   fixture.destroy();http.verify();
+ });
+ it('requires author and table lookup capabilities before enabling view lookup',async()=>{
+  for(const [author,table,view,expected] of [[true,true,true,true],[true,false,true,false],[true,true,false,false],[false,true,true,false]]){
+   const {fixture,http}=await setup(author,true,{canPreview:true,canDesign:true,canManageParameters:true,canUseTableOptions:table,canUseViewOptions:view});
+   expect(fixture.componentInstance.canUseViewOptions).toBe(expected);
+   fixture.destroy();http.verify();
+  }
  });
  it('gates the composition entry independently of legacy report sources',async()=>{
   const {fixture,http,host}=await setup(true,true);
@@ -1350,6 +1357,67 @@ describe('RPT-33C1 parameter designer in Chrome',()=>{
   const document=create.request.body.document;
   create.flush({guid:'text-profile',name:editor.name,designKind:'query',designGuid:'design',document,metadataVerified:false});
   expect(editor.active?.guid).toBe('text-profile');expect(editor.parameters[0].querySource?.type).toBe('text');
+  fixture.destroy();http.verify();
+ });
+ it('admits a semantic view only with capability and persists the existing lookup descriptor',()=>{
+  const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');
+  fixture.componentRef.setInput('tableOptionsEnabled',true);fixture.detectChanges(false);
+  http.expectOne(url+'/Targets').flush({designKind:'query',designGuid:'design',targets:[targets[0]],metadataVerified:false});
+  editor.add(targets[0]);const p=editor.parameters[0],designer=base+'/Report/Report/Designer';
+  editor.setSource(p,'table');editor.loadLookupTables();
+  http.expectOne(designer+'/Sources/catalog').flush([{guid:'v',name:'نمای پروژه‌ها'},{guid:'t',name:'پروژه‌ها'}]);
+  const view={contractVersion:1,guid:'v',name:'نمای پروژه‌ها',kind:'view',fields:[
+   {guid:'value',name:'شناسه',fieldType:'number',available:true,nullable:false},
+   {guid:'display',name:'عنوان',fieldType:'text',available:true,nullable:false},
+   {guid:'denied',name:'غیرمجاز',fieldType:'number',available:false,nullable:false}]};
+  editor.chooseLookupTable(p,'v');http.expectOne(designer+'/SourceDescriptor/v').flush(view);
+  expect(editor.lookupState(p)?.fields).toEqual([]);expect(p.tableSource).toBeUndefined();
+  editor.chooseLookupField(p,'value');expect(p.tableSource).toBeUndefined();
+  fixture.componentRef.setInput('viewOptionsEnabled',true);fixture.detectChanges(false);
+  expect(editor.sources(p).find(s=>s.value==='table')?.label).toContain('نما');
+  editor.chooseLookupTable(p,'v');http.expectOne(designer+'/SourceDescriptor/v').flush(view);
+  expect(editor.lookupSourceKind(p)).toBe('view');
+  expect(editor.lookupState(p)?.fields.map(f=>f.guid)).toEqual(['value']);
+  editor.chooseLookupField(p,'denied');expect(p.tableSource).toBeUndefined();
+  editor.chooseLookupField(p,'value');editor.chooseDisplayField(p,'display');
+  const source={tableGuid:'v',fieldGuid:'value',type:'integer',displayFieldGuid:'display'};
+  expect(p.tableSource).toEqual(source as any);
+  editor.loadOptions(p);const pending=http.expectOne(url+'/Options');
+  fixture.componentRef.setInput('viewOptionsEnabled',false);fixture.detectChanges(false);
+  pending.flush({page:1,hasMore:false,options:[{value:'105',label:'عنوان محرمانه'}]});
+  expect(editor.currentOptions(p)).toEqual([]);expect(editor.canValidate).toBeFalse();
+  editor.loadOptions(p);http.expectNone(url+'/Options');
+  fixture.componentRef.setInput('viewOptionsEnabled',true);fixture.detectChanges(false);
+  editor.setLookupSearch(p,'نهایی');editor.loadOptions(p);
+  const request=http.expectOne(url+'/Options');
+  expect(request.request.body).toEqual({designKind:'query',designGuid:'design',source,page:1,search:'نهایی'});
+  request.flush({page:1,hasMore:false,options:[{value:'105',label:'پروژه نهایی'}]});
+  editor.setDefaultMode(p,'value');editor.setDefault(p,'105');
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,'105');
+  editor.name='پروفایل نما';editor.validate();
+  const validate=http.expectOne(url+'/Validate');expect(validate.request.body.document.parameters[0].tableSource).toEqual(source);
+  validate.flush({valid:true,metadataVerified:true});
+  editor.save();const create=http.expectOne(url);const document=create.request.body.document;
+  expect(document.parameters[0].tableSource).toEqual(source);expect(document.parameters[0].options).toEqual([]);
+  const profile={guid:'view-profile',name:editor.name,designKind:'query',designGuid:'design',document,metadataVerified:false};
+  create.flush(profile);const saved=editor.parameters[0];
+  expect(editor.active?.guid).toBe('view-profile');
+  editor.loadOptions(saved);const savedRequest=http.expectOne(url+'/SavedOptions');
+  expect(savedRequest.request.body).toEqual({profileGuid:'view-profile',parameterId:saved.id,page:1});
+  savedRequest.flush({page:1,hasMore:false,options:[{value:'105',label:'پروژه نهایی'}]});
+  fixture.componentRef.setInput('viewOptionsEnabled',false);fixture.detectChanges(false);
+  expect(editor.currentOptions(saved)).toEqual([]);expect(editor.canPreview).toBeFalse();
+  editor.loadOptions(saved);http.expectNone(url+'/SavedOptions');
+  fixture.componentRef.setInput('viewOptionsEnabled',true);fixture.detectChanges(false);
+  editor.preview();const preview=http.expectOne(url+'/Preview');
+  expect(preview.request.body.profileGuid).toBe('view-profile');
+  preview.flush('denied',{status:400,statusText:'Bad Request'});
+  expect(editor.result).toBeNull();
+  editor.loadProfiles();http.expectOne(url+'/List').flush({page:1,hasMore:false,items:[{guid:'view-profile',name:profile.name}]});
+  editor.open('view-profile');http.expectOne(url+'/Open').flush(profile);
+  expect(editor.parameters[0].tableSource).toEqual(source as any);
+  expect(editor.currentOptions(editor.parameters[0])).toEqual([]);
   fixture.destroy();http.verify();
  });
  it('authors a pinned bound query using typed parent dropdowns and metadata-only samples',()=>{

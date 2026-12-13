@@ -18,6 +18,7 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  @Input() designEnabled=false;
  @Input() parametersEnabled=false;
  @Input() tableOptionsEnabled=false;
+ @Input() viewOptionsEnabled=false;
  @Input() cascadesEnabled=false;
  @Input() queryOptionsEnabled=false;
  @Input() queryInputBindingsEnabled=false;

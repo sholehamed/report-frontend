@@ -33,6 +33,8 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  @Input() designName='';
  @Input() catalogGuid='';
  @Input() tableOptionsEnabled=false;
+ @Input() viewOptionsEnabled=false;
+ private readonly knownSourceKinds=new Map<string,'table'|'view'>();
  @Input() cascadesEnabled=false;
  @Input() queryOptionsEnabled=false;
  @Input() queryInputBindingsEnabled=false;
@@ -109,7 +111,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  remove(p:ParameterDefinition){if(!this.canEdit)return;this.resetDescendants(p.id);this.parameters=this.parameters.filter(x=>x.id!==p.id);for(const child of this.parameters){if(child.dependencies?.some(e=>e.parentParameterId===p.id)){child.dependencies=child.dependencies.filter(e=>e.parentParameterId!==p.id);}const state=this.queryLookups[child.id];if(state?.parents&&Object.values(state.parents).includes(p.id)){for(const key of Object.keys(state.parents))if(state.parents[key]===p.id)delete state.parents[key];this.invalidateQueryOutput(child,state);}else if(child.queryBindings?.some(e=>e.parentParameterId===p.id)){delete child.queryBindings;delete child.querySource;}}delete this.dependencyParent[p.id];delete this.dependencyField[p.id];delete this.inputs[p.id];delete this.lookups[p.id];delete this.queryLookups[p.id];this.reorder();this.changed();}
  move(i:number,delta:number){if(!this.canEdit||i+delta<0||i+delta>=this.parameters.length)return;const a=this.parameters;[a[i],a[i+delta]]=[a[i+delta],a[i]];this.reorder();this.changed();}
  private reorder(){this.parameters.forEach((p,i)=>p.presentation.order=i);}
- sources(p:ParameterDefinition){return [{value:'free',label:'ورودی آزاد'},{value:'manual',label:'گزینه‌های دستی'},...(p.type==='identifier'?[{value:'organization',label:'سازمان جاری (سیستمی)'}]:[]),...(this.tableOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'table',label:'دریافت از ستون جدول'}]:[]),...(this.queryOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'query',label:'دریافت از خروجی کوئری'}]:[])];}
+ sources(p:ParameterDefinition){return [{value:'free',label:'ورودی آزاد'},{value:'manual',label:'گزینه‌های دستی'},...(p.type==='identifier'?[{value:'organization',label:'سازمان جاری (سیستمی)'}]:[]),...(this.tableOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'table',label:this.viewOptionsEnabled?'دریافت از ستون جدول یا نما':'دریافت از ستون جدول'}]:[]),...(this.queryOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'query',label:'دریافت از خروجی کوئری'}]:[])];}
  setSource(p:ParameterDefinition,source:ParameterSource){
   if(!this.canEdit||!this.sources(p).some(x=>x.value===source)||source===p.valueSource)return;
   this.resetDescendants(p.id);this.clearEdges(p);p.valueSource=source;p.presentation.control=scalarControl(p.type,source);p.options=[];p.default=null;delete p.tableSource;delete p.querySource;delete this.inputs[p.id];delete this.lookups[p.id];delete this.queryLookups[p.id];
@@ -117,6 +119,8 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   this.changed();
  }
  lookupState(p:ParameterDefinition):LookupState|undefined{return this.lookups[p.id];}
+ lookupSourceKind(p:ParameterDefinition){return this.knownSourceKinds.get(p.tableSource?.tableGuid??this.lookups[p.id]?.tableGuid??'');}
+ lookupSourceAvailable(guid:string|null|undefined){return this.knownSourceKinds.get(guid??'')!=='view'||this.viewOptionsEnabled;}
  private blankLookup():LookupState{return {tableGuid:null,fields:[],displayFields:[],matchFields:[],fieldGuid:null,displayFieldGuid:null,page:1,hasMore:false,options:[],loaded:false,search:'',selectedLabels:new Map()};}
  private resetValues(p:ParameterDefinition){
   this.resetDescendants(p.id);this.clearEdges(p);p.default=null;delete this.inputs[p.id];delete p.tableSource;this.changed();
@@ -140,10 +144,14 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   if(!tableGuid)return;
   state.tableGuid=tableGuid;
   this.run(this.sourcesApi.descriptor(tableGuid),d=>{
-   if(!d||d.guid!==tableGuid||d.contractVersion!==1||d.kind!=='table'||!Array.isArray(d.fields)||
+   if(!d||d.guid!==tableGuid||d.contractVersion!==1||(d.kind!=='table'&&d.kind!=='view')||!Array.isArray(d.fields)||
     d.fields.some(f=>!f||typeof f.guid!=='string'||!f.guid||typeof f.name!=='string'||typeof f.fieldType!=='string')||
     new Set(d.fields.map(f=>f.guid)).size!==d.fields.length){
-    this.error='منبع باید یک جدول ثبت‌شده و مجاز باشد.';return;
+    this.error='منبع باید یک جدول یا نمای ثبت‌شده و مجاز باشد.';return;
+   }
+   this.knownSourceKinds.set(tableGuid,d.kind);
+   if(!this.tableOptionsEnabled||!this.lookupSourceAvailable(tableGuid)){
+    this.error='دریافت مقادیر از این نما در دسترس نیست؛ یک جدول مجاز انتخاب کنید.';return;
    }
    state.fields=d.fields.filter(f=>this.matchesField(p,f));
    state.displayFields=d.fields.filter(f=>f.available===true&&f.fieldType==='text');
@@ -153,7 +161,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  chooseLookupField(p:ParameterDefinition,fieldGuid:string|null){
   if(!this.canEdit||!this.tableOptionsEnabled||p.valueSource!=='table')return;
   const state=this.lookups[p.id];
-  if(!state?.tableGuid||fieldGuid!==null&&!state.fields.some(f=>f.guid===fieldGuid))return;
+  if(!state?.tableGuid||!this.lookupSourceAvailable(state.tableGuid)||fieldGuid!==null&&!state.fields.some(f=>f.guid===fieldGuid))return;
   this.resetValues(p);state.fieldGuid=fieldGuid;state.displayFieldGuid=null;this.resetLookupPage(state,true);
   if(fieldGuid)p.tableSource={tableGuid:state.tableGuid,fieldGuid,type:p.type};
  }
@@ -164,7 +172,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  chooseDisplayField(p:ParameterDefinition,fieldGuid:string|null){
   if(!this.canEdit||!this.tableOptionsEnabled||p.valueSource!=='table'||!validTableSource(p.tableSource,p.type))return;
   const state=this.lookups[p.id];
-  if(!state?.tableGuid||!state.fieldGuid||fieldGuid!==null&&(fieldGuid===state.fieldGuid||!state.displayFields.some(f=>f.guid===fieldGuid)))return;
+  if(!state?.tableGuid||!this.lookupSourceAvailable(state.tableGuid)||!state.fieldGuid||fieldGuid!==null&&(fieldGuid===state.fieldGuid||!state.displayFields.some(f=>f.guid===fieldGuid)))return;
   if(state.displayFieldGuid===fieldGuid)return;
   this.resetValues(p);state.displayFieldGuid=fieldGuid;this.resetLookupPage(state,true);
   p.tableSource={tableGuid:state.tableGuid,fieldGuid:state.fieldGuid,type:p.type,...(fieldGuid?{displayFieldGuid:fieldGuid}:{})};
@@ -340,7 +348,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  }
  matchChoices(p:ParameterDefinition,parentId:string|null|undefined){
   const parent=this.parameters.find(x=>x.id===parentId);
-  if(!parent||!p.tableSource)return [];
+  if(!parent||!p.tableSource||!this.lookupSourceAvailable(p.tableSource.tableGuid))return [];
   return (this.lookups[p.id]?.matchFields??[]).filter(f=>this.matchesField(parent,f)&&f.guid!==p.tableSource?.fieldGuid&&
    f.guid!==p.tableSource?.displayFieldGuid&&!p.dependencies?.some(e=>e.matchFieldGuid===f.guid));
  }
@@ -445,14 +453,14 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   return date.isValid()?date.format('jYYYY/jMM/jDD')+(parts?' '+parts[2]:''):value;
  }
  currentOptions(p:ParameterDefinition):ParameterOption[]{
-  return this.lookups[p.id]?.options??[];
+  return p.valueSource==='table'&&!this.lookupSourceAvailable(p.tableSource?.tableGuid)?[]:this.lookups[p.id]?.options??[];
  }
  selectedOutsidePage(p:ParameterDefinition,value:string|null|undefined){
   return value!=null&&!this.currentOptions(p).some(o=>o.value===value);
  }
  private tableReady(p:ParameterDefinition){
   return p.valueSource==='query'?this.queryOptionsEnabled&&validQuerySource(p.querySource,p.type)&&(!p.queryBindings?.length||this.queryInputBindingsEnabled):
-   p.valueSource!=='table'||this.tableOptionsEnabled&&validTableSource(p.tableSource,p.type)&&(!this.hasDependencies(p)||this.cascadeAvailable);
+   p.valueSource!=='table'||this.tableOptionsEnabled&&validTableSource(p.tableSource,p.type)&&this.lookupSourceAvailable(p.tableSource.tableGuid)&&(!this.hasDependencies(p)||this.cascadeAvailable);
  }
  setVisibility(p:ParameterDefinition,value:ParameterVisibility){
   if(!this.canEdit||!this.visibilityOptions.some(x=>x.value===value)||p.valueSource==='organization'&&value==='visible')return;
