@@ -247,6 +247,53 @@ describe('RPT-31C2 SQL editor in Chrome',()=>{
   element.value=value;element.dispatchEvent(new Event('input'));
   await fixture.whenStable();fixture.detectChanges(false);
  }
+ it('creates a standalone design with explicit ordered columns and reopens the pinned design for preview',async()=>{
+  const {fixture,http,host,editor}=await setup();
+  const designRoot=base+'/Report/Report/Designer/QueryReports';
+  fixture.componentRef.setInput('previewEnabled',true);
+  expect(host.querySelector('.query-design-workspace')).toBeNull();
+  const draft={...newQueryDraft(catalog),title:'آمار',sql:'SELECT Id,Score FROM dbo.Labs'};
+  const item={queryGuid:'q',revisionGuid:'v1',version:1,title:draft.title,created:'2026-12-13T00:00:00Z'};
+  editor.open(item);http.expectOne(root+'/q').flush({...item,draft,executionAllowed:false});
+  fixture.detectChanges(false);await fixture.whenStable();
+  expect(host.querySelector('.query-design-workspace')).toBeNull();
+  fixture.componentRef.setInput('designEnabled',true);fixture.detectChanges(false);
+  const columns=[{ordinal:1,label:'شناسه',sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:false},
+   {ordinal:2,label:'امتیاز',sqlType:106,sqlTypeName:'decimal(12,2)',maxLength:9,precision:12,scale:2,nullable:true}];
+  editor.preview();http.expectOne(root+'/Preview').flush({queryGuid:'q',revisionGuid:'v1',metadataVerified:true,
+   previewLimit:100,hasMore:false,columns,rows:[['1','12.34']]});
+  fixture.detectChanges(false);await fixture.whenStable();
+  expect(editor.designSelection).toEqual([]);
+  await enter(fixture,host.querySelector<HTMLInputElement>('#query-design-name')!,'طرح آزمایش');
+  expect(host.querySelector<HTMLButtonElement>('.create-query-design')!.disabled).toBeTrue();
+  host.querySelector<HTMLButtonElement>('.select-all-design')!.click();fixture.detectChanges(false);
+  expect(editor.designSelection).toEqual([1,2]);
+  host.querySelectorAll<HTMLButtonElement>('.design-move-up')[1].click();fixture.detectChanges(false);
+  expect(editor.designSelection).toEqual([2,1]);
+  host.querySelector<HTMLButtonElement>('.create-query-design')!.click();
+  const create=http.expectOne(designRoot);expect(create.request.method).toBe('POST');
+  expect(create.request.body).toEqual({name:'طرح آزمایش',queryGuid:'q',revisionGuid:'v1',selectedOrdinals:[2,1],values:{}});
+  const design={guid:'d1',name:'طرح آزمایش',queryGuid:'q',revisionGuid:'v1',columns,selectedOrdinals:[2,1],sourceKind:'query',runtimeAvailable:false};
+  create.flush(design);fixture.detectChanges(false);
+  expect(host.querySelector('.active-query-design')?.textContent).toContain('طرح آزمایش');
+  host.querySelector<HTMLButtonElement>('.preview-query-design')!.click();
+  const preview=http.expectOne(designRoot+'/Preview');expect(preview.request.body).toEqual({designGuid:'d1',values:{}});
+  preview.flush({design,rows:[['12.34','1']],hasMore:false,previewLimit:100});fixture.detectChanges(false);
+  const table=host.querySelector('.query-design-table')!;
+  expect(Array.from(table.querySelectorAll('th')).map(t=>t.textContent?.trim())).toEqual(['امتیاز','شناسه']);
+  expect(Array.from(table.querySelectorAll('td')).map(t=>t.textContent?.trim())).toEqual(['12.34','1']);
+  host.querySelector<HTMLButtonElement>('.list-query-designs')!.click();
+  const list=http.expectOne(designRoot+'/List');expect(list.request.body).toEqual({queryGuid:'q',revisionGuid:'v1',page:1});
+  list.flush({page:1,hasMore:false,items:[{guid:'d1',name:design.name}]});fixture.detectChanges(false);
+  host.querySelector<HTMLButtonElement>('.saved-query-design')!.click();
+  const read=http.expectOne(designRoot+'/Read');expect(read.request.body).toEqual({designGuid:'d1',values:{}});
+  read.flush(design);fixture.detectChanges(false);
+  expect(editor.activeDesign?.guid).toBe('d1');expect(editor.designPreview).toBeNull();
+  await enter(fixture,host.querySelector<HTMLInputElement>('#query-title')!,'ویرایش محلی');
+  expect(host.querySelector('.query-design-workspace')).toBeNull();
+  editor.loadDesigns();editor.createDesign();editor.runDesignPreview();http.expectNone(r=>r.url.startsWith(designRoot));
+  fixture.destroy();http.verify();
+ });
  it('runs only a saved revision with user values, displays verified results and cancels pending preview',async()=>{
   const {fixture,http,host,editor}=await setup();
   expect(host.querySelector('.preview-workspace')).toBeNull();
