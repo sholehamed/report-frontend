@@ -3,6 +3,7 @@
  <div class="source-filters">
   <label for="catalog">مجموعه اطلاعات</label>
   <app-dropdown [ValueMode]="true" [Options]="catalogs | dropdownOptions:'guid':'{name}':[{value:'',label:'انتخاب مجموعه'}]" DataIdName="value" OptionName="label" [Data]="catalogId" (DataValueChange)="catalogId=$event; loadSources()" [ReadOnly]="loading||saving" AriaLabel="مجموعه" InputId="catalog" Placeholder="انتخاب مجموعه"/>
+  @if(canAuthorQueries){<p-button styleClass="w-full query-editor-open" label="مدیریت کوئری SQL" icon="pi pi-code" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving" (onClick)="openQueryEditor()"/>}
   <label for="source-search">جستجوی منبع</label><input pInputText id="source-search" class="w-full" [(ngModel)]="search" placeholder="عنوان منبع"/>
  </div>
  @if(error){<p class="error" role="alert">{{error}}</p>}
@@ -56,3 +57,9 @@
   <p-button label="بازخوانی" icon="pi pi-refresh" severity="secondary" [outlined]="true" [disabled]="pathLoading||saving" (onClick)="loadPaths()"/>
  </div>
 </p-dialog>
+
+@if(queryEditorOpen){
+ <p-dialog header="طراحی کوئری SQL" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(76rem,96vw)'}">
+  <app-custom-query-editor [catalogGuid]="queryEditorCatalog" [catalogName]="queryEditorCatalogName" (close)="closeQueryEditor()"/>
+ </p-dialog>
+}
