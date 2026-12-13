@@ -1,5 +1,8 @@
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
+import {provideNoopAnimations} from '@angular/platform-browser/animations';
+import {RuntimeFilterPanelComponent} from './runtime-filter-panel.component';
+import {RuntimeValue} from './report-filter.service';
 import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
 import {firstValueFrom} from 'rxjs';
@@ -95,5 +98,42 @@ describe('RPT-29 baseline filter contract',()=>{
   const doc=http.expectOne(root+'/ExportPdfData/r');expect(doc.request.body).toEqual({filters});
   doc.flush({title:'گزارش',headers:[],rows:[]});
   await Promise.all([preview,charts,xlsx,csv,pdf]);http.verify();
+ });
+});
+
+describe('RPT-29B real browser runtime filter panel',()=>{
+ it('renders Persian options, retries a failed request and applies or clears a manual zero',async()=>{
+  const base='http://127.0.0.1:1006';
+  TestBed.configureTestingModule({imports:[RuntimeFilterPanelComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]});
+  const http=TestBed.inject(HttpTestingController);
+  const fixture=TestBed.createComponent(RuntimeFilterPanelComponent);
+  const emitted:RuntimeValue[][]=[];
+  fixture.componentInstance.applied.subscribe(value=>emitted.push(value));
+  fixture.componentRef.setInput('reportId','r');
+  fixture.detectChanges();
+  const host=fixture.nativeElement as HTMLElement;
+  const url=base+'/Report/Report/Filters/r';
+  expect(host.textContent).toContain('دریافت فیلترها');
+  http.expectOne(url).flush({}, {status:500,statusText:'Fixture error'});
+  fixture.detectChanges();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('ناموفق');
+  const click=(label:string)=>{
+   const button=Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent?.includes(label));
+   expect(button).toBeDefined();button!.click();fixture.detectChanges();
+  };
+  click('بازخوانی');
+  const defs:RuntimeFilterDto[]=[{definition:{guid:'status',fieldGuid:'s',label:'وضعیت',control:'multi',operator:'in',options:[{value:'0',label:'فعال'},{value:'1',label:'غیرفعال'}]},fieldType:'number'}];
+  http.expectOne(url).flush(defs);
+  fixture.detectChanges();await fixture.whenStable();fixture.detectChanges();
+  expect(host.querySelector('[dir="rtl"]')).not.toBeNull();
+  const checks=host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+  expect(checks.length).toBe(2);
+  checks[0].click();fixture.detectChanges();
+  click('اعمال فیلترها');
+  expect(emitted).toEqual([[{filterGuid:'status',values:['0']}]]);
+  click('پاک کردن');
+  expect(emitted).toEqual([[{filterGuid:'status',values:['0']}],[]]);
+  expect(checks[0].checked).toBeFalse();
+  fixture.destroy();http.verify();
  });
 });
