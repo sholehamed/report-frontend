@@ -1,0 +1,59 @@
+name: RPT-34 live binding acceptance
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  binding-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      REPORT_TEST_SQL: "Server=127.0.0.1,1433;Database=tempdb;User Id=sa;Password=Report_CI_Local!42;TrustServerCertificate=True"
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: "Report_CI_Local!42"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Report_CI_Local!42' -C -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - name: Checkout frontend under test
+        uses: actions/checkout@v4
+        with:
+          path: frontend
+          persist-credentials: false
+      - name: Checkout reviewed backend fixture
+        uses: actions/checkout@v4
+        with:
+          repository: sholehamed/report-backend
+          ref: 75a1eb6f70da72ff49a59ac10325beb86ec3e5dd
+          path: backend
+          persist-credentials: false
+      - name: Record paired revisions
+        run: |
+          echo "Frontend: $(git -C frontend rev-parse HEAD)"
+          echo "Backend: $(git -C backend rev-parse HEAD)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - name: Verify Chrome
+        run: google-chrome --version
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Real Angular browser with HTTP and SQL Server
+        working-directory: frontend
+        run: bash scripts/run-rpt34-binding-live.sh ../backend
