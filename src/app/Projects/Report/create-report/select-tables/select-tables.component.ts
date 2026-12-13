@@ -8,9 +8,11 @@ import {DialogModule} from 'primeng/dialog';
 import {InputTextModule} from 'primeng/inputtext';
 import {firstValueFrom,Subscription} from 'rxjs';
 import {ReportClient,ReportTableClient,ReportCreateFromDesignerCommand,ReportTableInsertRelationsCommand} from '../../../../Services/Report-client';
+import {CustomQueryEditorComponent} from '../query-designer/custom-query-editor.component';
+import {CustomQueryAuthorService} from '../query-designer/custom-query-author.service';
 import {SemanticSourceService,SemanticItem,SemanticPath,SemanticSourceDescriptor,SemanticSourceField} from '../query-designer/semantic-source.service';
 
-@Component({selector:'app-select-tables',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,DialogModule,InputTextModule],
+@Component({selector:'app-select-tables',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,DialogModule,InputTextModule,CustomQueryEditorComponent],
 providers:[ReportClient,ReportTableClient],templateUrl:'./select-tables.component.html',styleUrl:'./select-tables.component.scss'})
 export class SelectTablesComponent implements OnInit,OnDestroy {
     @Input() reportGUID:string|null=null;
@@ -41,10 +43,28 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     detailSearch='';
     private detailPending?:Subscription;
     private version=0;
+    canAuthorQueries=false;
+    queryEditorOpen=false;
+    queryEditorCatalog='';
+    queryEditorCatalogName='';
+    private authorPending?:Subscription;
     constructor(private sourceApi:SemanticSourceService,private reportApi:ReportClient,
-        private tableApi:ReportTableClient){}
-    ngOnInit(){void this.initialize();}
-    ngOnDestroy(){this.version++;this.closeDetails();}
+        private tableApi:ReportTableClient,private queryApi:CustomQueryAuthorService){}
+    ngOnInit(){
+        void this.initialize();
+        this.authorPending=this.queryApi.access().subscribe({
+            next:access=>this.canAuthorQueries=access?.canAuthor===true&&access.executionAllowed===false,
+            error:()=>this.canAuthorQueries=false
+        });
+    }
+    ngOnDestroy(){this.version++;this.closeDetails();this.authorPending?.unsubscribe();}
+    openQueryEditor(){
+        if(!this.canAuthorQueries||!this.catalogId||this.loading||this.saving)return;
+        this.queryEditorCatalog=this.catalogId;
+        this.queryEditorCatalogName=this.catalogs.find(c=>c.guid===this.catalogId)?.name??'';
+        this.queryEditorOpen=true;
+    }
+    closeQueryEditor(){this.queryEditorOpen=false;this.queryEditorCatalog='';this.queryEditorCatalogName='';}
     closeDetails(){
         this.detailPending?.unsubscribe();this.detailPending=undefined;
         this.detailSource=null;this.detail=null;this.detailLoading=false;this.detailError='';this.detailSearch='';
