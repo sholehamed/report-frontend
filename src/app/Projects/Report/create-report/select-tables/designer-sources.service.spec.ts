@@ -76,10 +76,10 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   {guid:'f2',name:'عنوان',fieldType:'text',available:true,nullable:true},
   {guid:'f3',name:'فیلد قدیمی',fieldType:'other',available:false,nullable:null}]};
  beforeEach(()=>TestBed.configureTestingModule({imports:[SelectTablesComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
- async function setup(canAuthor=false,canCompose=false){
+ async function setup(canAuthor=false,canCompose=false,access:Record<string,boolean>={}){
   const fixture=TestBed.createComponent(SelectTablesComponent),http=TestBed.inject(HttpTestingController);
   fixture.detectChanges(false);
-  http.expectOne(root+'/CustomQueries/Access').flush({canAuthor,canCompose,executionAllowed:false});
+  http.expectOne(root+'/CustomQueries/Access').flush({canAuthor,canCompose,executionAllowed:false,...access});
   http.expectOne(root+'/Catalogs').flush([{guid:'c',name:'اطلاعات'}]);
   await Promise.resolve();
   http.expectOne(root+'/Sources/c').flush(sources);
@@ -92,6 +92,13 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   expect(host.querySelectorAll('.source-row').length).toBe(2);
   http.expectNone(r=>r.url.includes('/CustomQueries/Catalog/'));
   fixture.destroy();http.verify();
+ });
+ it('requires author and table lookup capabilities before enabling view lookup',async()=>{
+  for(const [author,table,view,expected] of [[true,true,true,true],[true,false,true,false],[true,true,false,false],[false,true,true,false]]){
+   const {fixture,http}=await setup(author,true,{canPreview:true,canDesign:true,canManageParameters:true,canUseTableOptions:table,canUseViewOptions:view});
+   expect(fixture.componentInstance.canUseViewOptions).toBe(expected);
+   fixture.destroy();http.verify();
+  }
  });
  it('gates the composition entry independently of legacy report sources',async()=>{
   const {fixture,http,host}=await setup(true,true);
