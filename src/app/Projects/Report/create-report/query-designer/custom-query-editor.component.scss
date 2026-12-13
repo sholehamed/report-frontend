@@ -53,3 +53,11 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
 .preview-table th small{display:block;color:var(--muted);font-weight:400;margin-top:.25rem}
 .preview-table tbody tr:hover{background:var(--hover)}
 .null-cell{color:var(--muted);font-style:italic}
+
+.design-column-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:.5rem}
+.design-column-options label{display:flex;align-items:center;gap:.5rem;min-height:44px;padding:.45rem;border:1px solid var(--line);border-radius:.5rem;overflow-wrap:anywhere}
+.design-column-options input[type=checkbox]{width:auto;flex:none}
+.design-order-row{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.45rem .65rem;border:1px solid var(--line);border-radius:.45rem}
+.design-order-row span{min-width:0;overflow-wrap:anywhere}
+.active-query-design{display:grid;gap:.75rem;border-top:1px solid var(--line);padding-top:.75rem;min-width:0}
+.design-column-tag{padding:.3rem .55rem;border:1px solid var(--line);border-radius:.4rem;font-size:.8rem}
