@@ -224,7 +224,8 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   if(!this.hasDependencies(p))return true;
   if(!this.cascadeAvailable||!cascadeOrder(this.parameters))return false;
   const ids=ancestorIds(this.parameters,p.id);ids.add(p.id);
-  return this.parameters.filter(x=>ids.has(x.id)).every(x=>x.bindings.length>0&&this.tableReady(x));
+  return this.parameters.filter(x=>ids.has(x.id)).every(x=>x.bindings.length>0&&this.tableReady(x)&&
+   (x.id===p.id||this.runtimeMode(x)!=='value'||this.inputs[x.id]?.value!=null));
  }
  private lookupFor(p:ParameterDefinition):LookupState{
   return this.lookups[p.id]??(this.lookups[p.id]=this.blankLookup());
@@ -308,12 +309,13 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  setDefault(p:ParameterDefinition,value:string|null){if(!this.canEdit||p.default?.mode!=='value'||p.valueSource==='table'&&(!this.tableOptionsEnabled||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;p.default={mode:'value',values:value===null?[]:[value]};this.resetDescendants(p.id);this.changed();}
  runtimeMode(p:ParameterDefinition):ValueMode{return this.inputs[p.id]?.mode??'omit';}
  setRuntimeMode(p:ParameterDefinition,mode:ValueMode){
-  if(this.busy||this.confirmDiscard||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode))return;
+  if(this.busy||this.confirmDiscard||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode)||this.hasDependencies(p)&&!this.cascadeAvailable)return;
+  if(this.runtimeMode(p)===mode)return;
   if(mode==='omit')delete this.inputs[p.id];else this.inputs[p.id]={mode,value:mode==='value'&&p.type==='text'&&p.valueSource==='free'?'':null};
   this.resetDescendants(p.id);
  }
  setRuntime(p:ParameterDefinition,value:string|null){
-  if(this.busy||this.confirmDiscard||this.runtimeMode(p)!=='value'||p.presentation.visibility!=='visible'||p.valueSource==='table'&&(!this.tableOptionsEnabled||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;
+  if(this.busy||this.confirmDiscard||this.runtimeMode(p)!=='value'||p.presentation.visibility!=='visible'||p.valueSource==='table'&&(!this.canLoadOptions(p)||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;
   if(this.inputs[p.id]?.value===value)return;
   this.inputs[p.id]={mode:'value',value};this.resetDescendants(p.id);
  }
