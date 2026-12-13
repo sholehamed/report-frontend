@@ -3,13 +3,27 @@
   <div><h2>طراحی گزارش ترکیبی</h2><small>{{catalogName}} · طرح مستقل از گزارش فعلی</small></div>
   <div class="actions">
    @if(busy){<button pButton type="button" severity="secondary" [outlined]="true" (click)="cancel()">لغو درخواست</button>}
-   <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy" (click)="requestClose()">بستن</button>
+   <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmClose" (click)="newDesign()">طرح جدید</button>
+   <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmClose" (click)="requestClose()">بستن</button>
   </div>
  </header>
- @if(confirmClose){<div class="discard-confirm" role="alert"><span>تغییرات ذخیره نشده‌اند. خارج می‌شوید؟</span><button pButton type="button" severity="danger" (click)="discard()">خروج</button><button pButton type="button" severity="secondary" (click)="confirmClose=false">ادامه طراحی</button></div>}
+ @if(confirmClose){<div class="discard-confirm" role="alert"><span>تغییرات ذخیره نشده‌اند. از تغییرات فعلی صرف‌نظر می‌کنید؟</span><button pButton type="button" severity="danger" (click)="discard()">صرف‌نظر و ادامه</button><button pButton type="button" severity="secondary" (click)="cancelDiscard()">ادامه طراحی</button></div>}
  @if(error){<p class="error" role="alert">{{error}}</p>}
  @if(notice){<p class="notice" role="status">{{notice}}</p>}
  @if(busy){<p role="status" class="muted"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i> در حال دریافت اطلاعات...</p>}
+ <p-panel header="طرح‌های ذخیره‌شده">
+  <div class="actions"><button pButton type="button" class="list-composed-designs" severity="secondary" [outlined]="true" [disabled]="busy||confirmClose" (click)="loadDesigns()">نمایش طرح‌ها</button></div>
+  @if(designListOpen){
+   <small class="muted">فهرست طرح‌های مجاز نقش و سازمان؛ برای بازکردن، مجموعه اطلاعات جاری باید با منابع طرح یکسان باشد.</small>
+   <div class="saved-design-list">
+    @for(item of designItems;track item.guid){
+     <button type="button" class="open-composed-design" [class.active]="opened?.guid===item.guid" [disabled]="busy||confirmClose" (click)="openDesign(item)">{{item.name}}</button>
+    }@empty{<p class="muted">طرح ذخیره‌شده‌ای یافت نشد.</p>}
+   </div>
+   <div class="actions pager"><button type="button" [disabled]="busy||confirmClose||designPage<=1" (click)="loadDesigns(designPage-1)">قبلی</button><small>صفحه {{designPage}}</small><button type="button" [disabled]="busy||confirmClose||!designMore" (click)="loadDesigns(designPage+1)">بعدی</button></div>
+  }
+  @if(opened){<p class="notice">طرح «{{opened.name}}» باز است. ساختار ذخیره‌شده ثابت است؛ مقادیر پارامترها قابل تغییرند.</p>}
+ </p-panel>
  <p-panel header="۱. انتخاب منابع">
   <div class="source-configs">
    @for(s of sides;track s){
@@ -17,27 +31,27 @@
     <section class="source-config">
      <h3>{{sideTitle(s)}}</h3>
      <label [attr.for]="'compose-kind-'+s">نوع منبع</label>
-     <app-dropdown [ValueMode]="true" [Options]="kindOptions" DataIdName="value" OptionName="label" [Data]="a.kind" (DataValueChange)="changeKind(s,$event)" [InputId]="'compose-kind-'+s" [ReadOnly]="busy" [AriaLabel]="sideTitle(s)+' نوع منبع'"/>
+     <app-dropdown [ValueMode]="true" [Options]="kindOptions" DataIdName="value" OptionName="label" [Data]="a.kind" (DataValueChange)="changeKind(s,$event)" [InputId]="'compose-kind-'+s" [ReadOnly]="busy||structureLocked" [AriaLabel]="sideTitle(s)+' نوع منبع'"/>
      @if(a.kind==='table'){
       <label [attr.for]="'compose-table-'+s">جدول</label>
-      <app-dropdown [ValueMode]="true" [Options]="tableOptions" DataIdName="value" OptionName="label" [Data]="a.tableGuid" (DataValueChange)="chooseTable(s,$event)" [InputId]="'compose-table-'+s" [ReadOnly]="busy" Placeholder="انتخاب جدول"/>
+      <app-dropdown [ValueMode]="true" [Options]="tableOptions" DataIdName="value" OptionName="label" [Data]="a.tableGuid" (DataValueChange)="chooseTable(s,$event)" [InputId]="'compose-table-'+s" [ReadOnly]="busy||structureLocked" Placeholder="انتخاب جدول"/>
       @if(a.tableGuid){
-       <div class="actions"><strong>فیلدهای منبع ({{a.fieldGuids.length}})</strong><button type="button" [disabled]="busy" (click)="selectAllFields(s)">انتخاب همه (تا ۶۴)</button><button type="button" [disabled]="busy" (click)="clearFields(s)">پاک کردن</button></div>
+       <div class="actions"><strong>فیلدهای منبع ({{a.fieldGuids.length}})</strong><button type="button" [disabled]="busy||structureLocked" (click)="selectAllFields(s)">انتخاب همه (تا ۶۴)</button><button type="button" [disabled]="busy||structureLocked" (click)="clearFields(s)">پاک کردن</button></div>
        <input pInputText [(ngModel)]="a.search" placeholder="جستجوی فیلد" [attr.aria-label]="'جستجوی فیلد '+sideTitle(s)"/>
        <div class="field-list">
-        @for(f of visibleFields(s);track f.guid){<label class="field-choice"><input type="checkbox" [checked]="a.fieldGuids.includes(f.guid)" [disabled]="busy" (change)="toggleField(s,f.guid,$any($event.target).checked)"/>{{f.name}}</label>}
+        @for(f of visibleFields(s);track f.guid){<label class="field-choice"><input type="checkbox" [checked]="a.fieldGuids.includes(f.guid)" [disabled]="busy||structureLocked" (change)="toggleField(s,f.guid,$any($event.target).checked)"/>{{f.name}}</label>}
         @empty{<p class="muted">فیلدی برای انتخاب وجود ندارد.</p>}
        </div>
       }
      }@else{
       <label [attr.for]="'compose-query-'+s">کوئری ذخیره‌شده</label>
-      <app-dropdown [ValueMode]="true" [Options]="queryOptions" DataIdName="value" OptionName="label" [Data]="a.queryGuid" (DataValueChange)="chooseQuery(s,$event)" [InputId]="'compose-query-'+s" [ReadOnly]="busy" Placeholder="انتخاب کوئری"/>
+      <app-dropdown [ValueMode]="true" [Options]="queryOptionsFor(s)" DataIdName="value" OptionName="label" [Data]="a.queryGuid" (DataValueChange)="chooseQuery(s,$event)" [InputId]="'compose-query-'+s" [ReadOnly]="busy||structureLocked" Placeholder="انتخاب کوئری"/>
       <div class="actions pager"><button type="button" [disabled]="busy||queryPage<=1" (click)="loadQueries(queryPage-1)">قبلی</button><small>صفحه {{queryPage}}</small><button type="button" [disabled]="busy||!queryMore" (click)="loadQueries(queryPage+1)">بعدی</button></div>
       @if(a.queryGuid){
-       <div class="actions"><small>نسخه {{a.version??'—'}}</small><button type="button" [disabled]="busy" (click)="loadHistory(s)">انتخاب نسخه قبلی</button></div>
+       <div class="actions"><small>نسخه {{a.version??'—'}}</small><button type="button" [disabled]="busy||structureLocked" (click)="loadHistory(s)">انتخاب نسخه قبلی</button></div>
        @if(a.history.length){
-        <app-dropdown [ValueMode]="true" [Options]="historyOptions(s)" DataIdName="value" OptionName="label" [Data]="a.revisionGuid" (DataValueChange)="chooseHistory(s,$event)" [ReadOnly]="busy" [AriaLabel]="'نسخه '+sideTitle(s)"/>
-        <div class="actions pager"><button type="button" [disabled]="busy||a.historyPage<=1" (click)="loadHistory(s,a.historyPage-1)">قبلی</button><small>صفحه {{a.historyPage}}</small><button type="button" [disabled]="busy||!a.historyMore" (click)="loadHistory(s,a.historyPage+1)">بعدی</button></div>
+        <app-dropdown [ValueMode]="true" [Options]="historyOptions(s)" DataIdName="value" OptionName="label" [Data]="a.revisionGuid" (DataValueChange)="chooseHistory(s,$event)" [ReadOnly]="busy||structureLocked" [AriaLabel]="'نسخه '+sideTitle(s)"/>
+        <div class="actions pager"><button type="button" [disabled]="busy||a.historyPage<=1||structureLocked" (click)="loadHistory(s,a.historyPage-1)">قبلی</button><small>صفحه {{a.historyPage}}</small><button type="button" [disabled]="busy||!a.historyMore||structureLocked" (click)="loadHistory(s,a.historyPage+1)">بعدی</button></div>
        }
        @for(p of a.parameters;track p.name;let i=$index){
         <div class="parameter">
@@ -45,11 +59,11 @@
          @if(p.source==='system'){<small class="muted">مقدار از سیستم دریافت می‌شود.</small>}
          @else{
           @if(p.type==='boolean'){
-           <app-dropdown [ValueMode]="true" [Options]="boolOptions" DataIdName="value" OptionName="label" [Data]="a.values[p.name]??null" (DataValueChange)="setValue(s,p,$event)" [ReadOnly]="busy" [InputId]="'compose-param-'+s+'-'+i"/>
+           <app-dropdown [ValueMode]="true" [Options]="boolOptions" DataIdName="value" OptionName="label" [Data]="a.values[p.name]??null" (DataValueChange)="setValue(s,p,$event)" [ReadOnly]="busy||confirmClose" [InputId]="'compose-param-'+s+'-'+i"/>
           }@else{
-           <input pInputText class="compose-param" [id]="'compose-param-'+s+'-'+i" [ngModel]="a.values[p.name]??''" (ngModelChange)="setValue(s,p,$event)" [readonly]="busy" [attr.dir]="p.type==='text'?'auto':'ltr'" [placeholder]="parameterHint(p)" maxlength="4000"/>
+           <input pInputText class="compose-param" [id]="'compose-param-'+s+'-'+i" [ngModel]="a.values[p.name]??''" (ngModelChange)="setValue(s,p,$event)" [readonly]="busy||confirmClose" [attr.dir]="p.type==='text'?'auto':'ltr'" [placeholder]="parameterHint(p)" maxlength="4000"/>
           }
-          @if(!p.required){<button type="button" [disabled]="busy" [attr.aria-pressed]="a.values[p.name]==null" (click)="setValue(s,p,null)">NULL {{a.values[p.name]==null?'(انتخاب‌شده)':''}}</button>}
+          @if(!p.required){<button type="button" [disabled]="busy||confirmClose" [attr.aria-pressed]="a.values[p.name]==null" (click)="setValue(s,p,null)">NULL {{a.values[p.name]==null?'(انتخاب‌شده)':''}}</button>}
          }
         </div>
        }
@@ -64,30 +78,31 @@
  </p-panel>
  <p-panel header="۲. دیاگرام روابط">
   <p class="muted">برای اتصال، دکمه رابطه یک ستون از منبع اول و سپس ستون متناظر از منبع دوم را بزنید. انتخاب خروجی مستقل از رابطه است.</p>
-  <div class="join-setting"><label for="composition-join-kind">نوع رابطه</label><app-dropdown [ValueMode]="true" [Options]="joinOptions" DataIdName="value" OptionName="label" [Data]="joinKind" (DataValueChange)="setJoin($event)" [ReadOnly]="busy" InputId="composition-join-kind"/></div>
+  <div class="join-setting"><label for="composition-join-kind">نوع رابطه</label><app-dropdown [ValueMode]="true" [Options]="joinOptions" DataIdName="value" OptionName="label" [Data]="joinKind" (DataValueChange)="setJoin($event)" [ReadOnly]="busy||structureLocked" InputId="composition-join-kind"/></div>
+  <div class="actions"><button type="button" class="reset-layout" (click)="resetLayout()">بازنشانی چیدمان</button><small class="muted">برای حرکت کارت، عنوان آن را بکشید یا پس از انتخاب از کلیدهای جهت استفاده کنید. چیدمان فقط در همین نشست حفظ می‌شود.</small></div>
   <div class="graph-scroll" tabindex="0" aria-label="دیاگرام روابط دو منبع">
-   <div class="graph">
-    <section class="graph-node left-node" dir="rtl">
-     <header><strong>{{left.title||'منبع اول'}}</strong><small>{{left.kind==='query'?'کوئری':'جدول'}}</small></header>
+   <div class="graph" [style.width.px]="canvasWidth" [style.height.px]="graphHeight">
+    <svg class="graph-lines" [attr.viewBox]="'0 0 '+canvasWidth+' '+graphHeight" [attr.width]="canvasWidth" [attr.height]="graphHeight" aria-hidden="true">
+     @for(k of visibleKeys;track $index){
+      <path [attr.d]="linePath(k)" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <circle [attr.cx]="positions.left.x+nodeWidth" [attr.cy]="lineY(k.left)" r="3" fill="currentColor"/><circle [attr.cx]="positions.right.x" [attr.cy]="lineY(k.right)" r="3" fill="currentColor"/>
+     }
+    </svg>
+    <section class="graph-node left-node" dir="rtl" [style.left.px]="positions.left.x" [style.top.px]="positions.left.y" [style.width.px]="nodeWidth">
+     <header class="drag-handle" tabindex="0" role="button" aria-label="حرکت کارت منبع اول" (pointerdown)="startDrag('left',$event)" (pointermove)="moveDrag($event)" (pointerup)="endDrag($event)" (pointercancel)="endDrag($event)" (lostpointercapture)="endDrag($event)" (keydown)="moveByKey('left',$event)"><strong>{{left.title||'منبع اول'}}</strong><small>{{left.kind==='query'?'کوئری':'جدول'}}</small></header>
      @for(c of left.columns;track c.ordinal){
       <div class="graph-field" [class.pending]="isPending('left',c.ordinal)">
-       <label [title]="c.label"><input type="checkbox" [checked]="selected('left',c.ordinal)" [disabled]="busy" (change)="toggleOutput('left',c.ordinal,$any($event.target).checked)"/><span>{{c.label}}</span></label>
-       <button class="connect-column" type="button" [disabled]="busy" [attr.aria-pressed]="isPending('left',c.ordinal)" [attr.aria-label]="'رابطه '+c.label+' منبع اول'" (click)="connect('left',c.ordinal)"><i class="pi pi-link" aria-hidden="true"></i></button>
+       <label [title]="c.label"><input type="checkbox" [checked]="selected('left',c.ordinal)" [disabled]="busy||structureLocked" (change)="toggleOutput('left',c.ordinal,$any($event.target).checked)"/><span>{{c.label}}</span></label>
+       <button class="connect-column" type="button" [disabled]="busy||structureLocked" [attr.aria-pressed]="isPending('left',c.ordinal)" [attr.aria-label]="'رابطه '+c.label+' منبع اول'" (click)="connect('left',c.ordinal)"><i class="pi pi-link" aria-hidden="true"></i></button>
       </div>
      }@empty{<div class="graph-field muted">ابتدا منبع را تأیید کنید.</div>}
     </section>
-    <svg class="graph-lines" [attr.viewBox]="'0 0 100 '+graphHeight" [attr.height]="graphHeight" preserveAspectRatio="none" aria-hidden="true">
-     @for(k of keys;track $index){
-      <path [attr.d]="'M0 '+lineY(k.left)+' C40 '+lineY(k.left)+' 60 '+lineY(k.right)+' 100 '+lineY(k.right)" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
-      <circle cx="2" [attr.cy]="lineY(k.left)" r="2.5" fill="currentColor"/><circle cx="98" [attr.cy]="lineY(k.right)" r="2.5" fill="currentColor"/>
-     }
-    </svg>
-    <section class="graph-node right-node" dir="rtl">
-     <header><strong>{{right.title||'منبع دوم'}}</strong><small>{{right.kind==='query'?'کوئری':'جدول'}}</small></header>
+    <section class="graph-node right-node" dir="rtl" [style.left.px]="positions.right.x" [style.top.px]="positions.right.y" [style.width.px]="nodeWidth">
+     <header class="drag-handle" tabindex="0" role="button" aria-label="حرکت کارت منبع دوم" (pointerdown)="startDrag('right',$event)" (pointermove)="moveDrag($event)" (pointerup)="endDrag($event)" (pointercancel)="endDrag($event)" (lostpointercapture)="endDrag($event)" (keydown)="moveByKey('right',$event)"><strong>{{right.title||'منبع دوم'}}</strong><small>{{right.kind==='query'?'کوئری':'جدول'}}</small></header>
      @for(c of right.columns;track c.ordinal){
       <div class="graph-field" [class.pending]="isPending('right',c.ordinal)">
-       <button class="connect-column" type="button" [disabled]="busy" [attr.aria-pressed]="isPending('right',c.ordinal)" [attr.aria-label]="'رابطه '+c.label+' منبع دوم'" (click)="connect('right',c.ordinal)"><i class="pi pi-link" aria-hidden="true"></i></button>
-       <label [title]="c.label"><input type="checkbox" [checked]="selected('right',c.ordinal)" [disabled]="busy" (change)="toggleOutput('right',c.ordinal,$any($event.target).checked)"/><span>{{c.label}}</span></label>
+       <button class="connect-column" type="button" [disabled]="busy||structureLocked" [attr.aria-pressed]="isPending('right',c.ordinal)" [attr.aria-label]="'رابطه '+c.label+' منبع دوم'" (click)="connect('right',c.ordinal)"><i class="pi pi-link" aria-hidden="true"></i></button>
+       <label [title]="c.label"><input type="checkbox" [checked]="selected('right',c.ordinal)" [disabled]="busy||structureLocked" (change)="toggleOutput('right',c.ordinal,$any($event.target).checked)"/><span>{{c.label}}</span></label>
       </div>
      }@empty{<div class="graph-field muted">ابتدا منبع را تأیید کنید.</div>}
     </section>
@@ -95,18 +110,18 @@
   </div>
   @if(pendingColumn){<p role="status">ستون انتخاب‌شده: {{label(pendingColumn)}}؛ ستون منبع مقابل را انتخاب کنید.</p>}
   <div class="relation-list">
-   @for(k of keys;track $index){<div class="relation-row"><span>{{label(k.left)}} = {{label(k.right)}}</span><button type="button" [disabled]="busy" (click)="removeKey($index)" [attr.aria-label]="'حذف رابطه '+($index+1)">حذف</button></div>}
+   @for(k of keys;track $index){<div class="relation-row"><span>{{label(k.left)}} = {{label(k.right)}}</span><button type="button" [disabled]="busy||structureLocked" (click)="removeKey($index)" [attr.aria-label]="'حذف رابطه '+($index+1)">حذف</button></div>}
    @empty{<small class="muted">هنوز رابطه‌ای تعریف نشده است.</small>}
   </div>
  </p-panel>
  <p-panel header="۳. ستون‌های خروجی">
   <div class="actions">
-   <button type="button" [disabled]="busy||!left.columns.length" (click)="selectOutputs('left')">همه ستون‌های منبع اول</button>
-   <button type="button" [disabled]="busy||!right.columns.length" (click)="selectOutputs('right')">همه ستون‌های منبع دوم</button>
-   <button type="button" [disabled]="busy" (click)="clearOutputs()">پاک کردن انتخاب</button>
+   <button type="button" [disabled]="busy||!left.columns.length||structureLocked" (click)="selectOutputs('left')">همه ستون‌های منبع اول</button>
+   <button type="button" [disabled]="busy||!right.columns.length||structureLocked" (click)="selectOutputs('right')">همه ستون‌های منبع دوم</button>
+   <button type="button" [disabled]="busy||structureLocked" (click)="clearOutputs()">پاک کردن انتخاب</button>
   </div>
   @for(c of projection;track c.instanceGuid+':'+c.ordinal;let i=$index){
-   <div class="relation-row"><span>{{i+1}}. {{label(c)}}</span><div class="actions"><button type="button" [disabled]="busy||i===0" (click)="moveOutput(i,-1)" [attr.aria-label]="'انتقال '+label(c)+' به بالا'">بالا</button><button type="button" [disabled]="busy||i===projection.length-1" (click)="moveOutput(i,1)" [attr.aria-label]="'انتقال '+label(c)+' به پایین'">پایین</button></div></div>
+   <div class="relation-row"><span>{{i+1}}. {{label(c)}}</span><div class="actions"><button type="button" [disabled]="busy||i===0||structureLocked" (click)="moveOutput(i,-1)" [attr.aria-label]="'انتقال '+label(c)+' به بالا'">بالا</button><button type="button" [disabled]="busy||i===projection.length-1||structureLocked" (click)="moveOutput(i,1)" [attr.aria-label]="'انتقال '+label(c)+' به پایین'">پایین</button></div></div>
   }@empty{<p class="muted">ستون‌های خروجی را از دیاگرام انتخاب کنید.</p>}
   <div class="actions"><button pButton type="button" class="composition-preview" [disabled]="!canPreview" (click)="preview()">اجرای پیش‌نمایش ترکیبی</button><small class="muted">حداکثر ۱۰۰ ردیف نمونه؛ نه گزارش نهایی.</small></div>
   @if(previewResult;as result){
@@ -115,8 +130,8 @@
     @for(row of result.rows;track $index){<tr>@for(cell of row;track $index){<td>@if(cell===null){<span class="muted">NULL</span>}@else if(cell===''){<span class="muted">متن خالی</span>}@else{<bdi>{{cell}}</bdi>}</td>}</tr>}
    </tbody></table></div>
   }
-  <label for="composition-name">عنوان طرح گزارش</label><input pInputText id="composition-name" [(ngModel)]="name" (ngModelChange)="nameChanged()" [readonly]="busy" maxlength="256" placeholder="عنوان گزارش ترکیبی"/>
-  <button pButton type="button" class="composition-save" [disabled]="!canSave" (click)="save()">ذخیره طرح ترکیبی</button>
+  <label for="composition-name">عنوان طرح گزارش</label><input pInputText id="composition-name" [(ngModel)]="name" (ngModelChange)="nameChanged()" [readonly]="busy||structureLocked" maxlength="256" placeholder="عنوان گزارش ترکیبی"/>
+  @if(!opened){<button pButton type="button" class="composition-save" [disabled]="!canSave" (click)="save()">ذخیره طرح ترکیبی</button>}
   @if(saved){<div role="status" class="notice">طرح «{{saved.name}}» ذخیره شد. اجرای نهایی گزارش هنوز فعال نیست.</div>}
  </p-panel>
 </div>
