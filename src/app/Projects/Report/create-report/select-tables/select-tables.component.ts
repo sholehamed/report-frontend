@@ -1,18 +1,18 @@
 import {DropdownOptionsPipe} from '../../../../Shared/Components/dropdown/dropdown-options.pipe';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
-import {Component,Input,Output,EventEmitter,OnInit} from '@angular/core';
+import {Component,Input,Output,EventEmitter,OnInit,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
 import {DialogModule} from 'primeng/dialog';
 import {InputTextModule} from 'primeng/inputtext';
-import {firstValueFrom} from 'rxjs';
+import {firstValueFrom,Subscription} from 'rxjs';
 import {ReportClient,ReportTableClient,ReportCreateFromDesignerCommand,ReportTableInsertRelationsCommand} from '../../../../Services/Report-client';
-import {SemanticSourceService,SemanticItem,SemanticPath} from '../query-designer/semantic-source.service';
+import {SemanticSourceService,SemanticItem,SemanticPath,SemanticSourceDescriptor,SemanticSourceField} from '../query-designer/semantic-source.service';
 
 @Component({selector:'app-select-tables',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,DialogModule,InputTextModule],
 providers:[ReportClient,ReportTableClient],templateUrl:'./select-tables.component.html',styleUrl:'./select-tables.component.scss'})
-export class SelectTablesComponent implements OnInit {
+export class SelectTablesComponent implements OnInit,OnDestroy {
     @Input() reportGUID:string|null=null;
     @Input() locked=false;
     @Output() manualSource=new EventEmitter<SemanticItem>();
@@ -34,10 +34,58 @@ export class SelectTablesComponent implements OnInit {
     pathError='';
     pathLoading=false;
     notice='';
+    detailSource:SemanticItem|null=null;
+    detail:SemanticSourceDescriptor|null=null;
+    detailLoading=false;
+    detailError='';
+    detailSearch='';
+    private detailPending?:Subscription;
     private version=0;
     constructor(private sourceApi:SemanticSourceService,private reportApi:ReportClient,
         private tableApi:ReportTableClient){}
     ngOnInit(){void this.initialize();}
+    ngOnDestroy(){this.version++;this.closeDetails();}
+    closeDetails(){
+        this.detailPending?.unsubscribe();this.detailPending=undefined;
+        this.detailSource=null;this.detail=null;this.detailLoading=false;this.detailError='';this.detailSearch='';
+    }
+    toggleDetails(source:SemanticItem){
+        if(this.detailSource?.guid===source.guid){this.closeDetails();return;}
+        this.closeDetails();this.detailSource=source;this.loadDetails();
+    }
+    loadDetails(){
+        const source=this.detailSource;
+        if(!source)return;
+        this.detailPending?.unsubscribe();this.detail=null;this.detailError='';this.detailLoading=true;
+        this.detailPending=this.sourceApi.descriptor(source.guid).subscribe({
+            next:data=>{
+                this.detailLoading=false;
+                if(!data||data.contractVersion!==1||data.guid!==source.guid||typeof data.name!=='string'||
+                    !['table','view','query'].includes(data.kind)||!Array.isArray(data.fields)||
+                    data.fields.some(f=>!f||typeof f.guid!=='string'||typeof f.name!=='string'||
+                        typeof f.fieldType!=='string'||typeof f.available!=='boolean'||
+                        !(f.nullable===null||typeof f.nullable==='boolean'))||
+                    new Set(data.fields.map(f=>f.guid)).size!==data.fields.length){
+                    this.detailError='ساختار اطلاعات منبع معتبر نیست.';return;
+                }
+                this.detail=data;
+            },
+            error:()=>{this.detailLoading=false;this.detailError='دریافت اطلاعات منبع ناموفق بود.';}
+        });
+    }
+    get visibleDetailFields():SemanticSourceField[]{
+        const term=this.detailSearch.trim().toLocaleLowerCase();
+        return (this.detail?.fields??[]).filter(f=>!term||f.name.toLocaleLowerCase().includes(term));
+    }
+    get detailKind(){
+        switch(this.detail?.kind){case 'table':return 'جدول';case 'view':return 'نمای اطلاعاتی';case 'query':return 'کوئری';default:return 'منبع اطلاعاتی';}
+    }
+    fieldType(field:SemanticSourceField){
+        switch(field.fieldType){
+            case 'number':return 'عددی';case 'text':return 'متنی';case 'date':return 'تاریخ و زمان';
+            case 'boolean':return 'بله / خیر';case 'identifier':case 'guid':return 'شناسه';default:return 'سایر';
+        }
+    }
     async initialize(){
         this.loading=true;this.error='';
         try{
@@ -48,6 +96,7 @@ export class SelectTablesComponent implements OnInit {
         }catch{this.error='دریافت اطلاعات اولیه ناموفق بود.';this.loading=false;}
     }
     async loadSources(){
+        this.closeDetails();
         const id=this.catalogId,version=++this.version;
         this.loading=true;this.error='';this.sources=[];
         try{if(id){const data=await firstValueFrom(this.sourceApi.sources(id));if(version===this.version)this.sources=data;}}
@@ -61,7 +110,7 @@ export class SelectTablesComponent implements OnInit {
     async loadSelected(){if(this.reportGUID)this.sourcesChanged.emit();}
     async add(source:SemanticItem){
         if(this.locked||this.saving||this.pathLoading||!source.guid)return;
-        this.target=source;this.error='';this.notice='';
+        this.closeDetails();this.target=source;this.error='';this.notice='';
         if(!this.reportGUID){this.name='';this.rootDialog=true;return;}
         this.pathDialog=true;await this.loadPaths();
     }
