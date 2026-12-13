@@ -5,7 +5,7 @@ import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {Observable,Subscription} from 'rxjs';
-import {CustomQueryAuthorService,CustomQueryDraftItem,CustomQueryDraftPage} from './custom-query-author.service';
+import {CustomQueryAuthorService,CustomQueryDraftItem,CustomQueryDraftPage,CustomQueryPreviewResult} from './custom-query-author.service';
 import {CustomQueryDraft,CustomQueryDraftSnapshot,CustomQueryParameter,QueryParameterType,QueryDraftAnalysis,QueryDraftDiagnostic,CustomQueryOutputColumn,CustomQueryOutputInspection,newQueryDraft,queryDraftErrors,saveQueryDraftRequest} from './custom-query-draft';
 
 @Component({selector:'app-custom-query-editor',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent],
@@ -13,6 +13,7 @@ import {CustomQueryDraft,CustomQueryDraftSnapshot,CustomQueryParameter,QueryPara
 export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  @Input({required:true}) catalogGuid='';
  @Input() catalogName='';
+ @Input() previewEnabled=false;
  @Output() close=new EventEmitter<void>();
  @ViewChild('sqlInput') sqlInput?:ElementRef<HTMLTextAreaElement>;
  @ViewChild('lineGutter') lineGutter?:ElementRef<HTMLDivElement>;
@@ -26,6 +27,11 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  busy=false;error='';notice='';
  analysis:QueryDraftAnalysis|null=null;
  outputInspection:CustomQueryOutputInspection|null=null;
+ previewResult:CustomQueryPreviewResult|null=null;
+ previewValues:Record<string,string|null>={};
+ previewRunning=false;
+ private previewPending?:Subscription;
+ readonly previewBooleanOptions=[{value:'true',label:'بله'},{value:'false',label:'خیر'}];
  private analyzedDocument='';
  private savedDocument='';
  private pending?:Subscription;
@@ -36,7 +42,7 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  readonly sourceOptions=[{value:'user',label:'کاربر'},{value:'system',label:'سیستم'}];
  constructor(private api:CustomQueryAuthorService){}
  ngOnInit(){this.loadList();}
- ngOnDestroy(){this.pending?.unsubscribe();}
+ ngOnDestroy(){this.pending?.unsubscribe();this.previewPending?.unsubscribe();}
  get dirty(){return !!this.draft&&JSON.stringify(this.draft)!==this.savedDocument&&!this.historical;}
  get errors(){return this.draft?queryDraftErrors(this.draft):[];}
  get canSave(){return !this.busy&&!this.historical&&!!this.draft&&this.errors.length===0&&
@@ -71,7 +77,7 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
    this.error='ساختار نسخه دریافتی معتبر نیست.';return;
   }
   this.snapshot=value;this.draft=this.copy(value.draft);this.historical=historical;this.outputInspection=null;
-  this.savedDocument=JSON.stringify(this.draft);this.changed();
+  this.savedDocument=JSON.stringify(this.draft);this.resetPreview();this.changed();
  }
  createNew(){this.confirmDiscard(()=>{
   this.snapshot=null;this.draft=newQueryDraft(this.catalogGuid);this.historical=false;this.outputInspection=null;
@@ -90,7 +96,48 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  openRevision(item:CustomQueryDraftItem){this.confirmDiscard(()=>{
   this.run(this.api.read(item.queryGuid,item.revisionGuid),value=>this.useSnapshot(value,true),'دریافت نسخه ناموفق بود.');
  });}
- changed(){this.analysis=null;this.analyzedDocument='';this.notice='';}
+ changed(){this.analysis=null;this.analyzedDocument='';this.notice='';this.previewResult=null;}
+ private resetPreview(){this.previewValues={};this.previewResult=null;}
+ get previewParameters(){return (this.draft?.parameters??[]).filter(p=>p.source==='user');}
+ get canPreview(){return this.previewEnabled&&!!this.snapshot&&!this.dirty&&!this.busy&&!this.discardAction&&
+  this.previewParameters.every(p=>!p.required||this.previewValues[p.name]!=null);}
+ previewValue(p:CustomQueryParameter){return this.previewValues[p.name]??'';}
+ isPreviewNull(p:CustomQueryParameter){return this.previewValues[p.name]==null;}
+ setPreviewValue(p:CustomQueryParameter,value:string|null){
+  if(this.busy||!this.previewEnabled)return;
+  this.previewValues[p.name]=value;this.previewResult=null;
+ }
+ previewPlaceholder(p:CustomQueryParameter){
+  switch(p.type){case 'date':return 'yyyy-MM-dd';case 'datetime':return 'yyyy-MM-ddTHH:mm:ss';
+   case 'integer':return '123';case 'decimal':return '12.34';case 'identifier':return 'GUID';default:return 'مقدار پارامتر';}
+ }
+ preview(){
+  const snapshot=this.snapshot;
+  if(!this.canPreview||!snapshot)return;
+  this.previewResult=null;this.error='';this.notice='';this.busy=true;this.previewRunning=true;
+  const values:Record<string,string|null>={};
+  for(const p of this.previewParameters)values[p.name]=this.previewValues[p.name]??null;
+  this.previewPending=this.api.preview({queryGuid:snapshot.queryGuid,revisionGuid:snapshot.revisionGuid,values}).subscribe({
+   next:result=>{
+    this.busy=false;this.previewRunning=false;
+    if(!result||result.queryGuid!==snapshot.queryGuid||result.revisionGuid!==snapshot.revisionGuid||
+     result.metadataVerified!==true||result.previewLimit!==100||typeof result.hasMore!=='boolean'||
+     !Array.isArray(result.columns)||!result.columns.length||result.columns.length>64||
+     result.columns.some((col,i)=>!col||col.ordinal!==i+1||typeof col.label!=='string'||typeof col.sqlTypeName!=='string'||typeof col.nullable!=='boolean')||
+     !Array.isArray(result.rows)||result.rows.length>100||
+     result.rows.some(row=>!Array.isArray(row)||row.length!==result.columns.length||row.some(cell=>cell!==null&&typeof cell!=='string'))){
+     this.error='ساختار نتیجه پیش‌نمایش معتبر نیست.';return;
+    }
+    this.previewResult=result;
+   },
+   error:()=>{this.busy=false;this.previewRunning=false;this.error='پیش‌نمایش ناموفق بود. مقادیر، دسترسی‌ها و ساختار کوئری را بررسی کنید.';}
+  });
+ }
+ cancelPreview(){
+  if(!this.previewRunning)return;
+  this.previewPending?.unsubscribe();this.previewPending=undefined;
+  this.previewRunning=false;this.busy=false;this.previewResult=null;this.notice='پیش‌نمایش لغو شد.';
+ }
  sqlChanged(){this.outputInspection=null;this.changed();}
  outputLabel(column:CustomQueryOutputColumn){
   return this.draft?.outputLabels?.find(c=>c.ordinal===column.ordinal&&c.name===column.name)?.label??'';
