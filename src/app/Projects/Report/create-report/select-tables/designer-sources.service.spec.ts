@@ -1,3 +1,4 @@
+import {newQueryDraft,queryDraftErrors,CustomQueryParameter} from '../query-designer/custom-query-draft';
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
 import {provideHttpClient} from '@angular/common/http';
@@ -134,5 +135,25 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   const onDestroy=http.expectOne(root+'/SourceDescriptor/s1');
   fixture.destroy();expect(onDestroy.cancelled).toBeTrue();
   http.verify();
+ });
+});
+
+describe('RPT-31A Custom SQL draft contract',()=>{
+ const catalog='12345678-1234-1234-1234-123456789012';
+ const p:CustomQueryParameter={name:'@year',label:'سال',type:'integer',required:true,source:'user'};
+ it('keeps new drafts empty and checks the metadata without executing SQL',()=>{
+  const draft=newQueryDraft(catalog);
+  expect(queryDraftErrors(draft)).toEqual(['invalid_title','invalid_sql_length']);
+  draft.title='گزارش سالانه';draft.sql='SELECT @year';draft.parameters=[p];
+  expect(queryDraftErrors(draft)).toEqual([]);
+  expect(draft.contractVersion).toBe(1);
+ });
+ it('rejects duplicate names regardless of case, invalid identifiers and oversized SQL',()=>{
+  const draft={...newQueryDraft(catalog),title:'گزارش',sql:'SELECT @year',parameters:[p,{...p,name:'@YEAR'}]};
+  expect(queryDraftErrors(draft)).toContain('duplicate_parameter');
+  draft.parameters=[{...p,name:'@@year'}];
+  expect(queryDraftErrors(draft)).toContain('invalid_parameter');
+  draft.sql='x'.repeat(32001);
+  expect(queryDraftErrors(draft)).toContain('invalid_sql_length');
  });
 });
