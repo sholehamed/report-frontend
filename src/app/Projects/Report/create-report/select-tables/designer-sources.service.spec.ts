@@ -9,7 +9,7 @@ import {DesignerSourcesService} from './designer-sources.service';
 import {CustomQueryAuthorService,CustomQueryDraftPage} from '../query-designer/custom-query-author.service';
 import {SelectTablesComponent} from './select-tables.component';
 import {ParameterDesignerComponent} from '../query-designer/parameter-designer.component';
-import {ParameterTarget} from '../query-designer/parameter-profile.service';
+import {ParameterTarget,ParameterProfileService,QueryLookupInput} from '../query-designer/parameter-profile.service';
 import {ProfileScalarInputComponent,selectedIsoDate} from '../query-designer/profile-scalar-input.component';
 import {DateAdapter,MAT_DATE_FORMATS} from '@angular/material/core';
 import {MaterialPersianDateAdapter,PERSIAN_DATE_FORMATS} from '../../../../../tools/material.persian-date.adapter';
@@ -1068,5 +1068,32 @@ describe('RPT-33C1 parameter designer in Chrome',()=>{
   fixture.componentInstance.dateChanged(date);expect(emitted).toBe('2026-03-21T12:34:56');
   fixture.componentInstance.timeChanged('10:20');expect(emitted).toBe('2026-03-21T10:20:00');
   fixture.destroy();
+ });
+});
+
+describe('RPT-34E.4D1 query binding metadata HTTP contract',()=>{
+ const base='http://127.0.0.1:1006',url=base+'/Report/Report/Designer/ParameterProfiles';
+ beforeEach(()=>TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]}));
+ afterEach(()=>TestBed.inject(HttpTestingController).verify());
+ it('reads declarations for the pinned revision without values',async()=>{
+  const api=TestBed.inject(ParameterProfileService),http=TestBed.inject(HttpTestingController);
+  const result=firstValueFrom(api.querySourceInputs('query','design','query','revision'));
+  const request=http.expectOne(url+'/QuerySourceInputs');
+  expect(request.request.method).toBe('POST');
+  expect(request.request.body).toEqual({designKind:'query',designGuid:'design',queryGuid:'query',revisionGuid:'revision'});
+  const catalog={queryGuid:'query',revisionGuid:'revision',inputs:[{name:'@parent',label:'والد',type:'integer',required:true}],metadataVerified:false,executionAllowed:false};
+  request.flush(catalog);
+  expect(await result).toEqual(jasmine.objectContaining(catalog));
+ });
+ it('sends exact typed samples only for bound metadata verification',async()=>{
+  const api=TestBed.inject(ParameterProfileService),http=TestBed.inject(HttpTestingController);
+  const sampleInputs:QueryLookupInput[]=[{name:'@parent',type:'integer',value:'0'},{name:'@optional',type:'integer',value:null}];
+  const result=firstValueFrom(api.boundQuerySourceColumns('composition','design','query','revision',sampleInputs));
+  const request=http.expectOne(url+'/BoundQuerySourceColumns');
+  expect(request.request.method).toBe('POST');
+  expect(request.request.body).toEqual({designKind:'composition',designGuid:'design',queryGuid:'query',revisionGuid:'revision',sampleInputs});
+  const metadata={queryGuid:'query',revisionGuid:'revision',columns:[],metadataVerified:true,executionAllowed:false};
+  request.flush(metadata);
+  expect(await result).toEqual(jasmine.objectContaining(metadata));
  });
 });
