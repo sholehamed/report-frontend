@@ -98,7 +98,12 @@
       <div class="table-option-source">
        <strong>منبع مقادیر از کوئری</strong>
        @if(!queryOptionsEnabled){<p class="error" role="alert">دریافت مقادیر از کوئری در دسترس نیست.</p>}
-       @else if(active){<small class="muted">نسخه و ستون‌های خروجی از تعریف ثابت پروفایل خوانده می‌شوند. {{hasDisplay(p)?'عنوان نمایشی مستقل است.':'عنوان و مقدار از یک ستون دریافت می‌شوند.'}}</small>}
+       @else if(active){<small class="muted">نسخه و ستون‌های خروجی از تعریف ثابت پروفایل خوانده می‌شوند. {{hasDisplay(p)?'عنوان نمایشی مستقل است.':'عنوان و مقدار از یک ستون دریافت می‌شوند.'}}</small>
+        @if(p.queryBindings?.length){
+         @if(!queryInputBindingsEnabled){<p class="error" role="alert">پارامترهای وابسته به کوئری در دسترس نیستند.</p>}
+         @else{<small class="muted">والدهای ورودی کوئری:</small>@for(edge of p.queryBindings??[];track edge.sqlParameter){<div class="target-row">{{parentLabel(edge.parentParameterId)}}</div>}}
+        }
+       }
        @else{
         <div class="actions">
          <button pButton type="button" class="query-option-list" severity="secondary" [outlined]="true" [disabled]="locked" (click)="loadQueries()">دریافت کوئری‌های مجاز</button>
