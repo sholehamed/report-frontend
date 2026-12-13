@@ -1,5 +1,5 @@
 @if(parameterDesign;as target){
- <app-parameter-designer designKind="composition" [designGuid]="target.guid" [designName]="target.name" [catalogGuid]="catalogGuid" [tableOptionsEnabled]="tableOptionsEnabled" [cascadesEnabled]="cascadesEnabled" [queryOptionsEnabled]="queryOptionsEnabled" [queryInputBindingsEnabled]="queryInputBindingsEnabled" (close)="closeParameters()"/>
+ <app-parameter-designer designKind="composition" [designGuid]="target.guid" [designName]="target.name" [catalogGuid]="catalogGuid" [tableOptionsEnabled]="tableOptionsEnabled" [viewOptionsEnabled]="viewOptionsEnabled" [cascadesEnabled]="cascadesEnabled" [queryOptionsEnabled]="queryOptionsEnabled" [queryInputBindingsEnabled]="queryInputBindingsEnabled" (close)="closeParameters()"/>
 }@else{
 <div class="composition-workspace" dir="rtl">
  <header class="workspace-header">
