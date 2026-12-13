@@ -11,7 +11,35 @@
  <div class="source-list">
   @if(loading){<p class="muted">دریافت منابع...</p>}
   @else if(!visibleSources.length){<p class="muted">منبعی یافت نشد.</p>}
-  @for(s of visibleSources;track s.guid){<button class="source-row" type="button" (click)="add(s)" [disabled]="locked||saving||pathLoading"><i class="pi pi-table source-symbol"></i><span><strong>{{s.name}}</strong></span><i class="pi pi-plus add-symbol"></i></button>}
+  @for(s of visibleSources;track s.guid){
+   <div class="source-entry">
+    <div class="source-actions">
+     <button class="source-row" type="button" (click)="add(s)" [disabled]="locked||saving||pathLoading" [attr.aria-label]="'افزودن '+s.name"><i class="pi pi-table source-symbol" aria-hidden="true"></i><span><strong>{{s.name}}</strong></span><i class="pi pi-plus add-symbol" aria-hidden="true"></i></button>
+     <button class="source-detail-toggle" type="button" (click)="toggleDetails(s)" [attr.aria-expanded]="detailSource?.guid===s.guid" [attr.aria-controls]="detailSource?.guid===s.guid?'source-details-'+s.guid:null" [attr.aria-label]="'فیلدهای '+s.name"><i class="pi pi-list" aria-hidden="true"></i><span>فیلدها</span></button>
+    </div>
+    @if(detailSource?.guid===s.guid){
+     <section class="source-details" [id]="'source-details-'+s.guid" [attr.aria-label]="'اطلاعات '+s.name">
+      @if(detailLoading){<p class="detail-message" role="status"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i> دریافت اطلاعات منبع...</p>}
+      @else if(detailError){<div class="detail-message" role="alert">{{detailError}} <button class="detail-retry" type="button" (click)="loadDetails()">تلاش مجدد</button></div>}
+      @else if(detail;as d){
+       <div class="detail-heading"><strong>{{d.name}}</strong><span>{{detailKind}} · {{d.fields.length}} فیلد</span></div>
+       @if(d.fields.length){
+        <input pInputText class="detail-search" [(ngModel)]="detailSearch" placeholder="جستجوی فیلد" aria-label="جستجوی فیلدهای منبع"/>
+        <div class="detail-fields">
+         @for(field of visibleDetailFields;track field.guid){
+          <div class="detail-field" [class.unavailable]="!field.available"><strong>{{field.name}}</strong>
+           @if(!field.available){<small>در منبع موجود نیست</small>}
+           @else{<small>{{fieldType(field)}} · {{field.nullable===true?'پذیرش مقدار خالی':field.nullable===false?'بدون مقدار خالی':'وضعیت مقدار خالی نامشخص'}}</small>}
+          </div>
+         }
+         @empty{<p class="detail-message">فیلدی مطابق جستجو یافت نشد.</p>}
+        </div>
+       }@else{<p class="detail-message">فیلد قابل مشاهده‌ای وجود ندارد.</p>}
+      }
+     </section>
+    }
+   </div>
+  }
  </div>
 </div></p-panel>
 <p-dialog header="ایجاد گزارش" [(visible)]="rootDialog" [modal]="true" [style]="{width:'min(32rem,95vw)'}">
