@@ -9,16 +9,16 @@ import jalaliMoment from 'moment-jalaali';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {ProfileScalarInputComponent} from './profile-scalar-input.component';
 import {ParameterProfileService,ProfileDesignKind,ParameterTarget,ParameterDefinition,ParameterDocument,ParameterInput,
- ParameterSource,ParameterVisibility,ParameterProfile,ProfilePreview,ProfileValidationRequest,bindingKey,validTargets,scalarControl,ParameterOption,supportsTableOptions,validTableSource,validQuerySource} from './parameter-profile.service';
+ ParameterSource,ParameterVisibility,ParameterProfile,ProfilePreview,ProfileValidationRequest,bindingKey,validTargets,scalarControl,ParameterOption,supportsTableOptions,validTableSource,validQuerySource,QueryLookupInputDeclaration,QueryLookupInput,ParameterQueryBinding,ParameterQueryColumns} from './parameter-profile.service';
 import {cascadeOrder,ancestorIds,descendantIds} from './parameter-cascade';
 import {validCompositionColumns} from './composition-author.service';
-import {QueryParameterType} from './custom-query-draft';
+import {QueryParameterType,queryParameterTypes} from './custom-query-draft';
 import {CustomQueryAuthorService,CustomQueryDraftItem,CustomQueryDraftPage,CustomQueryVerifiedColumn} from './custom-query-author.service';
 
 type ValueMode='omit'|'value'|'null';
 interface ValueState{mode:ValueMode;value:string|null}
 interface LookupState{tableGuid:string|null;fields:SemanticSourceField[];displayFields:SemanticSourceField[];matchFields:SemanticSourceField[];fieldGuid:string|null;displayFieldGuid:string|null;page:number;hasMore:boolean;options:ParameterOption[];loaded:boolean;search:string;selectedLabels:Map<string,string>}
-interface QueryLookupState{queryGuid:string;title:string;revisionGuid:string|null;version:number|null;history:CustomQueryDraftItem[];page:number;hasMore:boolean;columns:CustomQueryVerifiedColumn[];valueOrdinal:number|null;displayOrdinal:number|null}
+interface QueryLookupState{queryGuid:string;title:string;revisionGuid:string|null;version:number|null;history:CustomQueryDraftItem[];page:number;hasMore:boolean;columns:CustomQueryVerifiedColumn[];valueOrdinal:number|null;displayOrdinal:number|null;declarations?:QueryLookupInputDeclaration[];parents?:Record<string,string>;samples?:Record<string,string|null>}
 const clone=<T>(value:T):T=>JSON.parse(JSON.stringify(value));
 let nextId=0;
 function newId(){
@@ -106,7 +106,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   if(this.mustRequire(p)){p.required=true;this.dropNull(p);}
   this.resetDescendants(p.id);this.changed();
  }
- remove(p:ParameterDefinition){if(!this.canEdit)return;this.resetDescendants(p.id);this.parameters=this.parameters.filter(x=>x.id!==p.id);for(const child of this.parameters){if(child.dependencies?.some(e=>e.parentParameterId===p.id)){child.dependencies=child.dependencies.filter(e=>e.parentParameterId!==p.id);}if(child.queryBindings?.some(e=>e.parentParameterId===p.id)){child.queryBindings=child.queryBindings.filter(e=>e.parentParameterId!==p.id);}}delete this.dependencyParent[p.id];delete this.dependencyField[p.id];delete this.inputs[p.id];delete this.lookups[p.id];delete this.queryLookups[p.id];this.reorder();this.changed();}
+ remove(p:ParameterDefinition){if(!this.canEdit)return;this.resetDescendants(p.id);this.parameters=this.parameters.filter(x=>x.id!==p.id);for(const child of this.parameters){if(child.dependencies?.some(e=>e.parentParameterId===p.id)){child.dependencies=child.dependencies.filter(e=>e.parentParameterId!==p.id);}const state=this.queryLookups[child.id];if(state?.parents&&Object.values(state.parents).includes(p.id)){for(const key of Object.keys(state.parents))if(state.parents[key]===p.id)delete state.parents[key];this.invalidateQueryOutput(child,state);}else if(child.queryBindings?.some(e=>e.parentParameterId===p.id)){delete child.queryBindings;delete child.querySource;}}delete this.dependencyParent[p.id];delete this.dependencyField[p.id];delete this.inputs[p.id];delete this.lookups[p.id];delete this.queryLookups[p.id];this.reorder();this.changed();}
  move(i:number,delta:number){if(!this.canEdit||i+delta<0||i+delta>=this.parameters.length)return;const a=this.parameters;[a[i],a[i+delta]]=[a[i+delta],a[i]];this.reorder();this.changed();}
  private reorder(){this.parameters.forEach((p,i)=>p.presentation.order=i);}
  sources(p:ParameterDefinition){return [{value:'free',label:'ورودی آزاد'},{value:'manual',label:'گزینه‌های دستی'},...(p.type==='identifier'?[{value:'organization',label:'سازمان جاری (سیستمی)'}]:[]),...(this.tableOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'table',label:'دریافت از ستون جدول'}]:[]),...(this.queryOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'query',label:'دریافت از خروجی کوئری'}]:[])];}
@@ -214,17 +214,79 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   const item=state.history.find(r=>r.revisionGuid===revisionGuid);
   if(revisionGuid!==null&&!item)return;
   this.resetQueryValues(p);state.revisionGuid=item?.revisionGuid??null;state.version=item?.version??null;
-  state.columns=[];state.valueOrdinal=null;state.displayOrdinal=null;
+  state.columns=[];state.valueOrdinal=null;state.displayOrdinal=null;delete state.declarations;delete state.parents;delete state.samples;
   if(!item)return;
-  this.run(this.api.querySourceColumns(this.designKind,this.designGuid,state.queryGuid,item.revisionGuid),d=>{
-   if(!d||d.queryGuid!==state.queryGuid||d.revisionGuid!==item.revisionGuid||d.metadataVerified!==true||d.executionAllowed!==false||
+  if(this.queryInputBindingsEnabled){
+   this.run(this.api.querySourceInputs(this.designKind,this.designGuid,state.queryGuid,item.revisionGuid),d=>{
+    if(!this.queryOptionsEnabled||!this.queryInputBindingsEnabled)return;
+    if(!d||d.queryGuid!==state.queryGuid||d.revisionGuid!==item.revisionGuid||d.metadataVerified!==false||d.executionAllowed!==false||
+     !Array.isArray(d.inputs)||d.inputs.length>8||d.inputs.some(i=>!i||typeof i.name!=='string'||!/^@[a-z_][a-z_0-9]{0,63}$/i.test(i.name)||
+      i.name.toLowerCase()==='@currentorglocationguid'||typeof i.label!=='string'||!i.label.trim()||!queryParameterTypes.includes(i.type)||typeof i.required!=='boolean')||
+     new Set(d.inputs.map(i=>i.name.toLowerCase())).size!==d.inputs.length){
+     this.error='ساختار ورودی‌های نسخه کوئری معتبر نیست.';return;
+    }
+    state.declarations=d.inputs;state.parents={};state.samples={};
+    if(!d.inputs.length)this.inspectQueryColumns(state,item.revisionGuid);
+   },'دریافت ورودی‌های نسخه کوئری ناموفق بود.');
+  }else this.inspectQueryColumns(state,item.revisionGuid);
+ }
+ private inspectQueryColumns(state:QueryLookupState,revisionGuid:string,samples?:QueryLookupInput[]){
+  const request=samples===undefined?this.api.querySourceColumns(this.designKind,this.designGuid,state.queryGuid,revisionGuid):
+   this.api.boundQuerySourceColumns(this.designKind,this.designGuid,state.queryGuid,revisionGuid,samples);
+  this.run(request,d=>{
+   if(!this.queryOptionsEnabled||samples!==undefined&&!this.queryInputBindingsEnabled)return;
+   if(!d||d.queryGuid!==state.queryGuid||d.revisionGuid!==revisionGuid||d.metadataVerified!==true||d.executionAllowed!==false||
     !Array.isArray(d.columns)||!d.columns.length||d.columns.length>256||d.columns.some((col,i)=>!col||col.ordinal!==i+1||
      typeof col.label!=='string'||!col.label.trim()||!Number.isInteger(col.sqlType)||!Number.isInteger(col.maxLength)||
      typeof col.sqlTypeName!=='string'||typeof col.nullable!=='boolean'||!Number.isInteger(col.precision)||!Number.isInteger(col.scale))){
     this.error='ساختار خروجی نسخه کوئری معتبر نیست.';return;
    }
    state.columns=d.columns;
-  },'بررسی خروجی کوئری ناموفق بود؛ کوئری باید بدون ورودی کاربر و دارای دسترسی معتبر باشد.');
+  },'بررسی خروجی کوئری ناموفق بود؛ ورودی‌ها و دسترسی را بررسی کنید.');
+ }
+ queryParentChoices(p:ParameterDefinition,input:QueryLookupInputDeclaration){
+  const excluded=descendantIds(this.parameters,p.id);
+  return this.parameters.filter(x=>x.id!==p.id&&!excluded.has(x.id)&&x.type===input.type&&x.cardinality==='single'&&x.bindings.length>0)
+   .map(x=>({value:x.id,label:x.presentation.label}));
+ }
+ private invalidateQueryOutput(p:ParameterDefinition,state:QueryLookupState){
+  this.resetQueryValues(p);state.columns=[];state.valueOrdinal=null;state.displayOrdinal=null;
+ }
+ chooseQueryParent(p:ParameterDefinition,name:string,parentId:string|null){
+  const state=this.queryLookups[p.id],input=state?.declarations?.find(i=>i.name===name);
+  if(!this.canEdit||!this.queryOptionsEnabled||!this.queryInputBindingsEnabled||!state?.parents||!input||
+   parentId!==null&&!this.queryParentChoices(p,input).some(x=>x.value===parentId))return;
+  this.invalidateQueryOutput(p,state);
+  if(parentId===null)delete state.parents[name];else state.parents[name]=parentId;
+ }
+ setQuerySample(p:ParameterDefinition,name:string,value:string|null){
+  const state=this.queryLookups[p.id],input=state?.declarations?.find(i=>i.name===name);
+  if(!this.canEdit||!this.queryOptionsEnabled||!this.queryInputBindingsEnabled||!state?.samples||!input||
+   value!==null&&typeof value!=='string')return;
+  this.invalidateQueryOutput(p,state);state.samples[name]=value;
+ }
+ private draftQueryBindings(p:ParameterDefinition,state:QueryLookupState):ParameterQueryBinding[]|null{
+  if(!state.declarations?.length)return [];
+  if(!this.queryInputBindingsEnabled||!state.parents||!state.revisionGuid)return null;
+  const edges:ParameterQueryBinding[]=[];
+  for(const input of state.declarations){
+   const parent=state.parents[input.name];
+   if(!parent||!this.queryParentChoices(p,input).some(x=>x.value===parent))return null;
+   edges.push({parentParameterId:parent,sqlParameter:input.name});
+  }
+  const candidate:ParameterDefinition={...p,default:null,querySource:{queryGuid:state.queryGuid,revisionGuid:state.revisionGuid,valueOrdinal:1,type:p.type},queryBindings:edges};
+  return cascadeOrder(this.parameters.map(x=>x.id===p.id?candidate:x))?edges:null;
+ }
+ canInspectBoundQuery(p:ParameterDefinition){
+  const state=this.queryLookups[p.id];
+  return this.canEdit&&this.queryOptionsEnabled&&this.queryInputBindingsEnabled&&!!state?.revisionGuid&&!!state.declarations?.length&&
+   !!this.draftQueryBindings(p,state)&&state.declarations.every(i=>!i.required||state.samples?.[i.name]!=null);
+ }
+ inspectBoundQuery(p:ParameterDefinition){
+  const state=this.queryLookups[p.id];
+  if(!state?.revisionGuid||!this.canInspectBoundQuery(p))return;
+  const samples=state.declarations!.map(i=>({name:i.name,type:i.type,value:state.samples?.[i.name]??null}));
+  this.invalidateQueryOutput(p,state);this.inspectQueryColumns(state,state.revisionGuid,samples);
  }
  queryValueChoices(p:ParameterDefinition){
   return (this.queryLookups[p.id]?.columns??[]).filter(col=>p.type==='integer'?[48,52,56,127].includes(col.sqlType):
@@ -239,16 +301,23 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   const state=this.queryLookups[p.id];
   if(!this.canEdit||!this.queryOptionsEnabled||p.valueSource!=='query'||!state?.revisionGuid||
    ordinal!==null&&!this.queryValueChoices(p).some(col=>col.ordinal===ordinal))return;
+  const edges=this.draftQueryBindings(p,state);
+  if(ordinal!==null&&edges===null)return;
   this.resetQueryValues(p);state.valueOrdinal=ordinal;state.displayOrdinal=null;
-  if(ordinal!==null)p.querySource={queryGuid:state.queryGuid,revisionGuid:state.revisionGuid,valueOrdinal:ordinal,type:p.type};
+  if(ordinal!==null){
+   p.querySource={queryGuid:state.queryGuid,revisionGuid:state.revisionGuid,valueOrdinal:ordinal,type:p.type};
+   if(edges?.length)p.queryBindings=edges;
+  }
  }
  chooseQueryDisplay(p:ParameterDefinition,ordinal:number|null){
   const state=this.queryLookups[p.id];
   if(!this.canEdit||!this.queryOptionsEnabled||p.valueSource!=='query'||!state||!validQuerySource(p.querySource,p.type)||
    ordinal!==null&&!this.queryDisplayChoices(p).some(col=>col.ordinal===ordinal))return;
+  const edges=this.draftQueryBindings(p,state);if(edges===null)return;
   const source={...p.querySource};delete source.displayOrdinal;
   this.resetQueryValues(p);state.displayOrdinal=ordinal;
   p.querySource={...source,...(ordinal!==null?{displayOrdinal:ordinal}:{})};
+  if(edges.length)p.queryBindings=edges;
  }
  get runtimeParameters(){return cascadeOrder(this.parameters)??this.parameters;}
  hasDependencies(p:ParameterDefinition){return !!p.dependencies?.length||!!p.queryBindings?.length;}
