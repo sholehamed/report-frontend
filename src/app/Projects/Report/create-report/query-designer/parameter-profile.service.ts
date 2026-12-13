@@ -6,15 +6,17 @@ import {QueryParameterType,queryParameterTypes} from './custom-query-draft';
 
 export type ProfileDesignKind='query'|'composition';
 export type ParameterVisibility='visible'|'hidden'|'readonly';
-export type ParameterSource='free'|'manual'|'organization';
+export type ParameterSource='free'|'manual'|'organization'|'table';
 export interface ParameterBinding {datasetGuid:string;kind:'sql';revisionGuid:string;sqlParameter:string;filterGuid?:null;fieldGuid?:null}
 export interface ParameterTarget {binding:ParameterBinding;type:QueryParameterType;cardinality:'single';operator:'sql';required:boolean;system:boolean;label:string;sourceLabel:string;allowedValues?:null}
 export interface TargetCatalog {designKind:ProfileDesignKind;designGuid:string;targets:ParameterTarget[];metadataVerified:false}
 export interface ParameterValue {mode:'value'|'null';values:string[]}
 export interface ParameterInput {parameterId:string;value:ParameterValue}
+export interface ParameterTableSource {tableGuid:string;fieldGuid:string;type:QueryParameterType}
+export interface ParameterLookupPage {page:number;hasMore:boolean;options:ParameterOption[]}
 export interface ParameterOption {value:string;label:string}
 export interface ParameterPresentation {label:string;control:string;order:number;group:string|null;help:string|null;visibility:ParameterVisibility}
-export interface ParameterDefinition {id:string;key:string;type:QueryParameterType;cardinality:'single';required:boolean;presentation:ParameterPresentation;valueSource:ParameterSource;options:ParameterOption[];default:ParameterValue|null;bindings:ParameterBinding[]}
+export interface ParameterDefinition {id:string;key:string;type:QueryParameterType;cardinality:'single';required:boolean;presentation:ParameterPresentation;valueSource:ParameterSource;options:ParameterOption[];default:ParameterValue|null;bindings:ParameterBinding[];tableSource?:ParameterTableSource|null}
 export interface ParameterDocument {contractVersion:1;parameters:ParameterDefinition[]}
 export interface ParameterProfile {guid:string;name:string;designKind:ProfileDesignKind;designGuid:string;document:ParameterDocument;metadataVerified:false}
 export interface ProfilePage {page:number;hasMore:boolean;items:{guid:string;name:string}[]}
@@ -32,7 +34,12 @@ export function validTargets(targets:unknown):targets is ParameterTarget[]{
   new Set(targets.map(t=>bindingKey(t.binding))).size===targets.length;
 }
 export function scalarControl(type:QueryParameterType,source:ParameterSource):string{
- return source==='manual'?'select':type==='integer'||type==='decimal'?'number':type;
+ return source==='manual'||source==='table'?'select':type==='integer'||type==='decimal'?'number':type;
+}
+export function supportsTableOptions(type:QueryParameterType){return ['integer','identifier','date'].includes(type);}
+export function validTableSource(source:unknown,type:QueryParameterType):source is ParameterTableSource{
+ const s=source as ParameterTableSource|null;
+ return !!s&&typeof s.tableGuid==='string'&&!!s.tableGuid&&typeof s.fieldGuid==='string'&&!!s.fieldGuid&&s.type===type&&supportsTableOptions(type);
 }
 @Injectable({providedIn:'root'})
 export class ParameterProfileService{
@@ -43,5 +50,7 @@ export class ParameterProfileService{
  create(request:ProfileCreateRequest){return this.http.post<ParameterProfile>(this.url,request);}
  list(designKind:ProfileDesignKind,designGuid:string,page=1){return this.http.post<ProfilePage>(this.url+'/List',{designKind,designGuid,page});}
  open(profileGuid:string){return this.http.post<ParameterProfile>(this.url+'/Open',{profileGuid});}
+ options(designKind:ProfileDesignKind,designGuid:string,source:ParameterTableSource,page=1){return this.http.post<ParameterLookupPage>(this.url+'/Options',{designKind,designGuid,source,page});}
+ savedOptions(profileGuid:string,parameterId:string,page=1){return this.http.post<ParameterLookupPage>(this.url+'/SavedOptions',{profileGuid,parameterId,page});}
  preview(profileGuid:string,inputs:ParameterInput[]){return this.http.post<ProfilePreview>(this.url+'/Preview',{profileGuid,inputs});}
 }
