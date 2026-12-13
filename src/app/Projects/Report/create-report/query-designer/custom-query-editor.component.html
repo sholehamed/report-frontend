@@ -1,5 +1,5 @@
 @if(parameterDesign;as target){
- <app-parameter-designer designKind="query" [designGuid]="target.guid" [designName]="target.name" [catalogGuid]="catalogGuid" [tableOptionsEnabled]="tableOptionsEnabled" (close)="closeParameters()"/>
+ <app-parameter-designer designKind="query" [designGuid]="target.guid" [designName]="target.name" [catalogGuid]="catalogGuid" [tableOptionsEnabled]="tableOptionsEnabled" [cascadesEnabled]="cascadesEnabled" (close)="closeParameters()"/>
 }@else{
 <div class="query-workspace" dir="rtl">
  <div class="workspace-header">
