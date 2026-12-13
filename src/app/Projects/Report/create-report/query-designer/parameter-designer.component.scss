@@ -34,3 +34,5 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pd-primary);out
 .lookup-search .actions{align-items:center}
 .lookup-search-input{flex:1;min-width:10rem;max-width:100%}
 .display-field-select button,.lookup-search-clear{font:inherit;font-size:.82rem;color:inherit;background:var(--pd-surface);border:1px solid var(--pd-border);border-radius:.4rem;padding:.35rem .65rem;min-height:36px;cursor:pointer}
+
+.cascade-settings{display:grid;gap:.55rem;border:1px solid var(--pd-border);border-radius:.5rem;padding:.65rem;min-width:0}.cascade-edge{margin:0;overflow-wrap:anywhere}.cascade-settings button{font:inherit;font-size:.85rem;color:inherit;background:var(--pd-surface);border:1px solid var(--pd-border);border-radius:.4rem;padding:.35rem .65rem;min-height:36px;cursor:pointer}.cascade-settings .fields>div{min-width:0}
