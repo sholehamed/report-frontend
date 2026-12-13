@@ -9,7 +9,7 @@ import jalaliMoment from 'moment-jalaali';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {ProfileScalarInputComponent} from './profile-scalar-input.component';
 import {ParameterProfileService,ProfileDesignKind,ParameterTarget,ParameterDefinition,ParameterDocument,ParameterInput,
- ParameterSource,ParameterVisibility,ParameterProfile,ProfilePreview,ProfileValidationRequest,bindingKey,validTargets,scalarControl,ParameterOption,supportsTableOptions,validTableSource,validQuerySource,QueryLookupInputDeclaration,QueryLookupInput,ParameterQueryBinding,ParameterQueryColumns} from './parameter-profile.service';
+ ParameterSource,ParameterVisibility,ParameterProfile,ProfilePreview,ProfileValidationRequest,bindingKey,validTargets,scalarControl,ParameterOption,supportsTableOptions,validTableSource,validQuerySource,QueryLookupInputDeclaration,QueryLookupInput,ParameterQueryBinding} from './parameter-profile.service';
 import {cascadeOrder,ancestorIds,descendantIds} from './parameter-cascade';
 import {validCompositionColumns} from './composition-author.service';
 import {QueryParameterType,queryParameterTypes} from './custom-query-draft';
