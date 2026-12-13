@@ -6,6 +6,7 @@ import {provideHttpClientTesting,HttpTestingController} from '@angular/common/ht
 import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {DesignerSourcesService} from './designer-sources.service';
+import {CustomQueryAuthorService,CustomQueryDraftPage} from '../query-designer/custom-query-author.service';
 import {SelectTablesComponent} from './select-tables.component';
 import {provideNoopAnimations} from '@angular/platform-browser/animations';
 import {SemanticSourceService,SemanticSourceDescriptor} from '../query-designer/semantic-source.service';
@@ -172,5 +173,48 @@ describe('RPT-31B versioned Custom SQL draft contract',()=>{
  });
  it('rejects changing the registered catalog on a versioned draft',()=>{
   expect(()=>saveQueryDraftRequest(snapshot,{...draft,catalogGuid:'other'})).toThrowError('catalog_change_not_allowed');
+ });
+});
+
+describe('RPT-31C1 Custom SQL author HTTP contract',()=>{
+ const base='http://127.0.0.1:1006',root=base+'/Report/Report/Designer/CustomQueries';
+ const draft={...newQueryDraft('catalog'),title:'گزارش',sql:'SELECT @p',
+  parameters:[{name:'@p',label:'شناسه',type:'integer' as const,required:true,source:'user' as const}]};
+ const snapshot:CustomQueryDraftSnapshot={queryGuid:'q',revisionGuid:'v1',version:1,draft,executionAllowed:false};
+ const page:CustomQueryDraftPage={page:1,hasMore:false,items:[{queryGuid:'q',revisionGuid:'v1',version:1,title:'گزارش',created:'2026-12-13T00:00:00Z'}]};
+ beforeEach(()=>TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]}));
+ afterEach(()=>TestBed.inject(HttpTestingController).verify());
+ it('checks author capability and reads only paged metadata for the chosen catalog',async()=>{
+  const api=TestBed.inject(CustomQueryAuthorService),http=TestBed.inject(HttpTestingController);
+  const access=firstValueFrom(api.access());
+  http.expectOne(root+'/Access').flush({canAuthor:false,executionAllowed:false});
+  expect(await access).toEqual({canAuthor:false,executionAllowed:false});
+  const list=firstValueFrom(api.list('catalog'));
+  const req=http.expectOne(root+'/Catalog/catalog?page=1');
+  expect(req.request.method).toBe('GET');req.flush(page);
+  expect(await list).toEqual(page);
+ });
+ it('analyzes without executing and creates the exact draft payload',async()=>{
+  const api=TestBed.inject(CustomQueryAuthorService),http=TestBed.inject(HttpTestingController);
+  const analyze=firstValueFrom(api.analyze(draft));
+  const req=http.expectOne(root+'/Analyze');expect(req.request.method).toBe('POST');expect(req.request.body).toEqual(draft);
+  req.flush({structurallyValid:true,diagnostics:[],usedParameters:['@p'],references:[],executionAllowed:false});
+  expect((await analyze).executionAllowed).toBeFalse();
+  const create=firstValueFrom(api.create(draft));
+  const createReq=http.expectOne(root);expect(createReq.request.method).toBe('POST');expect(createReq.request.body).toEqual(draft);
+  createReq.flush(snapshot);expect(await create).toEqual(snapshot);
+ });
+ it('pins historical reads, paginates history, saves with expected revision and propagates stale errors',async()=>{
+  const api=TestBed.inject(CustomQueryAuthorService),http=TestBed.inject(HttpTestingController);
+  const latest=firstValueFrom(api.read('q'));http.expectOne(root+'/q').flush(snapshot);expect(await latest).toEqual(snapshot);
+  const old=firstValueFrom(api.read('q','v1'));http.expectOne(root+'/q?revisionGuid=v1').flush(snapshot);expect(await old).toEqual(snapshot);
+  const history=firstValueFrom(api.history('q',2));http.expectOne(root+'/q/History?page=2').flush({...page,page:2,items:[]});expect((await history).page).toBe(2);
+  const request=saveQueryDraftRequest(snapshot,{...draft,title:'ویرایش'});
+  const save=firstValueFrom(api.save(request));
+  const saveReq=http.expectOne(root);expect(saveReq.request.method).toBe('PUT');expect(saveReq.request.body).toEqual(request);
+  saveReq.flush({...snapshot,revisionGuid:'v2',version:2,draft:request.draft});expect((await save).version).toBe(2);
+  const stale=firstValueFrom(api.save(request));const rejected=expectAsync(stale).toBeRejected();
+  http.expectOne(root).flush({message:'نسخه تغییر کرده است'}, {status:400,statusText:'Bad Request'});
+  await rejected;
  });
 });
