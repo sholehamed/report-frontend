@@ -247,6 +247,46 @@ describe('RPT-31C2 SQL editor in Chrome',()=>{
   element.value=value;element.dispatchEvent(new Event('input'));
   await fixture.whenStable();fixture.detectChanges(false);
  }
+ it('runs only a saved revision with user values, displays verified results and cancels pending preview',async()=>{
+  const {fixture,http,host,editor}=await setup();
+  expect(host.querySelector('.preview-workspace')).toBeNull();
+  fixture.componentRef.setInput('previewEnabled',true);
+  const draft={...newQueryDraft(catalog),title:'آمار',sql:'SELECT Id FROM dbo.Labs WHERE Id = @id',
+   parameters:[{name:'@id',label:'شناسه',type:'integer' as const,required:true,source:'user' as const},
+    {name:'@note',label:'یادداشت',type:'text' as const,required:false,source:'user' as const},
+    {name:'@CurrentOrgLocationGUID',label:'سازمان',type:'identifier' as const,required:true,source:'system' as const}]};
+  const item={queryGuid:'q',revisionGuid:'v1',version:1,title:draft.title,created:'2026-12-13T00:00:00Z'};
+  editor.open(item);http.expectOne(root+'/q').flush({...item,draft,executionAllowed:false});
+  fixture.detectChanges(false);await fixture.whenStable();fixture.detectChanges(false);
+  const button=()=>host.querySelector<HTMLButtonElement>('.run-preview')!;
+  expect(button().disabled).toBeTrue();
+  expect(host.querySelectorAll('.preview-value').length).toBe(2);
+  await enter(fixture,host.querySelector<HTMLInputElement>('#preview-value-0')!,'0');
+  expect(button().disabled).toBeFalse();
+  button().click();const req=http.expectOne(root+'/Preview');
+  expect(req.request.method).toBe('POST');
+  expect(req.request.body).toEqual({queryGuid:'q',revisionGuid:'v1',values:{'@id':'0','@note':null}});
+  const result={queryGuid:'q',revisionGuid:'v1',metadataVerified:true,previewLimit:100,hasMore:true,
+   columns:[{ordinal:1,label:'شناسه',sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:false},
+    {ordinal:2,label:'عنوان',sqlType:231,sqlTypeName:'nvarchar(50)',maxLength:100,precision:0,scale:0,nullable:true}],
+   rows:[['0',null],['1','']]};
+  req.flush(result);fixture.detectChanges(false);
+  expect(host.querySelector('.preview-table')?.textContent).toContain('شناسه');
+  expect(host.querySelector('.preview-table')?.textContent).toContain('NULL');
+  expect(host.querySelector('.preview-table')?.textContent).toContain('متن خالی');
+  expect(host.querySelector('.preview-summary')?.textContent).toContain('ردیف‌های بیشتری');
+  await enter(fixture,host.querySelector<HTMLInputElement>('#preview-value-0')!,'2');
+  expect(editor.previewResult).toBeNull();
+  button().click();const pending=http.expectOne(root+'/Preview');
+  editor.cancelPreview();expect(pending.cancelled).toBeTrue();fixture.detectChanges(false);
+  button().click();http.expectOne(root+'/Preview').flush({...result,revisionGuid:'other'});
+  fixture.detectChanges(false);expect(editor.previewResult).toBeNull();
+  expect(host.textContent).toContain('ساختار نتیجه پیش‌نمایش معتبر نیست');
+  await enter(fixture,host.querySelector<HTMLInputElement>('#query-title')!,'ویرایش محلی');
+  expect(editor.canPreview).toBeFalse();expect(host.querySelector('.run-preview')).toBeNull();
+  http.expectNone(root+'/Preview');
+  fixture.destroy();http.verify();
+ });
  it('creates a draft, suggests AST parameters, invalidates analysis and saves exactly the analyzed version',async()=>{
   const {fixture,http,host,editor}=await setup();
   host.querySelector<HTMLButtonElement>('.new-query')!.click();fixture.detectChanges(false);await fixture.whenStable();
