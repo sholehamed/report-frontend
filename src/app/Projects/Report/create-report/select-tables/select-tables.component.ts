@@ -44,6 +44,7 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     private detailPending?:Subscription;
     private version=0;
     canAuthorQueries=false;
+    canPreviewQueries=false;
     queryEditorOpen=false;
     queryEditorCatalog='';
     queryEditorCatalogName='';
@@ -53,8 +54,8 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     ngOnInit(){
         void this.initialize();
         this.authorPending=this.queryApi.access().subscribe({
-            next:access=>this.canAuthorQueries=access?.canAuthor===true&&access.executionAllowed===false,
-            error:()=>this.canAuthorQueries=false
+            next:access=>{this.canAuthorQueries=access?.canAuthor===true&&access.executionAllowed===false;this.canPreviewQueries=this.canAuthorQueries&&access.canPreview===true;},
+            error:()=>{this.canAuthorQueries=false;this.canPreviewQueries=false;}
         });
     }
     ngOnDestroy(){this.version++;this.closeDetails();this.authorPending?.unsubscribe();}
