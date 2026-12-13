@@ -1,3 +1,4 @@
+import {ParameterDesignerComponent} from './parameter-designer.component';
 import {Component,Input,Output,EventEmitter,OnInit,OnDestroy,ViewChild,ElementRef} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -8,13 +9,17 @@ import {Observable,Subscription} from 'rxjs';
 import {CustomQueryAuthorService,CustomQueryDraftItem,CustomQueryDraftPage,CustomQueryPreviewResult,QueryReportDesign,QueryReportDesignItem,QueryReportDesignPreview} from './custom-query-author.service';
 import {CustomQueryDraft,CustomQueryDraftSnapshot,CustomQueryParameter,QueryParameterType,QueryDraftAnalysis,QueryDraftDiagnostic,CustomQueryOutputColumn,CustomQueryOutputInspection,newQueryDraft,queryDraftErrors,saveQueryDraftRequest} from './custom-query-draft';
 
-@Component({selector:'app-custom-query-editor',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent],
+@Component({selector:'app-custom-query-editor',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ParameterDesignerComponent],
  templateUrl:'./custom-query-editor.component.html',styleUrl:'./custom-query-editor.component.scss'})
 export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  @Input({required:true}) catalogGuid='';
  @Input() catalogName='';
  @Input() previewEnabled=false;
  @Input() designEnabled=false;
+ @Input() parametersEnabled=false;
+ parameterDesign:QueryReportDesign|null=null;
+ openParameters(){if(this.parametersEnabled&&this.canUseDesign&&this.activeDesign)this.parameterDesign=this.activeDesign;}
+ closeParameters(){this.parameterDesign=null;}
  @Output() close=new EventEmitter<void>();
  @ViewChild('sqlInput') sqlInput?:ElementRef<HTMLTextAreaElement>;
  @ViewChild('lineGutter') lineGutter?:ElementRef<HTMLDivElement>;
