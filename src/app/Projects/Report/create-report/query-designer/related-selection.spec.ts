@@ -77,7 +77,7 @@ describe('RPT-29B3 designer revision contract',()=>{
   const positions={root:{x:0,y:0,width:400,height:300},join:{x:450,y:0,width:350,height:260}};
   const settings={positions,joinModes:{join:'left' as const}};
   const load=firstValueFrom(api.settings('report'));http.expectOne(root+'/Settings/report').flush({revision:'r1',settings});
-  expect((await load).settings.positions.join.width).toBe(350);
+  expect((await load).settings.positions['join'].width).toBe(350);
   const save=firstValueFrom(api.saveSettings('report','r1',{positions,joinGuid:'join',joinMode:'left'}));
   const req=http.expectOne(root+'/Settings');expect(req.request.method).toBe('PUT');expect(req.request.body).toEqual({reportGuid:'report',revision:'r1',positions,joinGuid:'join',joinMode:'left'});
   req.flush({revision:'r2',settings});expect((await save).revision).toBe('r2');
