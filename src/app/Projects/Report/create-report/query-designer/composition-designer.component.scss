@@ -18,9 +18,9 @@
 button:disabled{opacity:.55;cursor:not-allowed!important}
 button:focus-visible,input:focus-visible{outline:2px solid var(--compose-accent);outline-offset:2px}
 .join-setting{display:grid;gap:.5rem;max-width:28rem;margin-bottom:.75rem}
-.graph-scroll{overflow:auto;max-height:28rem;border:1px solid var(--compose-border);border-radius:.65rem;padding:1rem;background-image:radial-gradient(var(--compose-border) .75px,transparent .75px);background-size:16px 16px}
-.graph{display:grid;grid-template-columns:minmax(210px,1fr) minmax(70px,130px) minmax(210px,1fr);align-items:start;direction:ltr;min-width:490px}
-.graph-node{min-width:0;outline:1px solid var(--compose-border);border-radius:.5rem;background:var(--compose-surface);overflow:hidden}
+.graph-scroll{direction:ltr;overflow:auto;max-height:28rem;border:1px solid var(--compose-border);border-radius:.65rem;padding:1rem;background-image:radial-gradient(var(--compose-border) .75px,transparent .75px);background-size:16px 16px}
+.graph{position:relative;direction:ltr;min-width:0}
+.graph-node{position:absolute;z-index:1;min-width:0;outline:1px solid var(--compose-border);border-radius:.5rem;background:var(--compose-surface);overflow:hidden}
 .graph-node header{box-sizing:border-box;height:48px;display:flex;flex-direction:column;justify-content:center;gap:.15rem;padding:0 .6rem;border-bottom:1px solid var(--compose-border)}
 .graph-node header strong{font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .graph-node header small{font-size:.7rem;color:var(--compose-muted)}
@@ -31,7 +31,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--compose-accent)
 .graph-field.pending{background:color-mix(in srgb,var(--compose-accent) 15%,transparent)}
 .connect-column{display:grid;place-items:center;flex:none;width:36px;height:36px;border:0;border-radius:.35rem;background:transparent;color:var(--compose-accent);cursor:pointer}
 .connect-column[aria-pressed=true]{background:var(--compose-accent);color:var(--compose-surface)}
-.graph-lines{width:100%;color:var(--compose-accent);display:block;pointer-events:none}
+.graph-lines{position:absolute;top:0;left:0;z-index:0;color:var(--compose-accent);display:block;pointer-events:none}
 .relation-list{display:grid;gap:.35rem;margin-top:.75rem}
 .relation-row{border:1px solid var(--compose-border);border-radius:.45rem;padding:.45rem .65rem;margin:.35rem 0;font-size:.84rem}
 .relation-row span{min-width:0;overflow-wrap:anywhere}
@@ -42,3 +42,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--compose-accent)
 .composition-result th small{display:block;color:var(--compose-muted);font-weight:400}
 #composition-name{display:block;margin:.5rem 0}
 @media(max-width:720px){.source-configs{grid-template-columns:1fr}.graph-scroll{padding:.75rem}.workspace-header{align-items:flex-start}}
+
+.saved-design-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:.5rem;margin:.75rem 0}
+.open-composed-design{min-height:44px;text-align:start;padding:.55rem .75rem;border:1px solid var(--compose-border);border-radius:.5rem;background:var(--compose-surface);color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.open-composed-design.active{border-color:var(--compose-accent);background:color-mix(in srgb,var(--compose-accent) 10%,var(--compose-surface))}
+.drag-handle{cursor:grab;touch-action:none;user-select:none;outline-offset:-3px}
+.drag-handle:active{cursor:grabbing}
+.drag-handle:focus-visible{outline:2px solid var(--compose-accent)}
