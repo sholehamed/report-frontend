@@ -56,13 +56,29 @@
           <div class="fields">
            <div><label>جدول منبع</label><app-dropdown [ValueMode]="true" [Options]="lookupTables" DataIdName="guid" OptionName="name" [Data]="lookupState(p)?.tableGuid??null" (DataValueChange)="chooseLookupTable(p,$event)" [ReadOnly]="locked" AriaLabel="جدول منبع مقادیر" Placeholder="انتخاب جدول"/></div>
            @if(lookupState(p)?.tableGuid){
-            <div><label>ستون مقادیر</label><app-dropdown [ValueMode]="true" [Options]="lookupState(p)?.fields??[]" DataIdName="guid" OptionName="name" [Data]="lookupState(p)?.fieldGuid??null" (DataValueChange)="chooseLookupField(p,$event)" [ReadOnly]="locked" AriaLabel="ستون مقادیر" Placeholder="انتخاب ستون"/></div>
+            <div><label>ستون مقدار واقعی</label><app-dropdown [ValueMode]="true" [Options]="lookupState(p)?.fields??[]" DataIdName="guid" OptionName="name" [Data]="lookupState(p)?.fieldGuid??null" (DataValueChange)="chooseLookupField(p,$event)" [ReadOnly]="locked" AriaLabel="ستون مقدار واقعی" Placeholder="انتخاب ستون"/></div>
+            @if(p.tableSource){
+             <div class="display-field-select"><label>ستون عنوان نمایشی (اختیاری)</label>
+              <app-dropdown [ValueMode]="true" [Options]="lookupState(p)?.displayFields??[]" DataIdName="guid" OptionName="name" [Data]="lookupState(p)?.displayFieldGuid??null" (DataValueChange)="chooseDisplayField(p,$event)" [ReadOnly]="locked" AriaLabel="ستون عنوان نمایشی" Placeholder="همان ستون مقدار"/>
+              @if(p.tableSource.displayFieldGuid){<button type="button" class="clear-display-field" [disabled]="locked" (click)="chooseDisplayField(p,null)">استفاده از همان ستون مقدار</button>}
+              <small class="muted">عنوان متنی به کاربر نمایش داده می‌شود؛ مقدار واقعی به گزارش ارسال می‌شود.</small>
+             </div>
+            }
            }
           </div>
           @if(lookupState(p)?.tableGuid&&!lookupState(p)?.fields?.length&&!busy){<small class="muted">ستون سازگار یافت نشد؛ جدول دیگری را انتخاب کنید یا دوباره همین جدول را بارگیری کنید.</small><button type="button" [disabled]="locked" (click)="chooseLookupTable(p,lookupState(p)?.tableGuid??null)">بازخوانی ستون‌ها</button>}
          }
-        }@else{<small class="muted">منبع جدول از تعریف ثابت پروفایل خوانده می‌شود و قابل تغییر نیست.</small>}
+        }@else{<small class="muted">منبع جدول از تعریف ثابت پروفایل خوانده می‌شود و قابل تغییر نیست. {{p.tableSource?.displayFieldGuid?'ستون عنوان نمایشی مستقل است.':'عنوان و مقدار از یک ستون دریافت می‌شوند.'}}</small>}
         @if(p.tableSource){
+         <div class="lookup-search">
+          <label [attr.for]="'lookup-search-'+p.id">جستجوی گزینه‌ها</label>
+          <div class="actions">
+           <input pInputText class="lookup-search-input" [id]="'lookup-search-'+p.id" [ngModel]="lookupState(p)?.search??''" (ngModelChange)="setLookupSearch(p,$event)" (keydown.enter)="$event.preventDefault();loadOptions(p)" [readonly]="busy||confirmDiscard" maxlength="128" [placeholder]="p.type==='date'&&!p.tableSource.displayFieldGuid?'جستجوی تاریخ میلادی (YYYY-MM-DD)':'بخشی از عنوان نمایشی'"/>
+           <button pButton type="button" class="lookup-search-submit" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard" (click)="loadOptions(p)">جستجو</button>
+           <button type="button" class="lookup-search-clear" [disabled]="busy||confirmDiscard||!lookupState(p)?.search" (click)="clearLookupSearch(p)">پاک کردن</button>
+          </div>
+          <small class="muted">جستجو در همه گزینه‌های مجاز انجام می‌شود، نه فقط صفحه جاری.</small>
+         </div>
          <div class="actions">
           <button pButton type="button" class="load-table-options" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard" (click)="loadOptions(p)">دریافت گزینه‌ها</button>
           @if(lookupState(p);as pageState){
@@ -87,7 +103,7 @@
      @if(p.valueSource!=='organization'){
       <div class="fields"><div><label>مقدار پیش‌فرض</label><app-dropdown [ValueMode]="true" [Options]="modes(p,true)" DataIdName="value" OptionName="label" [Data]="defaultMode(p)" (DataValueChange)="setDefaultMode(p,$event)" [ReadOnly]="locked" AriaLabel="حالت پیش‌فرض"/></div>
        @if(defaultMode(p)==='value'){<div><label>مقدار پیش‌فرض</label>
-        @if(p.valueSource==='table'&&selectedOutsidePage(p,p.default?.values?.[0])){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,p.default!.values[0])}}</bdi> (خارج از صفحه جاری)</small>}
+        @if(p.valueSource==='table'&&selectedOutsidePage(p,p.default?.values?.[0])){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,p.default!.values[0])}}</bdi> (خارج از صفحه جاری؛ آخرین عنوان دریافتی یا مقدار ذخیره‌شده)</small>}
         <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="p.valueSource==='table'&&selectedOutsidePage(p,p.default?.values?.[0])?null:p.default?.values?.[0]??null" [disabled]="locked||(p.valueSource==='table'&&(!tableOptionsEnabled||!lookupState(p)?.loaded))" (valueChange)="setDefault(p,$event)"/></div>}
       </div>
      }@else{<small class="muted">شناسه سازمان از سمت سرور تأمین می‌شود.</small>}
@@ -102,7 +118,7 @@
       @if(p.presentation.visibility==='visible'&&p.valueSource!=='organization'){
        <app-dropdown [ValueMode]="true" [Options]="modes(p)" DataIdName="value" OptionName="label" [Data]="runtimeMode(p)" (DataValueChange)="setRuntimeMode(p,$event)" [ReadOnly]="busy||confirmDiscard" [AriaLabel]="p.presentation.label+' حالت مقدار'"/>
        @if(runtimeMode(p)==='value'){<div>
-        @if(p.valueSource==='table'&&selectedOutsidePage(p,inputs[p.id]?.value)){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,inputs[p.id]!.value!)}}</bdi> (خارج از صفحه جاری)</small>}
+        @if(p.valueSource==='table'&&selectedOutsidePage(p,inputs[p.id]?.value)){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,inputs[p.id]!.value!)}}</bdi> (خارج از صفحه جاری؛ آخرین عنوان دریافتی یا مقدار ذخیره‌شده)</small>}
         <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="p.valueSource==='table'&&selectedOutsidePage(p,inputs[p.id]?.value)?null:inputs[p.id]?.value??null" [disabled]="busy||confirmDiscard||(p.valueSource==='table'&&(!tableOptionsEnabled||!lookupState(p)?.loaded))" [label]="p.presentation.label" (valueChange)="setRuntime(p,$event)"/></div>}
       }@else{<small class="muted">مقدار ثابت یا سیستمی</small>}
      </div>
