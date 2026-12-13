@@ -45,6 +45,39 @@
      @for(t of compatible(p);track targetKey(t)){
       <label class="check binding-choice"><input type="checkbox" [checked]="bound(p,t)" [disabled]="locked" (change)="toggleBinding(p,t,$any($event.target).checked)"/><span>{{t.label}} <small>{{t.sourceLabel}}</small></span></label>
      }@empty{<small class="error">پارامتر بدون اتصال است.</small>}
+     @if(p.valueSource==='table'){
+      <div class="table-option-source">
+       <strong>منبع داینامیک مقادیر</strong>
+       @if(!tableOptionsEnabled){<p class="error" role="alert">دریافت مقادیر از جدول در دسترس نیست.</p>}
+       @else{
+        @if(!active){
+         @if(!lookupTablesReady){<button pButton type="button" class="lookup-tables" severity="secondary" [outlined]="true" [disabled]="locked" (click)="loadLookupTables()">دریافت جدول‌های مجاز</button>}
+         @else{
+          <div class="fields">
+           <div><label>جدول منبع</label><app-dropdown [ValueMode]="true" [Options]="lookupTables" DataIdName="guid" OptionName="name" [Data]="lookupState(p)?.tableGuid??null" (DataValueChange)="chooseLookupTable(p,$event)" [ReadOnly]="locked" AriaLabel="جدول منبع مقادیر" Placeholder="انتخاب جدول"/></div>
+           @if(lookupState(p)?.tableGuid){
+            <div><label>ستون مقادیر</label><app-dropdown [ValueMode]="true" [Options]="lookupState(p)?.fields??[]" DataIdName="guid" OptionName="name" [Data]="lookupState(p)?.fieldGuid??null" (DataValueChange)="chooseLookupField(p,$event)" [ReadOnly]="locked" AriaLabel="ستون مقادیر" Placeholder="انتخاب ستون"/></div>
+           }
+          </div>
+          @if(lookupState(p)?.tableGuid&&!lookupState(p)?.fields?.length&&!busy){<small class="muted">ستون سازگار یافت نشد؛ جدول دیگری را انتخاب کنید یا دوباره همین جدول را بارگیری کنید.</small><button type="button" [disabled]="locked" (click)="chooseLookupTable(p,lookupState(p)?.tableGuid??null)">بازخوانی ستون‌ها</button>}
+         }
+        }@else{<small class="muted">منبع جدول از تعریف ثابت پروفایل خوانده می‌شود و قابل تغییر نیست.</small>}
+        @if(p.tableSource){
+         <div class="actions">
+          <button pButton type="button" class="load-table-options" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard" (click)="loadOptions(p)">دریافت گزینه‌ها</button>
+          @if(lookupState(p);as pageState){
+           <button type="button" class="lookup-prev" [disabled]="busy||confirmDiscard||pageState.page<=1" (click)="loadOptions(p,pageState.page-1)">قبلی</button>
+           <small>صفحه {{pageState.page}}</small>
+           <button type="button" class="lookup-next" [disabled]="busy||confirmDiscard||!pageState.loaded||!pageState.hasMore||pageState.page>=10000" (click)="loadOptions(p,pageState.page+1)">بعدی</button>
+           @if(pageState.loaded){<small>{{pageState.options.length}} گزینه</small>}
+          }
+         </div>
+         @if(lookupState(p)?.loaded&&!lookupState(p)?.options?.length){<small class="muted">در این صفحه گزینه‌ای وجود ندارد.</small>}
+         <small class="muted">گزینه‌ها از داده‌های جاری دریافت می‌شوند؛ مقدار انتخاب‌شده هنگام اعتبارسنجی و اجرا مجدداً بررسی می‌شود.</small>
+        }
+       }
+      </div>
+     }
      @if(p.valueSource==='manual'){
       <div class="target-row"><strong>گزینه‌های دستی</strong><button type="button" class="add-option" [disabled]="locked" (click)="addOption(p)">افزودن گزینه</button></div>
       @for(option of p.options;track $index;let n=$index){
@@ -53,7 +86,9 @@
      }
      @if(p.valueSource!=='organization'){
       <div class="fields"><div><label>مقدار پیش‌فرض</label><app-dropdown [ValueMode]="true" [Options]="modes(p,true)" DataIdName="value" OptionName="label" [Data]="defaultMode(p)" (DataValueChange)="setDefaultMode(p,$event)" [ReadOnly]="locked" AriaLabel="حالت پیش‌فرض"/></div>
-       @if(defaultMode(p)==='value'){<div><label>مقدار پیش‌فرض</label><app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="p.default?.values?.[0]??null" [disabled]="locked" (valueChange)="setDefault(p,$event)"/></div>}
+       @if(defaultMode(p)==='value'){<div><label>مقدار پیش‌فرض</label>
+        @if(p.valueSource==='table'&&selectedOutsidePage(p,p.default?.values?.[0])){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,p.default!.values[0])}}</bdi> (خارج از صفحه جاری)</small>}
+        <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="p.valueSource==='table'&&selectedOutsidePage(p,p.default?.values?.[0])?null:p.default?.values?.[0]??null" [disabled]="locked||(p.valueSource==='table'&&(!tableOptionsEnabled||!lookupState(p)?.loaded))" (valueChange)="setDefault(p,$event)"/></div>}
       </div>
      }@else{<small class="muted">شناسه سازمان از سمت سرور تأمین می‌شود.</small>}
     </section>
@@ -66,7 +101,9 @@
      <div class="runtime-row"><div><strong>{{p.presentation.label}}</strong><small>{{p.presentation.help}}</small></div>
       @if(p.presentation.visibility==='visible'&&p.valueSource!=='organization'){
        <app-dropdown [ValueMode]="true" [Options]="modes(p)" DataIdName="value" OptionName="label" [Data]="runtimeMode(p)" (DataValueChange)="setRuntimeMode(p,$event)" [ReadOnly]="busy||confirmDiscard" [AriaLabel]="p.presentation.label+' حالت مقدار'"/>
-       @if(runtimeMode(p)==='value'){<app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="inputs[p.id]?.value??null" [disabled]="busy||confirmDiscard" [label]="p.presentation.label" (valueChange)="setRuntime(p,$event)"/>}
+       @if(runtimeMode(p)==='value'){<div>
+        @if(p.valueSource==='table'&&selectedOutsidePage(p,inputs[p.id]?.value)){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,inputs[p.id]!.value!)}}</bdi> (خارج از صفحه جاری)</small>}
+        <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="p.valueSource==='table'&&selectedOutsidePage(p,inputs[p.id]?.value)?null:inputs[p.id]?.value??null" [disabled]="busy||confirmDiscard||(p.valueSource==='table'&&(!tableOptionsEnabled||!lookupState(p)?.loaded))" [label]="p.presentation.label" (valueChange)="setRuntime(p,$event)"/></div>}
       }@else{<small class="muted">مقدار ثابت یا سیستمی</small>}
      </div>
     }
