@@ -1,6 +1,6 @@
 <div class="query-workspace" dir="rtl">
  <div class="workspace-header">
-  <div><h2>مدیریت کوئری‌ها</h2><small>{{catalogName}} · پیش‌نویس؛ اجرا هنوز فعال نیست</small></div>
+  <div><h2>مدیریت کوئری‌ها</h2><small>{{catalogName}} · {{previewEnabled?'پیش‌نمایش محدود نسخه ذخیره‌شده':'پیش‌نویس؛ اجرا فعال نیست'}}</small></div>
   <button pButton type="button" class="p-button-secondary p-button-outlined" (click)="requestClose()" [disabled]="busy">بستن</button>
  </div>
  @if(error){<p class="feedback error" role="alert">{{error}}</p>}
@@ -42,7 +42,7 @@
        <div #lineGutter class="line-gutter" aria-hidden="true">@for(line of lines;track line){<div>{{line}}</div>}</div>
        <textarea #sqlInput id="query-sql" [(ngModel)]="d.sql" (ngModelChange)="sqlChanged()" (scroll)="syncScroll()" [readonly]="busy||historical||!!discardAction" maxlength="32000" spellcheck="false" wrap="off" placeholder="SELECT ..."></textarea>
       </div>
-      <small class="muted">{{d.sql.length}} / 32000 کاراکتر · فقط تحلیل ساختار، بدون اجرای SQL</small>
+      <small class="muted">{{d.sql.length}} / 32000 کاراکتر · تحلیل ساختار؛ پیش‌نمایش فقط برای نسخه ذخیره‌شده</small>
      </div>
     </p-panel>
     <p-panel header="پارامترها">
@@ -106,6 +106,45 @@
       <div class="actions"><button pButton type="button" class="analyze-query" severity="secondary" [outlined]="true" [disabled]="busy||historical||!!discardAction||!d.sql.trim()" (click)="analyze()">بررسی ساختار</button><button pButton type="button" class="save-query" [disabled]="!canSave||!!discardAction" (click)="save()">ذخیره نسخه</button></div>
      </div>
     </p-panel>
+    @if(previewEnabled){
+     <p-panel header="پیش‌نمایش واقعی">
+      <div class="editor-form preview-workspace">
+       <small class="muted">حداکثر ۱۰۰ ردیف نمونه از نسخه ذخیره‌شده، بدون ترتیب تضمین‌شده. این محدودیت مربوط به پیش‌نمایش است، نه گزارش نهایی.</small>
+       @if(!snapshot||dirty){<p class="muted">برای پیش‌نمایش، ابتدا نسخه جاری را ذخیره کنید.</p>}
+       @else{
+        <div class="preview-parameters">
+         @for(p of previewParameters;track p.name){
+          <div class="preview-parameter">
+           <label [attr.for]="'preview-value-'+$index">{{p.label}} {{p.required?'(الزامی)':''}} <small dir="ltr">{{p.name}}</small></label>
+           @if(p.type==='boolean'){
+            <app-dropdown [ValueMode]="true" [Options]="previewBooleanOptions" DataIdName="value" OptionName="label" [Data]="previewValue(p)" (DataValueChange)="setPreviewValue(p,$event||null)" [ReadOnly]="busy||!!discardAction" [InputId]="'preview-value-'+$index" [AriaLabel]="p.label"/>
+           }@else{
+            <input pInputText [id]="'preview-value-'+$index" class="preview-value" [attr.dir]="p.type==='text'?'auto':'ltr'" [ngModel]="previewValue(p)" (ngModelChange)="setPreviewValue(p,$event)" [readonly]="busy||!!discardAction" [placeholder]="previewPlaceholder(p)" maxlength="4000"/>
+           }
+           @if(!p.required){<button type="button" class="preview-null" [disabled]="busy||!!discardAction" (click)="setPreviewValue(p,null)" [attr.aria-pressed]="isPreviewNull(p)">مقدار NULL {{isPreviewNull(p)?'(انتخاب‌شده)':''}}</button>}
+          </div>
+         }
+         @for(p of d.parameters;track $index){
+          @if(p.source==='system'){<div class="muted">{{p.label}} — مقدار از سیستم دریافت می‌شود.</div>}
+         }
+        </div>
+        <div class="actions">
+         <button pButton type="button" class="run-preview" [disabled]="!canPreview" (click)="preview()"><i class="pi pi-play" aria-hidden="true"></i> اجرای پیش‌نمایش</button>
+         @if(previewRunning){<button pButton type="button" severity="secondary" [outlined]="true" (click)="cancelPreview()">لغو پیش‌نمایش</button>}
+        </div>
+        @if(previewResult;as result){
+         <p role="status" class="preview-summary">{{result.rows.length}} ردیف نمونه · متادیتا تأیید شد @if(result.hasMore){ · ردیف‌های بیشتری وجود دارد}</p>
+         @if(result.rows.length===0){<p class="muted">با مقادیر انتخاب‌شده رکوردی یافت نشد.</p>}
+         <div class="preview-table-wrap" tabindex="0" aria-label="جدول پیش‌نمایش">
+          <table class="preview-table"><thead><tr>@for(col of result.columns;track col.ordinal){<th scope="col">{{col.label}}<small dir="ltr">{{col.sqlTypeName}}</small></th>}</tr></thead>
+           <tbody>@for(row of result.rows;track $index){<tr>@for(cell of row;track $index){<td>@if(cell===null){<span class="null-cell">NULL</span>}@else if(cell===''){<span class="null-cell">متن خالی</span>}@else{<bdi>{{cell}}</bdi>}</td>}</tr>}</tbody>
+          </table>
+         </div>
+        }
+       }
+      </div>
+     </p-panel>
+    }
     @if(historyOpen){
      <p-panel header="تاریخچه نسخه‌ها">
       <div class="catalog-list">
