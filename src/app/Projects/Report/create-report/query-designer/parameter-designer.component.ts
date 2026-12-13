@@ -4,15 +4,18 @@ import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
 import {Observable,Subscription} from 'rxjs';
+import {SemanticSourceService,SemanticItem,SemanticSourceField} from './semantic-source.service';
+import jalaliMoment from 'moment-jalaali';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {ProfileScalarInputComponent} from './profile-scalar-input.component';
 import {ParameterProfileService,ProfileDesignKind,ParameterTarget,ParameterDefinition,ParameterDocument,ParameterInput,
- ParameterSource,ParameterVisibility,ParameterProfile,ProfilePreview,ProfileValidationRequest,bindingKey,validTargets,scalarControl} from './parameter-profile.service';
+ ParameterSource,ParameterVisibility,ParameterProfile,ProfilePreview,ProfileValidationRequest,bindingKey,validTargets,scalarControl,ParameterOption,supportsTableOptions,validTableSource} from './parameter-profile.service';
 import {validCompositionColumns} from './composition-author.service';
 import {QueryParameterType} from './custom-query-draft';
 
 type ValueMode='omit'|'value'|'null';
 interface ValueState{mode:ValueMode;value:string|null}
+interface LookupState{tableGuid:string|null;fields:SemanticSourceField[];fieldGuid:string|null;page:number;hasMore:boolean;options:ParameterOption[];loaded:boolean}
 const clone=<T>(value:T):T=>JSON.parse(JSON.stringify(value));
 let nextId=0;
 function newId(){
@@ -25,6 +28,10 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  @Input({required:true}) designKind:ProfileDesignKind='query';
  @Input({required:true}) designGuid='';
  @Input() designName='';
+ @Input() catalogGuid='';
+ @Input() tableOptionsEnabled=false;
+ lookupTables:SemanticItem[]=[];lookupTablesReady=false;
+ lookups:Record<string,LookupState>={};
  @Output() close=new EventEmitter<void>();
  targets:ParameterTarget[]=[];targetsReady=false;
  parameters:ParameterDefinition[]=[];name='';inputs:Record<string,ValueState>={};
@@ -35,7 +42,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  private verified='';private pending?:Subscription;
  readonly visibilityOptions=[{value:'visible',label:'قابل ورود'},{value:'readonly',label:'فقط‌خواندنی'},{value:'hidden',label:'مخفی'}];
  readonly baseModes=[{value:'omit',label:'بدون مقدار / پیش‌فرض'},{value:'value',label:'مقدار مشخص'}];
- constructor(private api:ParameterProfileService){}
+ constructor(private api:ParameterProfileService,private sourcesApi:SemanticSourceService){}
  ngOnInit(){this.loadTargets();}
  ngOnDestroy(){this.pending?.unsubscribe();}
  get locked(){return this.busy||!!this.active||this.confirmDiscard;}
@@ -52,7 +59,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  requestClose(){this.protect(()=>this.close.emit());}
  discard(){const action=this.action;this.action=null;this.confirmDiscard=false;action?.();}
  keepEditing(){this.action=null;this.confirmDiscard=false;}
- newProfile(){this.protect(()=>{this.parameters=[];this.inputs={};this.name='';this.active=null;this.result=null;this.verified='';this.dirty=false;this.error='';this.notice='';});}
+ newProfile(){this.protect(()=>{this.parameters=[];this.inputs={};this.lookups={};this.name='';this.active=null;this.result=null;this.verified='';this.dirty=false;this.error='';this.notice='';});}
  loadTargets(){
   if(this.parameters.length||this.active)return;
   this.targetsReady=false;
@@ -89,15 +96,83 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   if(this.mustRequire(p)){p.required=true;this.dropNull(p);}
   this.changed();
  }
- remove(p:ParameterDefinition){if(!this.canEdit)return;this.parameters=this.parameters.filter(x=>x.id!==p.id);delete this.inputs[p.id];this.reorder();this.changed();}
+ remove(p:ParameterDefinition){if(!this.canEdit)return;this.parameters=this.parameters.filter(x=>x.id!==p.id);delete this.inputs[p.id];delete this.lookups[p.id];this.reorder();this.changed();}
  move(i:number,delta:number){if(!this.canEdit||i+delta<0||i+delta>=this.parameters.length)return;const a=this.parameters;[a[i],a[i+delta]]=[a[i+delta],a[i]];this.reorder();this.changed();}
  private reorder(){this.parameters.forEach((p,i)=>p.presentation.order=i);}
- sources(p:ParameterDefinition){return [{value:'free',label:'ورودی آزاد'},{value:'manual',label:'گزینه‌های دستی'},...(p.type==='identifier'?[{value:'organization',label:'سازمان جاری (سیستمی)'}]:[])];}
+ sources(p:ParameterDefinition){return [{value:'free',label:'ورودی آزاد'},{value:'manual',label:'گزینه‌های دستی'},...(p.type==='identifier'?[{value:'organization',label:'سازمان جاری (سیستمی)'}]:[]),...(this.tableOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'table',label:'دریافت از ستون جدول'}]:[])];}
  setSource(p:ParameterDefinition,source:ParameterSource){
   if(!this.canEdit||!this.sources(p).some(x=>x.value===source)||source===p.valueSource)return;
-  p.valueSource=source;p.presentation.control=scalarControl(p.type,source);p.options=[];p.default=null;delete this.inputs[p.id];
+  p.valueSource=source;p.presentation.control=scalarControl(p.type,source);p.options=[];p.default=null;delete p.tableSource;delete this.inputs[p.id];delete this.lookups[p.id];
   if(source==='organization'){p.required=true;p.presentation.visibility='hidden';}
   this.changed();
+ }
+ lookupState(p:ParameterDefinition):LookupState|undefined{return this.lookups[p.id];}
+ private blankLookup():LookupState{return {tableGuid:null,fields:[],fieldGuid:null,page:1,hasMore:false,options:[],loaded:false};}
+ private resetValues(p:ParameterDefinition){
+  p.default=null;delete this.inputs[p.id];delete p.tableSource;this.changed();
+ }
+ loadLookupTables(){
+  if(!this.tableOptionsEnabled||!this.catalogGuid||this.locked)return;
+  this.lookupTablesReady=false;this.lookupTables=[];
+  this.run(this.sourcesApi.sources(this.catalogGuid),items=>{
+   if(!Array.isArray(items)||items.some(x=>!x||typeof x.guid!=='string'||!x.guid||typeof x.name!=='string')||
+    new Set(items.map(x=>x.guid)).size!==items.length){this.error='فهرست منابع معتبر نیست.';return;}
+   this.lookupTables=items;this.lookupTablesReady=true;
+  },'دریافت فهرست منابع مقادیر ناموفق بود.');
+ }
+ private matchesField(p:ParameterDefinition,f:SemanticSourceField){
+  return f.available===true&&(p.type==='integer'?f.fieldType==='number':p.type==='identifier'?f.fieldType==='identifier':p.type==='date'&&f.fieldType==='date');
+ }
+ chooseLookupTable(p:ParameterDefinition,tableGuid:string|null){
+  if(!this.canEdit||!this.tableOptionsEnabled||p.valueSource!=='table'||!this.lookupTablesReady)return;
+  if(tableGuid!==null&&!this.lookupTables.some(t=>t.guid===tableGuid))return;
+  this.resetValues(p);const state=this.blankLookup();this.lookups[p.id]=state;
+  if(!tableGuid)return;
+  state.tableGuid=tableGuid;
+  this.run(this.sourcesApi.descriptor(tableGuid),d=>{
+   if(!d||d.guid!==tableGuid||d.contractVersion!==1||d.kind!=='table'||!Array.isArray(d.fields)||
+    d.fields.some(f=>!f||typeof f.guid!=='string'||!f.guid||typeof f.name!=='string'||typeof f.fieldType!=='string')||
+    new Set(d.fields.map(f=>f.guid)).size!==d.fields.length){
+    this.error='منبع باید یک جدول ثبت‌شده و مجاز باشد.';return;
+   }
+   state.fields=d.fields.filter(f=>this.matchesField(p,f));
+  },'دریافت ستون‌های منبع ناموفق بود.');
+ }
+ chooseLookupField(p:ParameterDefinition,fieldGuid:string|null){
+  if(!this.canEdit||!this.tableOptionsEnabled||p.valueSource!=='table')return;
+  const state=this.lookups[p.id];
+  if(!state?.tableGuid||fieldGuid!==null&&!state.fields.some(f=>f.guid===fieldGuid))return;
+  this.resetValues(p);state.fieldGuid=fieldGuid;state.page=1;state.options=[];state.loaded=false;state.hasMore=false;
+  if(fieldGuid)p.tableSource={tableGuid:state.tableGuid,fieldGuid,type:p.type};
+ }
+ loadOptions(p:ParameterDefinition,page=1){
+  if(this.busy||this.confirmDiscard||!this.tableOptionsEnabled||p.valueSource!=='table'||
+    !validTableSource(p.tableSource,p.type)||!Number.isInteger(page)||page<1||page>10000)return;
+  const state=this.lookups[p.id]??(this.lookups[p.id]=this.blankLookup());
+  state.options=[];state.loaded=false;state.hasMore=false;state.page=page;
+  this.runtimeChanged();
+  const request=this.active?this.api.savedOptions(this.active.guid,p.id,page):
+    this.api.options(this.designKind,this.designGuid,p.tableSource,page);
+  this.run(request,d=>{
+   if(!d||d.page!==page||typeof d.hasMore!=='boolean'||!Array.isArray(d.options)||d.options.length>50||
+    d.options.some(o=>!o||typeof o.value!=='string'||typeof o.label!=='string')||
+    new Set(d.options.map(o=>o.value)).size!==d.options.length){this.error='ساختار گزینه‌ها معتبر نیست.';return;}
+   state.options=d.options;state.hasMore=d.hasMore;state.loaded=true;
+  },'دریافت مقادیر ناموفق بود؛ نوع ستون و دسترسی را بررسی کنید.');
+ }
+ optionLabel(p:ParameterDefinition,value:string){
+  if(p.type!=='date')return value;
+  const date=jalaliMoment(value,'YYYY-MM-DD',true);
+  return date.isValid()?date.format('jYYYY/jMM/jDD'):value;
+ }
+ currentOptions(p:ParameterDefinition):ParameterOption[]{
+  return (this.lookups[p.id]?.options??[]).map(o=>({value:o.value,label:p.type==='date'?this.optionLabel(p,o.value):o.label}));
+ }
+ selectedOutsidePage(p:ParameterDefinition,value:string|null|undefined){
+  return value!=null&&!this.currentOptions(p).some(o=>o.value===value);
+ }
+ private tableReady(p:ParameterDefinition){
+  return p.valueSource!=='table'||this.tableOptionsEnabled&&validTableSource(p.tableSource,p.type);
  }
  setVisibility(p:ParameterDefinition,value:ParameterVisibility){
   if(!this.canEdit||!this.visibilityOptions.some(x=>x.value===value)||p.valueSource==='organization'&&value==='visible')return;
@@ -114,7 +189,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   if(!this.canEdit||p.valueSource==='organization'||!this.modes(p,true).some(m=>m.value===mode))return;
   p.default=mode==='omit'?null:mode==='null'?{mode:'null',values:[]}:{mode:'value',values:p.type==='text'&&p.valueSource==='free'?['']:[]};this.changed();
  }
- setDefault(p:ParameterDefinition,value:string|null){if(!this.canEdit||p.default?.mode!=='value')return;p.default={mode:'value',values:value===null?[]:[value]};this.changed();}
+ setDefault(p:ParameterDefinition,value:string|null){if(!this.canEdit||p.default?.mode!=='value'||p.valueSource==='table'&&(!this.tableOptionsEnabled||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;p.default={mode:'value',values:value===null?[]:[value]};this.changed();}
  runtimeMode(p:ParameterDefinition):ValueMode{return this.inputs[p.id]?.mode??'omit';}
  setRuntimeMode(p:ParameterDefinition,mode:ValueMode){
   if(this.busy||this.confirmDiscard||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode))return;
@@ -122,10 +197,10 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   this.runtimeChanged();
  }
  setRuntime(p:ParameterDefinition,value:string|null){
-  if(this.busy||this.confirmDiscard||this.runtimeMode(p)!=='value'||p.presentation.visibility!=='visible')return;
+  if(this.busy||this.confirmDiscard||this.runtimeMode(p)!=='value'||p.presentation.visibility!=='visible'||p.valueSource==='table'&&(!this.tableOptionsEnabled||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;
   this.inputs[p.id]={mode:'value',value};this.runtimeChanged();
  }
- options(p:ParameterDefinition){return p.valueSource==='manual'?p.options:null;}
+ options(p:ParameterDefinition){return p.valueSource==='manual'?p.options:p.valueSource==='table'?this.currentOptions(p):null;}
  private document():ParameterDocument{return {contractVersion:1,parameters:clone(this.parameters)};}
  private sampleInputs():ParameterInput[]{return this.parameters.flatMap(p=>{
   const v=this.inputs[p.id];
@@ -136,6 +211,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  private signature(){return JSON.stringify(this.request());}
  private runtimeReady(){
   return this.parameters.every(p=>{
+   if(!this.tableReady(p))return false;
    if(p.valueSource==='organization')return true;
    const mode=this.runtimeMode(p),v=this.inputs[p.id];
    if(mode==='value')return v?.value!==null&&v?.value!==undefined&&(p.valueSource!=='manual'||p.options.some(o=>o.value===v.value));
@@ -164,11 +240,12 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   for(const p of d.parameters){
    if(!p||typeof p.id!=='string'||!p.id||ids.has(p.id)||typeof p.key!=='string'||typeof p.required!=='boolean'||p.cardinality!=='single'||
     !p.presentation||typeof p.presentation.label!=='string'||!['visible','readonly','hidden'].includes(p.presentation.visibility)||
-    !['free','manual','organization'].includes(p.valueSource)||p.presentation.control!==scalarControl(p.type,p.valueSource)||
+    !['free','manual','organization','table'].includes(p.valueSource)||p.presentation.control!==scalarControl(p.type,p.valueSource)||
     !Array.isArray(p.options)||p.options.some(o=>!o||typeof o.value!=='string'||typeof o.label!=='string')||
     !Array.isArray(p.bindings)||p.bindings.length<1||p.bindings.length>32||
     p.default!=null&&(!['value','null'].includes(p.default.mode)||!Array.isArray(p.default.values)||
      p.default.values.some(v=>typeof v!=='string')||p.default.values.length!==(p.default.mode==='value'?1:0)))return false;
+   if(p.valueSource==='table'?(!validTableSource(p.tableSource,p.type)||p.options.length!==0):p.tableSource!=null)return false;
    ids.add(p.id);
    for(const b of p.bindings){
     if(!b||typeof b.sqlParameter!=='string'||b.kind!=='sql'||b.fieldGuid!=null||b.filterGuid!=null)return false;
@@ -184,7 +261,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
     d.designGuid!==this.designGuid||d.metadataVerified!==false||!this.validDocument(d.document)){
    this.error='پروفایل دریافتی با طرح جاری سازگار نیست.';return false;
   }
-  this.active=clone(d);this.parameters=clone(d.document.parameters);this.name=d.name;this.inputs={};this.verified='';this.result=null;this.dirty=false;return true;
+  this.active=clone(d);this.parameters=clone(d.document.parameters);this.name=d.name;this.inputs={};this.lookups={};this.verified='';this.result=null;this.dirty=false;return true;
  }
  save(){
   if(!this.canSave)return;
