@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${REPORT_TEST_SQL:?Set REPORT_TEST_SQL to an isolated SQL Server test connection, never production}"
+backend="$(cd "${1:?Usage: bash scripts/run-rpt34-binding-live.sh path-to-report-backend}" && pwd)"
+cd "$(dirname "$0")/.."
+fixture="src/app/Projects/Report/create-report/query-designer/rpt34-binding-live-fixture.ts"
+work="$(mktemp -d)"
+cp "$fixture" "$work/original.ts"
+export REPORT_BINDING_BROWSER_READY_FILE="$work/ready.json"
+export REPORT_BINDING_BROWSER_DONE_FILE="$work/done"
+pid=""
+cleanup(){
+  local status=$?
+  trap - EXIT
+  if [[ -n "$pid" ]]; then
+    if [[ -f "$REPORT_BINDING_BROWSER_READY_FILE" ]]; then
+      if [[ ! -f "$REPORT_BINDING_BROWSER_DONE_FILE" ]]; then printf 'failure\n' > "$REPORT_BINDING_BROWSER_DONE_FILE"; fi
+      # Fixture receives completion even on browser failure and deletes its own DB.
+      wait "$pid" || status=1
+    else
+      if kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null || true; fi
+      wait "$pid" || true
+    fi
+  fi
+  cat "$work/backend.log" 2>/dev/null || true
+  cp "$work/original.ts" "$fixture"
+  rm -rf "$work"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+dotnet test "$backend/tests/Report.Engine.Tests/Report.Engine.Tests.csproj" --configuration Release \
+  --filter 'FullyQualifiedName~CustomQueryMetadataTests.VerifiesSavedRevisionWithRestrictedLoginAndLiveMetadata' > "$work/backend.log" 2>&1 &
+pid=$!
+for ((i=0;i<240;i++)); do
+  [[ -f "$REPORT_BINDING_BROWSER_READY_FILE" ]] && break
+  kill -0 "$pid" 2>/dev/null || { echo "Backend fixture exited before readiness" >&2; exit 1; }
+  sleep 1
+done
+[[ -f "$REPORT_BINDING_BROWSER_READY_FILE" ]] || { echo "Backend fixture readiness timed out" >&2; exit 1; }
+node - "$REPORT_BINDING_BROWSER_READY_FILE" "$fixture" <<'NODE'
+const fs=require('node:fs');
+const data=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(data.baseUrl)||!['catalogGuid','designGuid','profileGuid','queryGuid','revisionGuid','regionId','areaId','childId'].every(k=>/^[0-9a-f-]{36}$/i.test(data[k])))
+ throw new Error('Invalid loopback fixture metadata');
+fs.writeFileSync(process.argv[3],'export const bindingFixture='+JSON.stringify(data)+';\n');
+NODE
+npx ng test --configuration=binding-live --watch=false --browsers=ChromeHeadless
+printf 'success\n' > "$REPORT_BINDING_BROWSER_DONE_FILE"
+wait "$pid"
+pid=""
