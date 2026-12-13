@@ -38,6 +38,7 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
  @Input() parametersEnabled=false;
  @Input() tableOptionsEnabled=false;
  @Input() cascadesEnabled=false;
+ @Input() queryOptionsEnabled=false;
  parameterDesign:{guid:string;name:string}|null=null;
  get canOpenParameters(){return this.parametersEnabled&&!this.busy&&!this.confirmClose&&!!(this.opened||this.saved)&&!this.dirty;}
  openParameters(){if(this.canOpenParameters){const d=this.opened??this.saved!;this.parameterDesign={guid:d.guid,name:d.name};}}
