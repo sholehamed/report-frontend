@@ -60,6 +60,6 @@
 
 @if(queryEditorOpen){
  <p-dialog header="طراحی کوئری SQL" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(76rem,96vw)'}">
-  <app-custom-query-editor [catalogGuid]="queryEditorCatalog" [catalogName]="queryEditorCatalogName" (close)="closeQueryEditor()"/>
+  <app-custom-query-editor [catalogGuid]="queryEditorCatalog" [catalogName]="queryEditorCatalogName" [previewEnabled]="canPreviewQueries" (close)="closeQueryEditor()"/>
  </p-dialog>
 }
