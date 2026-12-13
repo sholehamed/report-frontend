@@ -1,0 +1,7 @@
+# RPT-34E.4D4 — Visual query input bindings
+Frontend #48 merged; workflow 49137054497 passed.
+- When the independent capability is enabled, inspect declarations of the pinned query revision. Validate exact revision, declaration shape, supported scalar types, reserved names and duplicate names. Existing unbound-only flow remains available when disabled; an empty declaration catalog uses existing output verification.
+- Reuse DropdownComponent and ProfileScalarInputComponent (including Jalali date input) for semantic parent labels and typed metadata samples. Each input must map to a same-type parent outside the child's descendant closure; require samples for required inputs; optional NULL is supported. Server verifies metadata and exact scalar constraints.
+- Verify bound output columns using samples only in BoundQuerySourceColumns; persist only query source descriptor and semantic edges, not samples. Option requests use actual ancestor runtime values. Changing revision, mapping, samples or removing a parent invalidates output and resets descendant values. Value/display ordinal changes retain the valid binding descriptor.
+- Chrome HTTP regression covers pinned input catalog, parent type filtering, required/optional samples, bound output, ancestor-only draft options, validation, save and clearing temporary metadata state. Existing tests remain in CI.
+- No backend/schema/package changes. Combined real browser/API acceptance, broader lookup types and View support remain open.
