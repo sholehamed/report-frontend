@@ -57,7 +57,7 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
  ngOnDestroy(){this.pending?.unsubscribe();}
  get tableOptions(){return this.tables.map(t=>({value:t.guid,label:t.name}));}
  queryOptionsFor(s:Side){
-  const a=this.side(s),options=this.queries.map(q=>({value:q.queryGuid,label:q.title+' · نسخه '+q.version}));
+  const a=this.side(s),options=this.queries.map(q=>({value:q.queryGuid,label:q.queryGuid===a.queryGuid&&a.revisionGuid?a.title+' · نسخه '+a.version:q.title+' · نسخه '+q.version}));
   if(a.queryGuid&&!options.some(o=>o.value===a.queryGuid))options.unshift({value:a.queryGuid,label:a.title+' · نسخه '+(a.version??'—')});
   return options;
  }
@@ -112,7 +112,9 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
  }
  private normalizedDefinition(d:CompositionDefinition):CompositionDefinition{
   const source=(s:CompositionSourceDefinition):CompositionSourceRef=>({...s,values:{}});
-  return compositionDefinition({left:source(d.left),right:source(d.right),joinKind:d.joinKind,keys:d.keys,projection:d.projection});
+  const ref=(r:DatasetColumnRef)=>({instanceGuid:r.instanceGuid,ordinal:r.ordinal});
+  return compositionDefinition({left:source(d.left),right:source(d.right),joinKind:d.joinKind,
+   keys:d.keys.map(k=>({left:ref(k.left),right:ref(k.right)})),projection:d.projection.map(ref)});
  }
  private sameDefinition(a:CompositionDefinition,b:CompositionDefinition){
   return this.definitionValid(a)&&this.definitionValid(b)&&JSON.stringify(this.normalizedDefinition(a))===JSON.stringify(this.normalizedDefinition(b));
