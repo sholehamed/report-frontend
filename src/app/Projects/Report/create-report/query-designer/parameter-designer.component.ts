@@ -35,6 +35,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  @Input() tableOptionsEnabled=false;
  @Input() cascadesEnabled=false;
  @Input() queryOptionsEnabled=false;
+ @Input() queryInputBindingsEnabled=false;
  queryItems:CustomQueryDraftItem[]=[];queryPage=1;queryMore=false;queryListReady=false;
  queryLookups:Record<string,QueryLookupState>={};
  dependencyParent:Record<string,string|null>={};
@@ -105,7 +106,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   if(this.mustRequire(p)){p.required=true;this.dropNull(p);}
   this.resetDescendants(p.id);this.changed();
  }
- remove(p:ParameterDefinition){if(!this.canEdit)return;this.resetDescendants(p.id);this.parameters=this.parameters.filter(x=>x.id!==p.id);for(const child of this.parameters){if(child.dependencies?.some(e=>e.parentParameterId===p.id)){child.dependencies=child.dependencies.filter(e=>e.parentParameterId!==p.id);}}delete this.dependencyParent[p.id];delete this.dependencyField[p.id];delete this.inputs[p.id];delete this.lookups[p.id];delete this.queryLookups[p.id];this.reorder();this.changed();}
+ remove(p:ParameterDefinition){if(!this.canEdit)return;this.resetDescendants(p.id);this.parameters=this.parameters.filter(x=>x.id!==p.id);for(const child of this.parameters){if(child.dependencies?.some(e=>e.parentParameterId===p.id)){child.dependencies=child.dependencies.filter(e=>e.parentParameterId!==p.id);}if(child.queryBindings?.some(e=>e.parentParameterId===p.id)){child.queryBindings=child.queryBindings.filter(e=>e.parentParameterId!==p.id);}}delete this.dependencyParent[p.id];delete this.dependencyField[p.id];delete this.inputs[p.id];delete this.lookups[p.id];delete this.queryLookups[p.id];this.reorder();this.changed();}
  move(i:number,delta:number){if(!this.canEdit||i+delta<0||i+delta>=this.parameters.length)return;const a=this.parameters;[a[i],a[i+delta]]=[a[i+delta],a[i]];this.reorder();this.changed();}
  private reorder(){this.parameters.forEach((p,i)=>p.presentation.order=i);}
  sources(p:ParameterDefinition){return [{value:'free',label:'ورودی آزاد'},{value:'manual',label:'گزینه‌های دستی'},...(p.type==='identifier'?[{value:'organization',label:'سازمان جاری (سیستمی)'}]:[]),...(this.tableOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'table',label:'دریافت از ستون جدول'}]:[]),...(this.queryOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'query',label:'دریافت از خروجی کوئری'}]:[])];}
@@ -250,8 +251,8 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   p.querySource={...source,...(ordinal!==null?{displayOrdinal:ordinal}:{})};
  }
  get runtimeParameters(){return cascadeOrder(this.parameters)??this.parameters;}
- hasDependencies(p:ParameterDefinition){return !!p.dependencies?.length;}
- private clearEdges(p:ParameterDefinition){delete p.dependencies;delete this.dependencyParent[p.id];delete this.dependencyField[p.id];}
+ hasDependencies(p:ParameterDefinition){return !!p.dependencies?.length||!!p.queryBindings?.length;}
+ private clearEdges(p:ParameterDefinition){delete p.dependencies;delete p.queryBindings;delete this.dependencyParent[p.id];delete this.dependencyField[p.id];}
  private resetDescendants(id:string){
   for(const child of descendantIds(this.parameters,id)){
    delete this.inputs[child];
@@ -306,10 +307,9 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   return this.sampleInputs().filter(i=>ancestors.has(i.parameterId)&&(i.value.mode==='null'||i.value.values.length===1));
  }
  canLoadOptions(p:ParameterDefinition){
-  if(p.valueSource==='query')return this.queryOptionsEnabled&&validQuerySource(p.querySource,p.type)&&!this.hasDependencies(p);
-  if(p.valueSource!=='table'||!this.tableOptionsEnabled||!validTableSource(p.tableSource,p.type))return false;
+  if(!this.isDynamic(p)||!this.tableReady(p))return false;
   if(!this.hasDependencies(p))return true;
-  if(!this.cascadeAvailable||!cascadeOrder(this.parameters))return false;
+  if(!cascadeOrder(this.parameters))return false;
   const ids=ancestorIds(this.parameters,p.id);ids.add(p.id);
   return this.parameters.filter(x=>ids.has(x.id)).every(x=>x.bindings.length>0&&this.tableReady(x)&&
    (x.id===p.id||this.runtimeMode(x)!=='value'||this.inputs[x.id]?.value!=null));
@@ -353,6 +353,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
     p.valueSource==='query'?this.api.queryOptions(this.designKind,this.designGuid,p.querySource!,page,search):
     this.api.options(this.designKind,this.designGuid,p.tableSource!,page,search);
   this.run(request,d=>{
+   if(!this.canLoadOptions(p))return;
    if(!d||d.page!==page||typeof d.hasMore!=='boolean'||!Array.isArray(d.options)||d.options.length>50||
     d.options.some(o=>!o||typeof o.value!=='string'||typeof o.label!=='string')||
     new Set(d.options.map(o=>o.value)).size!==d.options.length){this.error='ساختار گزینه‌ها معتبر نیست.';return;}
@@ -376,7 +377,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   return value!=null&&!this.currentOptions(p).some(o=>o.value===value);
  }
  private tableReady(p:ParameterDefinition){
-  return p.valueSource==='query'?this.queryOptionsEnabled&&validQuerySource(p.querySource,p.type)&&!this.hasDependencies(p):
+  return p.valueSource==='query'?this.queryOptionsEnabled&&validQuerySource(p.querySource,p.type)&&(!p.queryBindings?.length||this.queryInputBindingsEnabled):
    p.valueSource!=='table'||this.tableOptionsEnabled&&validTableSource(p.tableSource,p.type)&&(!this.hasDependencies(p)||this.cascadeAvailable);
  }
  setVisibility(p:ParameterDefinition,value:ParameterVisibility){
@@ -397,7 +398,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  setDefault(p:ParameterDefinition,value:string|null){if(!this.canEdit||p.default?.mode!=='value'||this.isDynamic(p)&&(!this.canLoadOptions(p)||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;p.default={mode:'value',values:value===null?[]:[value]};this.resetDescendants(p.id);this.changed();}
  runtimeMode(p:ParameterDefinition):ValueMode{return this.inputs[p.id]?.mode??'omit';}
  setRuntimeMode(p:ParameterDefinition,mode:ValueMode){
-  if(this.busy||this.confirmDiscard||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode)||this.hasDependencies(p)&&!this.cascadeAvailable)return;
+  if(this.busy||this.confirmDiscard||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode)||this.hasDependencies(p)&&!this.tableReady(p))return;
   if(this.runtimeMode(p)===mode)return;
   if(mode==='omit')delete this.inputs[p.id];else this.inputs[p.id]={mode,value:mode==='value'&&p.type==='text'&&p.valueSource==='free'?'':null};
   this.resetDescendants(p.id);
@@ -453,9 +454,8 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
     p.default!=null&&(!['value','null'].includes(p.default.mode)||!Array.isArray(p.default.values)||
      p.default.values.some(v=>typeof v!=='string')||p.default.values.length!==(p.default.mode==='value'?1:0)))return false;
    if(p.valueSource==='table'?(!validTableSource(p.tableSource,p.type)||p.options.length!==0):p.tableSource!=null)return false;
-   // Bound query profiles remain unavailable until the capability-gated runtime and editor are connected.
-   if(p.queryBindings!=null&&(!Array.isArray(p.queryBindings)||p.queryBindings.length>0))return false;
-   if(p.valueSource==='query'?(!validQuerySource(p.querySource,p.type)||p.options.length!==0||this.hasDependencies(p)):p.querySource!=null)return false;
+   if(p.queryBindings!=null&&!Array.isArray(p.queryBindings))return false;
+   if(p.valueSource==='query'?(!validQuerySource(p.querySource,p.type)||p.options.length!==0||!!p.dependencies?.length):p.querySource!=null)return false;
    ids.add(p.id);
    for(const b of p.bindings){
     if(!b||typeof b.sqlParameter!=='string'||b.kind!=='sql'||b.fieldGuid!=null||b.filterGuid!=null)return false;
