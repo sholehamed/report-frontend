@@ -1164,6 +1164,67 @@ describe('RPT-33C1 parameter designer in Chrome',()=>{
   expect(editor.active?.guid).toBe('boolean-profile');expect(editor.parameters[0].querySource?.type).toBe('boolean');
   fixture.destroy();http.verify();
  });
+ it('preserves exact decimal strings and rejects query outputs beyond the supported precision and scale',()=>{
+  const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  for(const key of ['tableOptionsEnabled','queryOptionsEnabled','cascadesEnabled'])fixture.componentRef.setInput(key,true);
+  fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');fixture.detectChanges(false);
+  const amount:ParameterTarget={...targets[0],type:'decimal',label:'مقدار',binding:{...targets[0].binding,sqlParameter:'@amount'}};
+  http.expectOne(url+'/Targets').flush({designKind:'query',designGuid:'design',targets:[amount,targets[1]],metadataVerified:false});
+  editor.add(amount);editor.add(targets[1]);const [p,child]=editor.parameters;
+  const exact='9007199254740993.00000001',negative='-0.12500000',designer=base+'/Report/Report/Designer';
+  expect(editor.sources(p).map(s=>s.value)).toEqual(['free','manual','table','query']);
+  editor.setSource(p,'table');expect(p.presentation.control).toBe('select');
+  editor.loadLookupTables();http.expectOne(designer+'/Sources/catalog').flush([{guid:'t',name:'منبع'}]);
+  const fields=[{guid:'amount',name:'مبلغ',fieldType:'number',available:true,nullable:true},
+   {guid:'id',name:'شناسه',fieldType:'number',available:true,nullable:false},
+   {guid:'title',name:'عنوان',fieldType:'text',available:true,nullable:false},
+   {guid:'denied',name:'غیرمجاز',fieldType:'number',available:false,nullable:false}];
+  editor.chooseLookupTable(p,'t');
+  http.expectOne(designer+'/SourceDescriptor/t').flush({contractVersion:1,guid:'t',name:'منبع',kind:'table',fields});
+  expect(editor.lookupState(p)?.fields.map(f=>f.guid)).toEqual(['amount','id']);
+  editor.chooseLookupField(p,'amount');editor.loadOptions(p);
+  const table=http.expectOne(url+'/Options');
+  expect(table.request.body.source).toEqual({tableGuid:'t',fieldGuid:'amount',type:'decimal'});
+  table.flush({page:1,hasMore:false,options:[{value:negative,label:negative},{value:exact,label:exact}]});
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,exact);
+  expect(editor.inputs[p.id]?.value).toBe(exact);
+  editor.setRuntime(p,'9007199254740993.00000002');expect(editor.inputs[p.id]?.value).toBe(exact);
+  editor.setSource(p,'query');expect(editor.inputs[p.id]).toBeUndefined();
+  const root=designer+'/CustomQueries',revision={queryGuid:'q',revisionGuid:'v1',version:1,title:'مقادیر',created:'2026-12-01'};
+  editor.loadQueries();http.expectOne(r=>r.url===root+'/Catalog/catalog').flush({page:1,hasMore:false,items:[revision]});
+  editor.chooseQuery(p,'q');http.expectOne(r=>r.url===root+'/q/History').flush({page:1,hasMore:false,items:[revision]});
+  editor.chooseRevision(p,'v1');
+  const column=(ordinal:number,sqlType:number,precision:number,scale:number)=>({ordinal,label:'ستون '+ordinal,sqlType,maxLength:17,sqlTypeName:'type',precision,scale,nullable:true});
+  http.expectOne(url+'/QuerySourceColumns').flush({queryGuid:'q',revisionGuid:'v1',metadataVerified:true,executionAllowed:false,columns:[
+   column(1,106,28,8),column(2,108,20,0),column(3,106,29,8),column(4,108,28,9),column(5,106,21,0),
+   column(6,106,5,6),column(7,62,15,0),column(8,56,10,0)]});
+  expect(editor.queryValueChoices(p).map(c=>c.ordinal)).toEqual([1,2]);
+  editor.chooseQueryValue(p,3);expect(p.querySource).toBeUndefined();
+  editor.chooseQueryValue(p,1);editor.loadOptions(p);
+  const query=http.expectOne(url+'/QueryOptions');
+  expect(query.request.body.source).toEqual({queryGuid:'q',revisionGuid:'v1',valueOrdinal:1,type:'decimal'});
+  query.flush({page:1,hasMore:false,options:[{value:negative,label:negative},{value:exact,label:exact}]});
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,exact);
+  editor.setSource(child,'table');editor.chooseLookupTable(child,'t');
+  http.expectOne(designer+'/SourceDescriptor/t').flush({contractVersion:1,guid:'t',name:'منبع',kind:'table',fields});
+  editor.chooseLookupField(child,'id');
+  expect(editor.parentChoices(child).map(x=>x.value)).toEqual([p.id]);
+  expect(editor.matchChoices(child,p.id).map(x=>x.guid)).toEqual(['amount']);
+  editor.chooseDependencyParent(child,p.id);editor.chooseDependencyField(child,'amount');editor.addDependency(child);
+  editor.loadOptions(child);const dependent=http.expectOne(url+'/DependentOptions');
+  expect(dependent.request.body.inputs).toEqual([{parameterId:p.id,value:{mode:'value',values:[exact]}}]);
+  dependent.flush({page:1,hasMore:false,options:[{value:'105',label:'پروژه'}]});
+  editor.setRuntimeMode(child,'value');editor.setRuntime(child,'105');
+  editor.name='پروفایل اعشاری';editor.validate();const validation=http.expectOne(url+'/Validate');
+  expect(validation.request.body.sampleInputs).toContain({parameterId:p.id,value:{mode:'value',values:[exact]}});
+  validation.flush({valid:true,metadataVerified:true});editor.save();const create=http.expectOne(url);
+  expect(create.request.body.sampleInputs).toContain({parameterId:p.id,value:{mode:'value',values:[exact]}});
+  const document=create.request.body.document;
+  create.flush({guid:'decimal-profile',name:editor.name,designKind:'query',designGuid:'design',document,metadataVerified:false});
+  expect(editor.active?.guid).toBe('decimal-profile');
+  expect(editor.parameters[0].querySource?.type).toBe('decimal');
+  fixture.destroy();http.verify();
+ });
  it('authors a pinned bound query using typed parent dropdowns and metadata-only samples',()=>{
   const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
   fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');
