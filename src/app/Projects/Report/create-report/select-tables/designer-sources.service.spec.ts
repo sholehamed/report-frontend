@@ -1053,6 +1053,53 @@ describe('RPT-33C1 parameter designer in Chrome',()=>{
   editor.loadOptions(c);http.expectNone(url+'/SavedOptions');expect(editor.canPreview).toBeFalse();
   fixture.destroy();http.verify();
  });
+ it('runs saved bound query children independently of table cascades, then resets mixed descendants',()=>{
+  const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');
+  fixture.componentRef.setInput('queryOptionsEnabled',true);fixture.detectChanges(false);
+  const ts=['region','area','lab','other'].map(name=>({...targets[0],label:name,binding:{...targets[0].binding,sqlParameter:'@'+name}}));
+  http.expectOne(url+'/Targets').flush({designKind:'query',designGuid:'design',targets:ts,metadataVerified:false});
+  const make=(i:number,control:string)=>({id:ts[i].label,key:ts[i].label,type:'integer',cardinality:'single',required:true,
+   presentation:{label:ts[i].label,control,order:i,group:null,help:null,visibility:'visible'},options:[],default:null,bindings:[ts[i].binding]});
+  const root={...make(0,'number'),valueSource:'free'};
+  const area={...make(1,'select'),valueSource:'query',querySource:{queryGuid:'q',revisionGuid:'v1',valueOrdinal:1,type:'integer'},
+   queryBindings:[{parentParameterId:'region',sqlParameter:'@parent'}]};
+  const lab={...make(2,'select'),valueSource:'table',tableSource:{tableGuid:'t',fieldGuid:'value',type:'integer'},
+   dependencies:[{parentParameterId:'area',matchFieldGuid:'areaId'}]};
+  const other={...make(3,'number'),valueSource:'free'};
+  const profile={guid:'bound',name:'وابسته',designKind:'query',designGuid:'design',document:{contractVersion:1,parameters:[lab,area,root,other]},metadataVerified:false};
+  editor.loadProfiles();http.expectOne(url+'/List').flush({page:1,hasMore:false,items:[{guid:profile.guid,name:profile.name}]});
+  editor.open(profile.guid);http.expectOne(url+'/Open').flush(profile);
+  expect(editor.active?.guid).toBe('bound');
+  expect(editor.runtimeParameters.map(p=>p.id)).toEqual(['region','area','lab','other']);
+  const [r,a,l,o]=editor.runtimeParameters;
+  editor.setRuntimeMode(r,'value');editor.setRuntime(r,'0');
+  editor.setRuntimeMode(o,'value');editor.setRuntime(o,'77');
+  editor.loadOptions(a);http.expectNone(url+'/SavedOptions');
+  fixture.componentRef.setInput('queryInputBindingsEnabled',true);fixture.detectChanges(false);
+  expect(editor.canLoadOptions(a)).toBeTrue();
+  expect(editor.canLoadOptions(l)).toBeFalse();
+  editor.loadOptions(a);
+  const req=http.expectOne(url+'/SavedOptions');
+  expect(req.request.body).toEqual({profileGuid:'bound',parameterId:'area',page:1,inputs:[{parameterId:'region',value:{mode:'value',values:['0']}}]});
+  req.flush({page:1,hasMore:false,options:[{value:'5',label:'ناحیه'}]});
+  editor.setRuntimeMode(a,'value');editor.setRuntime(a,'5');
+  fixture.componentRef.setInput('tableOptionsEnabled',true);fixture.componentRef.setInput('cascadesEnabled',true);fixture.detectChanges(false);
+  editor.setLookupSearch(l,'آزمایشگاه');editor.loadOptions(l);
+  const child=http.expectOne(url+'/SavedOptions');
+  expect(child.request.body.inputs.map((i:any)=>i.parameterId).sort()).toEqual(['area','region']);
+  child.flush({page:1,hasMore:false,options:[{value:'105',label:'آزمایشگاه'}]});
+  editor.setRuntimeMode(l,'value');editor.setRuntime(l,'105');expect(editor.canPreview).toBeTrue();
+  editor.setRuntime(r,'1');expect(editor.inputs[a.id]).toBeUndefined();expect(editor.inputs[l.id]).toBeUndefined();
+  expect(editor.inputs[o.id]?.value).toBe('77');expect(editor.currentOptions(a)).toEqual([]);expect(editor.currentOptions(l)).toEqual([]);
+  expect(editor.lookupState(l)?.search).toBe('');expect(editor.canPreview).toBeFalse();
+  editor.loadOptions(a);const pending=http.expectOne(url+'/SavedOptions');
+  fixture.componentRef.setInput('queryInputBindingsEnabled',false);fixture.detectChanges(false);
+  pending.flush({page:1,hasMore:false,options:[{value:'6',label:'ناحیه دیگر'}]});
+  expect(editor.currentOptions(a)).toEqual([]);
+  editor.loadOptions(a);editor.loadOptions(l);http.expectNone(url+'/SavedOptions');
+  fixture.destroy();http.verify();
+ });
  it('uses the existing Persian date component and keeps the selected day at the ISO transport boundary',async()=>{
   const fixture=TestBed.createComponent(ProfileScalarInputComponent);
   fixture.componentRef.setInput('type','date');fixture.componentRef.setInput('value','2026-03-21');
