@@ -61,12 +61,12 @@
 
 @if(queryEditorOpen){
  <p-dialog header="طراحی کوئری SQL" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(76rem,96vw)'}">
-  <app-custom-query-editor [catalogGuid]="queryEditorCatalog" [catalogName]="queryEditorCatalogName" [previewEnabled]="canPreviewQueries" [designEnabled]="canDesignQueries" [parametersEnabled]="canManageParameters&&canDesignQueries" [tableOptionsEnabled]="canUseTableOptions&&canDesignQueries" [cascadesEnabled]="canUseParameterCascades&&canDesignQueries" [queryOptionsEnabled]="canUseQueryOptions&&canDesignQueries" [queryInputBindingsEnabled]="canUseQueryInputBindings&&canDesignQueries" (close)="closeQueryEditor()"/>
+  <app-custom-query-editor [catalogGuid]="queryEditorCatalog" [catalogName]="queryEditorCatalogName" [previewEnabled]="canPreviewQueries" [designEnabled]="canDesignQueries" [parametersEnabled]="canManageParameters&&canDesignQueries" [tableOptionsEnabled]="canUseTableOptions&&canDesignQueries" [viewOptionsEnabled]="canUseViewOptions&&canDesignQueries" [cascadesEnabled]="canUseParameterCascades&&canDesignQueries" [queryOptionsEnabled]="canUseQueryOptions&&canDesignQueries" [queryInputBindingsEnabled]="canUseQueryInputBindings&&canDesignQueries" (close)="closeQueryEditor()"/>
  </p-dialog>
 }
 
 @if(compositionOpen){
  <p-dialog header="طراحی گزارش ترکیبی" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(84rem,96vw)'}">
-  <app-composition-designer [catalogGuid]="compositionCatalog" [catalogName]="compositionCatalogName" [parametersEnabled]="canManageParameters&&canComposeQueries" [tableOptionsEnabled]="canUseTableOptions&&canComposeQueries" [cascadesEnabled]="canUseParameterCascades&&canComposeQueries" [queryOptionsEnabled]="canUseQueryOptions&&canComposeQueries" [queryInputBindingsEnabled]="canUseQueryInputBindings&&canComposeQueries" (close)="closeComposition()"/>
+  <app-composition-designer [catalogGuid]="compositionCatalog" [catalogName]="compositionCatalogName" [parametersEnabled]="canManageParameters&&canComposeQueries" [tableOptionsEnabled]="canUseTableOptions&&canComposeQueries" [viewOptionsEnabled]="canUseViewOptions&&canComposeQueries" [cascadesEnabled]="canUseParameterCascades&&canComposeQueries" [queryOptionsEnabled]="canUseQueryOptions&&canComposeQueries" [queryInputBindingsEnabled]="canUseQueryInputBindings&&canComposeQueries" (close)="closeComposition()"/>
  </p-dialog>
 }
