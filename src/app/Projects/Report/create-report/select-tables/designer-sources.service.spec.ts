@@ -1100,6 +1100,70 @@ describe('RPT-33C1 parameter designer in Chrome',()=>{
   editor.loadOptions(a);editor.loadOptions(l);http.expectNone(url+'/SavedOptions');
   fixture.destroy();http.verify();
  });
+ it('uses exact Boolean lookup fields and query outputs without inventing unavailable options',()=>{
+  const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  for(const key of ['tableOptionsEnabled','queryOptionsEnabled','cascadesEnabled'])fixture.componentRef.setInput(key,true);
+  fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');fixture.detectChanges(false);
+  const flag:ParameterTarget={...targets[0],type:'boolean',label:'وضعیت',binding:{...targets[0].binding,sqlParameter:'@flag'}};
+  http.expectOne(url+'/Targets').flush({designKind:'query',designGuid:'design',targets:[flag,targets[1]],metadataVerified:false});
+  editor.add(flag);editor.add(targets[1]);const [p,child]=editor.parameters;
+  expect(editor.sources(p).map(s=>s.value)).toEqual(['free','manual','table','query']);
+  editor.setSource(p,'table');expect(p.presentation.control).toBe('select');
+  const designer=base+'/Report/Report/Designer';
+  editor.loadLookupTables();http.expectOne(designer+'/Sources/catalog').flush([{guid:'t',name:'منبع'}]);
+  const fields=[
+   {guid:'flag',name:'وضعیت',fieldType:'boolean',available:true,nullable:true},
+   {guid:'id',name:'شناسه',fieldType:'number',available:true,nullable:false},
+   {guid:'title',name:'عنوان',fieldType:'text',available:true,nullable:false},
+   {guid:'denied',name:'غیرمجاز',fieldType:'boolean',available:false,nullable:false}];
+  editor.chooseLookupTable(p,'t');
+  http.expectOne(designer+'/SourceDescriptor/t').flush({contractVersion:1,guid:'t',name:'منبع',kind:'table',fields});
+  expect(editor.lookupState(p)?.fields.map(f=>f.guid)).toEqual(['flag']);
+  editor.chooseLookupField(p,'id');expect(p.tableSource).toBeUndefined();
+  editor.chooseLookupField(p,'flag');editor.loadOptions(p);
+  const lookup=http.expectOne(url+'/Options');
+  expect(lookup.request.body.source).toEqual({tableGuid:'t',fieldGuid:'flag',type:'boolean'});
+  lookup.flush({page:1,hasMore:false,options:[{value:'false',label:'false'}]});
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,'true');expect(editor.inputs[p.id]?.value).toBeNull();
+  editor.setRuntime(p,'false');expect(editor.inputs[p.id]?.value).toBe('false');
+  fixture.detectChanges(false);
+  expect(editor.currentOptions(p).map(o=>o.value)).toEqual(['false']);
+  editor.setSource(child,'table');editor.chooseLookupTable(child,'t');
+  http.expectOne(designer+'/SourceDescriptor/t').flush({contractVersion:1,guid:'t',name:'منبع',kind:'table',fields});
+  editor.chooseLookupField(child,'id');
+  expect(editor.parentChoices(child).map(x=>x.value)).toEqual([p.id]);
+  expect(editor.matchChoices(child,p.id).map(x=>x.guid)).toEqual(['flag']);
+  editor.chooseDependencyParent(child,p.id);editor.chooseDependencyField(child,'flag');editor.addDependency(child);
+  editor.loadOptions(child);
+  const dep=http.expectOne(url+'/DependentOptions');
+  expect(dep.request.body.inputs).toEqual([{parameterId:p.id,value:{mode:'value',values:['false']}}]);
+  dep.flush({page:1,hasMore:false,options:[{value:'5',label:'پروژه'}]});
+  editor.setRuntimeMode(child,'value');editor.setRuntime(child,'5');
+  editor.setSource(p,'query');expect(editor.inputs[child.id]).toBeUndefined();
+  const root=designer+'/CustomQueries',revision={queryGuid:'q',revisionGuid:'v1',version:1,title:'وضعیت',created:'2026-12-01'};
+  editor.loadQueries();http.expectOne(r=>r.url===root+'/Catalog/catalog').flush({page:1,hasMore:false,items:[revision]});
+  editor.chooseQuery(p,'q');http.expectOne(r=>r.url===root+'/q/History').flush({page:1,hasMore:false,items:[revision]});
+  editor.chooseRevision(p,'v1');
+  const column=(ordinal:number,label:string,sqlType:number,maxLength:number)=>({ordinal,label,sqlType,maxLength,sqlTypeName:'type',precision:0,scale:0,nullable:false});
+  http.expectOne(url+'/QuerySourceColumns').flush({queryGuid:'q',revisionGuid:'v1',metadataVerified:true,executionAllowed:false,columns:[column(1,'وضعیت',104,1),column(2,'عدد',56,4),column(3,'عنوان',231,100)]});
+  expect(editor.queryValueChoices(p).map(c=>c.ordinal)).toEqual([1]);editor.chooseQueryValue(p,2);expect(p.querySource).toBeUndefined();
+  editor.chooseQueryValue(p,1);editor.chooseQueryDisplay(p,3);editor.loadOptions(p);
+  const q=http.expectOne(url+'/QueryOptions');
+  expect(q.request.body.source).toEqual({queryGuid:'q',revisionGuid:'v1',valueOrdinal:1,type:'boolean',displayOrdinal:3});
+  q.flush({page:1,hasMore:false,options:[{value:'true',label:'فعال'},{value:'false',label:'غیرفعال'}]});
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,'false');
+  expect(editor.inputs[p.id]?.value).toBe('false');expect(editor.optionLabel(p,'false')).toBe('غیرفعال');
+  editor.loadOptions(child);const next=http.expectOne(url+'/DependentOptions');
+  expect(next.request.body.inputs).toEqual([{parameterId:p.id,value:{mode:'value',values:['false']}}]);
+  next.flush({page:1,hasMore:false,options:[{value:'5',label:'پروژه'}]});
+  editor.setRuntimeMode(child,'value');editor.setRuntime(child,'5');
+  editor.name='وضعیت وابسته';editor.validate();const validation=http.expectOne(url+'/Validate');
+  expect(validation.request.body.document.parameters[0].querySource.type).toBe('boolean');validation.flush({valid:true,metadataVerified:true});
+  editor.save();const create=http.expectOne(url),document=create.request.body.document;
+  create.flush({guid:'boolean-profile',name:editor.name,designKind:'query',designGuid:'design',document,metadataVerified:false});
+  expect(editor.active?.guid).toBe('boolean-profile');expect(editor.parameters[0].querySource?.type).toBe('boolean');
+  fixture.destroy();http.verify();
+ });
  it('authors a pinned bound query using typed parent dropdowns and metadata-only samples',()=>{
   const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
   fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');

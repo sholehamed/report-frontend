@@ -43,7 +43,7 @@ export function validTargets(targets:unknown):targets is ParameterTarget[]{
 export function scalarControl(type:QueryParameterType,source:ParameterSource):string{
  return source==='manual'||source==='table'||source==='query'?'select':type==='integer'||type==='decimal'?'number':type;
 }
-export function supportsTableOptions(type:QueryParameterType){return ['integer','identifier','date'].includes(type);}
+export function supportsTableOptions(type:QueryParameterType){return ['integer','identifier','date','boolean'].includes(type);}
 export function validTableSource(source:unknown,type:QueryParameterType):source is ParameterTableSource{
  const s=source as ParameterTableSource|null;
  return !!s&&typeof s.tableGuid==='string'&&!!s.tableGuid&&typeof s.fieldGuid==='string'&&!!s.fieldGuid&&s.type===type&&supportsTableOptions(type)&&
