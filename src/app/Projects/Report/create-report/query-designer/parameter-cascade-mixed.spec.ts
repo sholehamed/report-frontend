@@ -41,9 +41,9 @@ describe('RPT-34E.4D2 mixed parameter graph',()=>{
   expect(cascadeOrder([{...q,queryBindings:Array.from({length:9},(_,i)=>({parentParameterId:'root',sqlParameter:'@p'+i}))},root])).toBeNull();
   expect(cascadeOrder([{...node('free'),queryBindings:q.queryBindings},root])).toBeNull();
  });
- it('supports scalar query parents independently of the table lookup type restriction',()=>{
+ it('supports text parents in both query and table lookup graphs',()=>{
   const root={...node('root'),type:'text' as const};
   expect(cascadeOrder([query('q','root'),root])?.map(x=>x.id)).toEqual(['root','q']);
-  expect(cascadeOrder([table('t','root'),root])).toBeNull();
+  expect(cascadeOrder([table('t','root'),root])?.map(x=>x.id)).toEqual(['root','t']);
  });
 });
