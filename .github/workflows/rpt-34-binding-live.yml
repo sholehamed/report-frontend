@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sholehamed/report-backend
-          ref: 83bb40fbb4f5457a6c715dfd08f780a418b975b1
+          ref: 5be4e3a926361b865d52fd4fae9a637f8d2c5bcd
           path: backend
           persist-credentials: false
       - name: Record paired revisions
