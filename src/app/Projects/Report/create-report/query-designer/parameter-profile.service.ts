@@ -14,12 +14,16 @@ export interface ParameterValue {mode:'value'|'null';values:string[]}
 export interface ParameterInput {parameterId:string;value:ParameterValue}
 export interface ParameterTableSource {tableGuid:string;fieldGuid:string;type:QueryParameterType;displayFieldGuid?:string|null}
 export interface ParameterQuerySource {queryGuid:string;revisionGuid:string;valueOrdinal:number;type:QueryParameterType;displayOrdinal?:number|null}
+export interface ParameterQueryBinding {parentParameterId:string;sqlParameter:string}
+export interface QueryLookupInputDeclaration {name:string;label:string;type:QueryParameterType;required:boolean}
+export interface QueryLookupInputCatalog {queryGuid:string;revisionGuid:string;inputs:QueryLookupInputDeclaration[];metadataVerified:false;executionAllowed:false}
+export interface QueryLookupInput {name:string;type:QueryParameterType;value:string|null}
 export interface ParameterQueryColumns {queryGuid:string;revisionGuid:string;columns:CustomQueryVerifiedColumn[];metadataVerified:true;executionAllowed:false}
 export interface ParameterLookupPage {page:number;hasMore:boolean;options:ParameterOption[]}
 export interface ParameterOption {value:string;label:string}
 export interface ParameterPresentation {label:string;control:string;order:number;group:string|null;help:string|null;visibility:ParameterVisibility}
 export interface ParameterDependency {parentParameterId:string;matchFieldGuid:string}
-export interface ParameterDefinition {id:string;key:string;type:QueryParameterType;cardinality:'single';required:boolean;presentation:ParameterPresentation;valueSource:ParameterSource;options:ParameterOption[];default:ParameterValue|null;bindings:ParameterBinding[];tableSource?:ParameterTableSource|null;dependencies?:ParameterDependency[]|null;querySource?:ParameterQuerySource|null}
+export interface ParameterDefinition {id:string;key:string;type:QueryParameterType;cardinality:'single';required:boolean;presentation:ParameterPresentation;valueSource:ParameterSource;options:ParameterOption[];default:ParameterValue|null;bindings:ParameterBinding[];tableSource?:ParameterTableSource|null;dependencies?:ParameterDependency[]|null;querySource?:ParameterQuerySource|null;queryBindings?:ParameterQueryBinding[]|null}
 export interface ParameterDocument {contractVersion:1;parameters:ParameterDefinition[]}
 export interface ParameterProfile {guid:string;name:string;designKind:ProfileDesignKind;designGuid:string;document:ParameterDocument;metadataVerified:false}
 export interface ProfilePage {page:number;hasMore:boolean;items:{guid:string;name:string}[]}
@@ -64,6 +68,8 @@ export class ParameterProfileService{
  savedOptions(profileGuid:string,parameterId:string,page=1,search?:string,inputs?:ParameterInput[]){return this.http.post<ParameterLookupPage>(this.url+'/SavedOptions',{profileGuid,parameterId,page,...(search?{search}:{}),...(inputs!==undefined?{inputs}:{})});}
  dependentOptions(designKind:ProfileDesignKind,designGuid:string,document:ParameterDocument,parameterId:string,inputs:ParameterInput[],page=1,search?:string){return this.http.post<ParameterLookupPage>(this.url+'/DependentOptions',{designKind,designGuid,document,parameterId,inputs,page,...(search?{search}:{})});}
  querySourceColumns(designKind:ProfileDesignKind,designGuid:string,queryGuid:string,revisionGuid:string){return this.http.post<ParameterQueryColumns>(this.url+'/QuerySourceColumns',{designKind,designGuid,queryGuid,revisionGuid});}
+ querySourceInputs(designKind:ProfileDesignKind,designGuid:string,queryGuid:string,revisionGuid:string){return this.http.post<QueryLookupInputCatalog>(this.url+'/QuerySourceInputs',{designKind,designGuid,queryGuid,revisionGuid});}
+ boundQuerySourceColumns(designKind:ProfileDesignKind,designGuid:string,queryGuid:string,revisionGuid:string,sampleInputs:QueryLookupInput[]){return this.http.post<ParameterQueryColumns>(this.url+'/BoundQuerySourceColumns',{designKind,designGuid,queryGuid,revisionGuid,sampleInputs});}
  queryOptions(designKind:ProfileDesignKind,designGuid:string,source:ParameterQuerySource,page=1,search?:string){return this.http.post<ParameterLookupPage>(this.url+'/QueryOptions',{designKind,designGuid,source,page,...(search?{search}:{})});}
  preview(profileGuid:string,inputs:ParameterInput[]){return this.http.post<ProfilePreview>(this.url+'/Preview',{profileGuid,inputs});}
 }
