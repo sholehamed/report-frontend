@@ -131,7 +131,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   },'دریافت فهرست منابع مقادیر ناموفق بود.');
  }
  private matchesField(p:ParameterDefinition,f:SemanticSourceField){
-  return f.available===true&&(p.type==='integer'?f.fieldType==='number':p.type==='identifier'?f.fieldType==='identifier':p.type==='date'&&f.fieldType==='date');
+  return f.available===true&&(p.type==='integer'?f.fieldType==='number':p.type==='identifier'?f.fieldType==='identifier':p.type==='boolean'?f.fieldType==='boolean':p.type==='date'&&f.fieldType==='date');
  }
  chooseLookupTable(p:ParameterDefinition,tableGuid:string|null){
   if(!this.canEdit||!this.tableOptionsEnabled||p.valueSource!=='table'||!this.lookupTablesReady)return;
@@ -290,7 +290,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  }
  queryValueChoices(p:ParameterDefinition){
   return (this.queryLookups[p.id]?.columns??[]).filter(col=>p.type==='integer'?[48,52,56,127].includes(col.sqlType):
-   p.type==='identifier'?col.sqlType===36:p.type==='date'&&col.sqlType===40);
+   p.type==='identifier'?col.sqlType===36:p.type==='boolean'?col.sqlType===104:p.type==='date'&&col.sqlType===40);
  }
  queryDisplayChoices(p:ParameterDefinition){
   const state=this.queryLookups[p.id];
