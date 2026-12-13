@@ -5,7 +5,7 @@ import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {Observable,Subscription} from 'rxjs';
-import {CustomQueryAuthorService,CustomQueryDraftItem,CustomQueryDraftPage,CustomQueryPreviewResult} from './custom-query-author.service';
+import {CustomQueryAuthorService,CustomQueryDraftItem,CustomQueryDraftPage,CustomQueryPreviewResult,QueryReportDesign,QueryReportDesignItem,QueryReportDesignPreview} from './custom-query-author.service';
 import {CustomQueryDraft,CustomQueryDraftSnapshot,CustomQueryParameter,QueryParameterType,QueryDraftAnalysis,QueryDraftDiagnostic,CustomQueryOutputColumn,CustomQueryOutputInspection,newQueryDraft,queryDraftErrors,saveQueryDraftRequest} from './custom-query-draft';
 
 @Component({selector:'app-custom-query-editor',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent],
@@ -14,6 +14,7 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  @Input({required:true}) catalogGuid='';
  @Input() catalogName='';
  @Input() previewEnabled=false;
+ @Input() designEnabled=false;
  @Output() close=new EventEmitter<void>();
  @ViewChild('sqlInput') sqlInput?:ElementRef<HTMLTextAreaElement>;
  @ViewChild('lineGutter') lineGutter?:ElementRef<HTMLDivElement>;
@@ -30,6 +31,12 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  previewResult:CustomQueryPreviewResult|null=null;
  previewValues:Record<string,string|null>={};
  previewRunning=false;
+ designName='';
+ designSelection:number[]=[];
+ designItems:QueryReportDesignItem[]=[];
+ designPage=1;designMore=false;designListOpen=false;
+ activeDesign:QueryReportDesign|null=null;
+ designPreview:QueryReportDesignPreview|null=null;
  private previewPending?:Subscription;
  readonly previewBooleanOptions=[{value:'true',label:'بله'},{value:'false',label:'خیر'}];
  private analyzedDocument='';
@@ -77,11 +84,11 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
    this.error='ساختار نسخه دریافتی معتبر نیست.';return;
   }
   this.snapshot=value;this.draft=this.copy(value.draft);this.historical=historical;this.outputInspection=null;
-  this.savedDocument=JSON.stringify(this.draft);this.resetPreview();this.changed();
+  this.savedDocument=JSON.stringify(this.draft);this.resetPreview();this.resetDesign();this.changed();
  }
  createNew(){this.confirmDiscard(()=>{
   this.snapshot=null;this.draft=newQueryDraft(this.catalogGuid);this.historical=false;this.outputInspection=null;
-  this.savedDocument=JSON.stringify(this.draft);this.changed();this.resetHistory();this.error='';this.notice='';
+  this.savedDocument=JSON.stringify(this.draft);this.resetPreview();this.resetDesign();this.changed();this.resetHistory();this.error='';this.notice='';
  });}
  open(item:CustomQueryDraftItem){this.confirmDiscard(()=>{
   this.run(this.api.read(item.queryGuid),value=>{this.useSnapshot(value,false);this.resetHistory();},'دریافت کوئری ناموفق بود.');
@@ -96,7 +103,7 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  openRevision(item:CustomQueryDraftItem){this.confirmDiscard(()=>{
   this.run(this.api.read(item.queryGuid,item.revisionGuid),value=>this.useSnapshot(value,true),'دریافت نسخه ناموفق بود.');
  });}
- changed(){this.analysis=null;this.analyzedDocument='';this.notice='';this.previewResult=null;}
+ changed(){this.analysis=null;this.analyzedDocument='';this.notice='';this.previewResult=null;this.designPreview=null;this.designSelection=[];}
  private resetPreview(){this.previewValues={};this.previewResult=null;}
  get previewParameters(){return (this.draft?.parameters??[]).filter(p=>p.source==='user');}
  get canPreview(){return this.previewEnabled&&!!this.snapshot&&!this.dirty&&!this.busy&&!this.discardAction&&
@@ -105,7 +112,7 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  isPreviewNull(p:CustomQueryParameter){return this.previewValues[p.name]==null;}
  setPreviewValue(p:CustomQueryParameter,value:string|null){
   if(this.busy||!this.previewEnabled)return;
-  this.previewValues[p.name]=value;this.previewResult=null;
+  this.previewValues[p.name]=value;this.previewResult=null;this.designPreview=null;this.designSelection=[];
  }
  previewPlaceholder(p:CustomQueryParameter){
   switch(p.type){case 'date':return 'yyyy-MM-dd';case 'datetime':return 'yyyy-MM-ddTHH:mm:ss';
@@ -114,7 +121,7 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  preview(){
   const snapshot=this.snapshot;
   if(!this.canPreview||!snapshot)return;
-  this.previewResult=null;this.error='';this.notice='';this.busy=true;this.previewRunning=true;
+  this.previewResult=null;this.designPreview=null;this.designSelection=[];this.error='';this.notice='';this.busy=true;this.previewRunning=true;
   const values:Record<string,string|null>={};
   for(const p of this.previewParameters)values[p.name]=this.previewValues[p.name]??null;
   this.previewPending=this.api.preview({queryGuid:snapshot.queryGuid,revisionGuid:snapshot.revisionGuid,values}).subscribe({
@@ -137,6 +144,79 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
   if(!this.previewRunning)return;
   this.previewPending?.unsubscribe();this.previewPending=undefined;
   this.previewRunning=false;this.busy=false;this.previewResult=null;this.notice='پیش‌نمایش لغو شد.';
+ }
+ private resetDesign(){
+  this.designName='';this.designSelection=[];this.designItems=[];this.designPage=1;this.designMore=false;this.designListOpen=false;
+  this.activeDesign=null;this.designPreview=null;
+ }
+ get canUseDesign(){return this.designEnabled&&this.canPreview;}
+ get canCreateDesign(){return this.canUseDesign&&!!this.previewResult&&this.designName.trim().length>0&&this.designName.trim().length<=256&&
+  this.designSelection.length>0&&this.designSelection.every(n=>this.previewResult!.columns.some(c=>c.ordinal===n));}
+ get selectedDesignColumns(){return this.designSelection.map(n=>this.previewResult?.columns.find(c=>c.ordinal===n)).filter(c=>c!==undefined);}
+ get activeDesignColumns(){return (this.activeDesign?.selectedOrdinals??[]).map(n=>this.activeDesign!.columns[n-1]);}
+ private designValues():Record<string,string|null>{
+  const values:Record<string,string|null>={};for(const p of this.previewParameters)values[p.name]=this.previewValues[p.name]??null;
+  return values;
+ }
+ toggleDesignColumn(ordinal:number,checked:boolean){
+  if(!this.canUseDesign||!this.previewResult?.columns.some(c=>c.ordinal===ordinal))return;
+  this.designSelection=checked?[...new Set([...this.designSelection,ordinal])]:this.designSelection.filter(n=>n!==ordinal);
+ }
+ selectAllDesignColumns(){
+  if(this.canUseDesign&&this.previewResult)this.designSelection=this.previewResult.columns.map(c=>c.ordinal);
+ }
+ clearDesignColumns(){if(this.canUseDesign)this.designSelection=[];}
+ moveDesignColumn(index:number,delta:number){
+  if(!this.canUseDesign)return;
+  const target=index+delta;
+  if(index<0||index>=this.designSelection.length||target<0||target>=this.designSelection.length)return;
+  const next=[...this.designSelection];[next[index],next[target]]=[next[target],next[index]];this.designSelection=next;
+ }
+ private validDesign(d:QueryReportDesign,expectedId?:string){
+  return !!d&&typeof d.guid==='string'&&!!d.guid&&(!expectedId||d.guid===expectedId)&&typeof d.name==='string'&&
+   d.queryGuid===this.snapshot?.queryGuid&&d.revisionGuid===this.snapshot?.revisionGuid&&d.sourceKind==='query'&&d.runtimeAvailable===false&&
+   Array.isArray(d.columns)&&d.columns.length>0&&d.columns.length<=64&&d.columns.every((c,i)=>c&&c.ordinal===i+1&&typeof c.label==='string'&&typeof c.sqlTypeName==='string')&&
+   Array.isArray(d.selectedOrdinals)&&d.selectedOrdinals.length>0&&new Set(d.selectedOrdinals).size===d.selectedOrdinals.length&&
+   d.selectedOrdinals.every(n=>Number.isInteger(n)&&n>=1&&n<=d.columns.length);
+ }
+ loadDesigns(page=1){
+  const s=this.snapshot;if(!this.designEnabled||!s||this.dirty||this.busy||this.discardAction||page<1)return;
+  this.run(this.api.listDesigns(s.queryGuid,s.revisionGuid,page),p=>{
+   if(!p||p.page!==page||typeof p.hasMore!=='boolean'||!Array.isArray(p.items)||p.items.some(x=>!x||typeof x.guid!=='string'||typeof x.name!=='string')){
+    this.error='ساختار فهرست طرح‌ها معتبر نیست.';return;
+   }
+   this.designItems=p.items;this.designPage=p.page;this.designMore=p.hasMore;this.designListOpen=true;
+  },'دریافت طرح‌های گزارش ناموفق بود.');
+ }
+ createDesign(){
+  const s=this.snapshot;if(!this.canCreateDesign||!s)return;
+  const selected=[...this.designSelection];
+  this.run(this.api.createDesign({name:this.designName.trim(),queryGuid:s.queryGuid,revisionGuid:s.revisionGuid,
+   selectedOrdinals:selected,values:this.designValues()}),d=>{
+   if(!this.validDesign(d)||JSON.stringify(d.selectedOrdinals)!==JSON.stringify(selected)){this.error='ساختار طرح دریافتی معتبر نیست.';return;}
+   this.activeDesign=d;this.designPreview=null;this.designName='';this.designSelection=[];
+   this.designListOpen=false;this.notice='طرح گزارش ذخیره شد.';
+  },'ذخیره طرح گزارش ناموفق بود؛ انتخاب ستون‌ها محفوظ است.');
+ }
+ openDesign(item:QueryReportDesignItem){
+  if(!this.canUseDesign)return;
+  this.activeDesign=null;this.designPreview=null;
+  this.run(this.api.readDesign(item.guid,this.designValues()),d=>{
+   if(!this.validDesign(d,item.guid)){this.error='ساختار طرح دریافتی معتبر نیست.';return;}
+   this.activeDesign=d;
+  },'بازخوانی طرح گزارش ناموفق بود.');
+ }
+ runDesignPreview(){
+  const d=this.activeDesign;if(!this.canUseDesign||!d||!this.validDesign(d))return;
+  this.designPreview=null;
+  this.run(this.api.previewDesign(d.guid,this.designValues()),p=>{
+   if(!p||!this.validDesign(p.design,d.guid)||JSON.stringify(p.design.selectedOrdinals)!==JSON.stringify(d.selectedOrdinals)||
+    p.previewLimit!==100||typeof p.hasMore!=='boolean'||!Array.isArray(p.rows)||p.rows.length>100||
+    p.rows.some(r=>!Array.isArray(r)||r.length!==d.selectedOrdinals.length||r.some(v=>v!==null&&typeof v!=='string'))){
+    this.error='ساختار پیش‌نمایش طرح معتبر نیست.';return;
+   }
+   this.activeDesign=p.design;this.designPreview=p;
+  },'پیش‌نمایش طرح گزارش ناموفق بود.');
  }
  sqlChanged(){this.outputInspection=null;this.changed();}
  outputLabel(column:CustomQueryOutputColumn){
