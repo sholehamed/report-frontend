@@ -124,7 +124,26 @@
          </div>
          <div><label>نسخه کوئری</label><app-dropdown [ValueMode]="true" [Options]="q.history" DataIdName="revisionGuid" OptionName="version" [Data]="q.revisionGuid" (DataValueChange)="chooseRevision(p,$event)" [ReadOnly]="locked" AriaLabel="نسخه کوئری" Placeholder="انتخاب نسخه"/></div>
          @if(q.version!==null){<small class="muted">نسخه ثابت: {{q.version}}</small>}
-         @if(q.revisionGuid&&!q.columns.length&&!busy){<button type="button" [disabled]="locked" (click)="chooseRevision(p,q.revisionGuid)">بازخوانی خروجی نسخه</button>}
+         @if(q.revisionGuid&&!q.columns.length&&!busy&&!q.declarations?.length){<button type="button" [disabled]="locked" (click)="chooseRevision(p,q.revisionGuid)">بازخوانی خروجی نسخه</button>}
+         @if(q.declarations?.length){
+          <section class="cascade-settings">
+           <strong>اتصال ورودی‌های کوئری</strong>
+           @if(!queryInputBindingsEnabled){<p class="error" role="alert">تعریف وابستگی در دسترس نیست.</p>}
+           @for(input of q.declarations??[];track input.name){
+            <div class="fields query-binding-row">
+             <div><label>{{input.label}} · {{typeLabel(input.type)}} {{input.required?'· الزامی':''}}</label>
+              <app-dropdown [ValueMode]="true" [Options]="queryParentChoices(p,input)" DataIdName="value" OptionName="label" [Data]="q.parents?.[input.name]??null" (DataValueChange)="chooseQueryParent(p,input.name,$event)" [ReadOnly]="locked||!queryInputBindingsEnabled" [AriaLabel]="'والد '+input.label" Placeholder="انتخاب پارامتر والد"/>
+             </div>
+             <div><label>مقدار نمونه برای بررسی خروجی</label>
+              <app-profile-scalar-input [type]="input.type" [value]="q.samples?.[input.name]??null" [disabled]="locked||!queryInputBindingsEnabled" [label]="'نمونه '+input.label" (valueChange)="setQuerySample(p,input.name,$event)"/>
+              @if(!input.required){<button type="button" [disabled]="locked||!queryInputBindingsEnabled" (click)="setQuerySample(p,input.name,null)">مقدار NULL</button>}
+             </div>
+            </div>
+           }
+           <small class="muted">مقادیر نمونه فقط برای بررسی ساختار خروجی هستند و در پروفایل ذخیره نمی‌شوند. هنگام اجرا، مقدار از والد انتخاب‌شده دریافت می‌شود.</small>
+           <button pButton type="button" class="inspect-bound-query" severity="secondary" [outlined]="true" [disabled]="!canInspectBoundQuery(p)" (click)="inspectBoundQuery(p)">بررسی خروجی با ورودی‌ها</button>
+          </section>
+         }
          @if(q.columns.length){
           <div class="fields">
            <div><label>ستون مقدار واقعی</label><app-dropdown [ValueMode]="true" [Options]="queryValueChoices(p)" DataIdName="ordinal" OptionName="label" [Data]="q.valueOrdinal" (DataValueChange)="chooseQueryValue(p,$event)" [ReadOnly]="locked" AriaLabel="ستون مقدار خروجی" Placeholder="انتخاب ستون"/></div>
@@ -134,7 +153,7 @@
           </div>
           @if(!queryValueChoices(p).length){<small class="muted">ستون خروجی سازگار با نوع پارامتر یافت نشد.</small>}
          }
-         <small class="muted">فقط نسخه‌های تأییدشده بدون ورودی کاربر یا دارای ورودی سیستمی پشتیبانی می‌شوند.</small>
+         <small class="muted">{{queryInputBindingsEnabled?'برای نسخه دارای ورودی کاربر، همه ورودی‌ها باید به پارامتر والد متصل شوند.':'فقط نسخه‌های تأییدشده بدون ورودی کاربر یا دارای ورودی سیستمی پشتیبانی می‌شوند.'}}</small>
         }
        }
       </div>
