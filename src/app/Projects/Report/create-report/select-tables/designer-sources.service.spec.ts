@@ -5,6 +5,8 @@ import {provideHttpClientTesting,HttpTestingController} from '@angular/common/ht
 import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {DesignerSourcesService} from './designer-sources.service';
+import {SelectTablesComponent} from './select-tables.component';
+import {provideNoopAnimations} from '@angular/platform-browser/animations';
 import {SemanticSourceService,SemanticSourceDescriptor} from '../query-designer/semantic-source.service';
 describe('Designer sources HTTP contract',()=>{
     const base='http://127.0.0.1:1006',catalog='catalog-id';
@@ -52,5 +54,85 @@ describe('RPT-30A semantic source descriptor',()=>{
   const rejected=expectAsync(result).toBeRejected();
   http.expectOne(root+'/SourceDescriptor/denied').flush({}, {status:400,statusText:'Bad Request'});
   await rejected;
+ });
+});
+
+describe('RPT-30B contextual source details in Chrome',()=>{
+ const base='http://127.0.0.1:1006',root=base+'/Report/Report/Designer';
+ const sources=[{guid:'s1',name:'آزمایش‌ها'},{guid:'s2',name:'نتایج'}];
+ const response:SemanticSourceDescriptor={contractVersion:1,guid:'s1',name:'آزمایش‌ها',kind:'view',fields:[
+  {guid:'f1',name:'شناسه',fieldType:'number',available:true,nullable:false},
+  {guid:'f2',name:'عنوان',fieldType:'text',available:true,nullable:true},
+  {guid:'f3',name:'فیلد قدیمی',fieldType:'other',available:false,nullable:null}]};
+ beforeEach(()=>TestBed.configureTestingModule({imports:[SelectTablesComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
+ async function setup(){
+  const fixture=TestBed.createComponent(SelectTablesComponent),http=TestBed.inject(HttpTestingController);
+  fixture.detectChanges(false);
+  http.expectOne(root+'/Catalogs').flush([{guid:'c',name:'اطلاعات'}]);
+  await Promise.resolve();
+  http.expectOne(root+'/Sources/c').flush(sources);
+  await fixture.whenStable();fixture.detectChanges(false);
+  return {fixture,http,host:fixture.nativeElement as HTMLElement};
+ }
+ it('loads fields only on demand and keeps the existing add action independent',async()=>{
+  const {fixture,http,host}=await setup();
+  http.expectNone(r=>r.url.includes('/SourceDescriptor/'));
+  const detailButton=host.querySelector<HTMLButtonElement>('.source-detail-toggle')!;
+  expect(detailButton.textContent).toContain('فیلدها');
+  expect(detailButton.getAttribute('aria-expanded')).toBe('false');
+  detailButton.click();fixture.detectChanges(false);
+  expect(fixture.componentInstance.rootDialog).toBeFalse();
+  expect(detailButton.getAttribute('aria-expanded')).toBe('true');
+  expect(host.querySelector('.source-details [role="status"]')).not.toBeNull();
+  http.expectOne(root+'/SourceDescriptor/s1').flush(response);
+  fixture.detectChanges(false);
+  const panel=host.querySelector('.source-details')!;
+  expect(panel.textContent).toContain('نمای اطلاعاتی');
+  expect(panel.textContent).toContain('عددی');
+  expect(panel.textContent).toContain('پذیرش مقدار خالی');
+  expect(panel.textContent).toContain('در منبع موجود نیست');
+  expect(panel.querySelectorAll('.detail-field').length).toBe(3);
+  const search=panel.querySelector<HTMLInputElement>('input')!;
+  await fixture.whenStable();
+  search.value='عنوان';search.dispatchEvent(new Event('input'));
+  fixture.detectChanges(false);
+  expect(panel.querySelectorAll('.detail-field').length).toBe(1);
+  expect(panel.querySelector('.detail-field')?.textContent).toContain('عنوان');
+  const add=host.querySelector<HTMLButtonElement>('.source-row')!;
+  fixture.componentRef.setInput('locked',true);fixture.detectChanges(false);
+  expect(add.disabled).toBeTrue();expect(detailButton.disabled).toBeFalse();
+  fixture.componentRef.setInput('locked',false);fixture.detectChanges(false);
+  add.click();
+  expect(fixture.componentInstance.rootDialog).toBeTrue();
+  expect(fixture.componentInstance.target?.guid).toBe('s1');
+  expect(fixture.componentInstance.detailSource).toBeNull();
+  http.expectNone(r=>r.url.includes('/SourceDescriptor/'));
+  fixture.destroy();http.verify();
+ });
+ it('cancels stale details, retries safe failures and rejects mismatched payloads',async()=>{
+  const {fixture,http,host}=await setup();
+  const buttons=host.querySelectorAll<HTMLButtonElement>('.source-detail-toggle');
+  buttons[0].click();fixture.detectChanges(false);
+  const stale=http.expectOne(root+'/SourceDescriptor/s1');
+  buttons[1].click();fixture.detectChanges(false);
+  expect(stale.cancelled).toBeTrue();
+  http.expectOne(root+'/SourceDescriptor/s2').flush({message:'dbo.PrivateTable'}, {status:500,statusText:'Failure'});
+  fixture.detectChanges(false);
+  expect(host.querySelector('.source-details [role="alert"]')?.textContent).toContain('ناموفق');
+  expect(host.textContent).not.toContain('dbo.PrivateTable');
+  host.querySelector<HTMLButtonElement>('.detail-retry')!.click();
+  http.expectOne(root+'/SourceDescriptor/s2').flush(response);
+  fixture.detectChanges(false);
+  expect(host.querySelector('.source-details [role="alert"]')?.textContent).toContain('معتبر نیست');
+  expect(host.querySelectorAll('.detail-field').length).toBe(0);
+  host.querySelector<HTMLButtonElement>('.detail-retry')!.click();
+  const pending=http.expectOne(root+'/SourceDescriptor/s2');
+  buttons[1].click();fixture.detectChanges(false);
+  expect(pending.cancelled).toBeTrue();
+  expect(host.querySelector('.source-details')).toBeNull();
+  buttons[0].click();fixture.detectChanges(false);
+  const onDestroy=http.expectOne(root+'/SourceDescriptor/s1');
+  fixture.destroy();expect(onDestroy.cancelled).toBeTrue();
+  http.verify();
  });
 });
