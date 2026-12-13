@@ -18,6 +18,7 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  @Input() designEnabled=false;
  @Input() parametersEnabled=false;
  @Input() tableOptionsEnabled=false;
+ @Input() cascadesEnabled=false;
  parameterDesign:QueryReportDesign|null=null;
  openParameters(){if(this.parametersEnabled&&this.canUseDesign&&this.activeDesign)this.parameterDesign=this.activeDesign;}
  closeParameters(){this.parameterDesign=null;}
