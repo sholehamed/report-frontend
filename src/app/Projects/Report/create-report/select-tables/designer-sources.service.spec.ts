@@ -1025,6 +1025,34 @@ describe('RPT-33C1 parameter designer in Chrome',()=>{
   expect(editor.canPreview).toBeFalse();editor.loadOptions(editor.parameters[0]);http.expectNone(url+'/SavedOptions');
   fixture.destroy();http.verify();
  });
+ it('uses a saved query-backed parameter as a table cascade parent and clears its descendant',()=>{
+  const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');
+  fixture.componentRef.setInput('queryOptionsEnabled',true);fixture.componentRef.setInput('tableOptionsEnabled',true);
+  fixture.componentRef.setInput('cascadesEnabled',true);fixture.detectChanges(false);
+  http.expectOne(url+'/Targets').flush({designKind:'query',designGuid:'design',targets:targets.slice(0,2),metadataVerified:false});
+  const presentation={label:'منبع',control:'select',order:0,group:null,help:null,visibility:'visible'};
+  const parent={id:'parent',key:'parent',type:'integer',cardinality:'single',required:true,presentation,valueSource:'query',
+   options:[],default:null,bindings:[targets[0].binding],querySource:{queryGuid:'q',revisionGuid:'v1',valueOrdinal:1,type:'integer'}};
+  const child={id:'child',key:'child',type:'integer',cardinality:'single',required:true,presentation:{...presentation,order:1},
+   valueSource:'table',options:[],default:null,bindings:[targets[1].binding],
+   tableSource:{tableGuid:'t',fieldGuid:'id',type:'integer'},dependencies:[{parentParameterId:'parent',matchFieldGuid:'parentId'}]};
+  const profile={guid:'mixed',name:'ترکیبی',designKind:'query',designGuid:'design',document:{contractVersion:1,parameters:[child,parent]},metadataVerified:false};
+  editor.loadProfiles();http.expectOne(url+'/List').flush({page:1,hasMore:false,items:[{guid:profile.guid,name:profile.name}]});
+  editor.open(profile.guid);http.expectOne(url+'/Open').flush(profile);
+  expect(editor.runtimeParameters.map(p=>p.id)).toEqual(['parent','child']);
+  const p=editor.parameters.find(x=>x.id==='parent')!,c=editor.parameters.find(x=>x.id==='child')!;
+  editor.loadOptions(p);http.expectOne(url+'/SavedOptions').flush({page:1,hasMore:false,options:[{value:'0',label:'صفر'},{value:'1',label:'یک'}]});
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,'0');editor.loadOptions(c);
+  const dependent=http.expectOne(url+'/SavedOptions');
+  expect(dependent.request.body).toEqual({profileGuid:'mixed',parameterId:'child',page:1,inputs:[{parameterId:'parent',value:{mode:'value',values:['0']}}]});
+  dependent.flush({page:1,hasMore:false,options:[{value:'5',label:'فرزند'}]});
+  editor.setRuntimeMode(c,'value');editor.setRuntime(c,'5');expect(editor.canPreview).toBeTrue();
+  editor.setRuntime(p,'1');expect(editor.inputs[c.id]).toBeUndefined();expect(editor.currentOptions(c)).toEqual([]);
+  fixture.componentRef.setInput('queryOptionsEnabled',false);fixture.detectChanges(false);
+  editor.loadOptions(c);http.expectNone(url+'/SavedOptions');expect(editor.canPreview).toBeFalse();
+  fixture.destroy();http.verify();
+ });
  it('uses the existing Persian date component and keeps the selected day at the ISO transport boundary',async()=>{
   const fixture=TestBed.createComponent(ProfileScalarInputComponent);
   fixture.componentRef.setInput('type','date');fixture.componentRef.setInput('value','2026-03-21');
