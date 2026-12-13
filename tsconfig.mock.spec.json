@@ -16,6 +16,7 @@
         "src/app/Projects/Report/create-report/export/report-export.spec.ts",
         "src/app/Projects/Report/source-relations/join-condition.spec.ts",
         "src/app/Projects/Report/create-report/query-designer/diagram-layout.spec.ts",
-        "src/app/Projects/Report/create-report/query-designer/related-selection.spec.ts"
+        "src/app/Projects/Report/create-report/query-designer/related-selection.spec.ts",
+        "src/app/Projects/Report/create-report/report-viewer/rpt29-live.spec.ts"
     ]
 }
