@@ -16,7 +16,8 @@ export interface ParameterTableSource {tableGuid:string;fieldGuid:string;type:Qu
 export interface ParameterLookupPage {page:number;hasMore:boolean;options:ParameterOption[]}
 export interface ParameterOption {value:string;label:string}
 export interface ParameterPresentation {label:string;control:string;order:number;group:string|null;help:string|null;visibility:ParameterVisibility}
-export interface ParameterDefinition {id:string;key:string;type:QueryParameterType;cardinality:'single';required:boolean;presentation:ParameterPresentation;valueSource:ParameterSource;options:ParameterOption[];default:ParameterValue|null;bindings:ParameterBinding[];tableSource?:ParameterTableSource|null}
+export interface ParameterDependency {parentParameterId:string;matchFieldGuid:string}
+export interface ParameterDefinition {id:string;key:string;type:QueryParameterType;cardinality:'single';required:boolean;presentation:ParameterPresentation;valueSource:ParameterSource;options:ParameterOption[];default:ParameterValue|null;bindings:ParameterBinding[];tableSource?:ParameterTableSource|null;dependencies?:ParameterDependency[]|null}
 export interface ParameterDocument {contractVersion:1;parameters:ParameterDefinition[]}
 export interface ParameterProfile {guid:string;name:string;designKind:ProfileDesignKind;designGuid:string;document:ParameterDocument;metadataVerified:false}
 export interface ProfilePage {page:number;hasMore:boolean;items:{guid:string;name:string}[]}
@@ -52,6 +53,7 @@ export class ParameterProfileService{
  list(designKind:ProfileDesignKind,designGuid:string,page=1){return this.http.post<ProfilePage>(this.url+'/List',{designKind,designGuid,page});}
  open(profileGuid:string){return this.http.post<ParameterProfile>(this.url+'/Open',{profileGuid});}
  options(designKind:ProfileDesignKind,designGuid:string,source:ParameterTableSource,page=1,search?:string){return this.http.post<ParameterLookupPage>(this.url+'/Options',{designKind,designGuid,source,page,...(search?{search}:{})});}
- savedOptions(profileGuid:string,parameterId:string,page=1,search?:string){return this.http.post<ParameterLookupPage>(this.url+'/SavedOptions',{profileGuid,parameterId,page,...(search?{search}:{})});}
+ savedOptions(profileGuid:string,parameterId:string,page=1,search?:string,inputs?:ParameterInput[]){return this.http.post<ParameterLookupPage>(this.url+'/SavedOptions',{profileGuid,parameterId,page,...(search?{search}:{}),...(inputs!==undefined?{inputs}:{})});}
+ dependentOptions(designKind:ProfileDesignKind,designGuid:string,document:ParameterDocument,parameterId:string,inputs:ParameterInput[],page=1,search?:string){return this.http.post<ParameterLookupPage>(this.url+'/DependentOptions',{designKind,designGuid,document,parameterId,inputs,page,...(search?{search}:{})});}
  preview(profileGuid:string,inputs:ParameterInput[]){return this.http.post<ProfilePreview>(this.url+'/Preview',{profileGuid,inputs});}
 }

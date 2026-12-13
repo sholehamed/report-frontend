@@ -70,21 +70,40 @@
          }
         }@else{<small class="muted">منبع جدول از تعریف ثابت پروفایل خوانده می‌شود و قابل تغییر نیست. {{p.tableSource?.displayFieldGuid?'ستون عنوان نمایشی مستقل است.':'عنوان و مقدار از یک ستون دریافت می‌شوند.'}}</small>}
         @if(p.tableSource){
+         @if(cascadeAvailable||hasDependencies(p)){
+          <section class="cascade-settings">
+           <strong>وابستگی به پارامترهای دیگر</strong>
+           @if(!cascadeAvailable){<p class="error" role="alert">پارامترهای وابسته در دسترس نیستند.</p>}
+           @for(edge of p.dependencies??[];track edge.parentParameterId){
+            <div class="target-row cascade-edge"><span>{{parentLabel(edge.parentParameterId)}} ← {{matchLabel(p,edge.matchFieldGuid)}}</span>
+             @if(!active){<button type="button" [disabled]="locked||!cascadeAvailable" (click)="removeDependency(p,edge.parentParameterId)">حذف وابستگی</button>}
+            </div>
+           }
+           @if(!active&&cascadeAvailable&&(p.dependencies?.length??0)<8){
+            <div class="fields">
+             <div><label>پارامتر والد</label><app-dropdown [ValueMode]="true" [Options]="parentChoices(p)" DataIdName="value" OptionName="label" [Data]="dependencyParent[p.id]??null" (DataValueChange)="chooseDependencyParent(p,$event)" [ReadOnly]="locked" AriaLabel="پارامتر والد" Placeholder="انتخاب والد"/></div>
+             <div><label>ستون ارتباطی</label><app-dropdown [ValueMode]="true" [Options]="matchChoices(p,dependencyParent[p.id])" DataIdName="guid" OptionName="name" [Data]="dependencyField[p.id]??null" (DataValueChange)="chooseDependencyField(p,$event)" [ReadOnly]="locked||!dependencyParent[p.id]" AriaLabel="ستون ارتباطی" Placeholder="انتخاب ستون"/></div>
+            </div>
+            <button type="button" class="add-dependency" [disabled]="locked||!dependencyParent[p.id]||!dependencyField[p.id]" (click)="addDependency(p)">افزودن وابستگی</button>
+           }
+           @if(hasDependencies(p)){<small class="muted">همه شرط‌های والد هم‌زمان اعمال می‌شوند؛ مقدار پیش‌فرض غیر NULL برای فرزند مجاز نیست.</small>}
+          </section>
+         }
          <div class="lookup-search">
           <label [attr.for]="'lookup-search-'+p.id">جستجوی گزینه‌ها</label>
           <div class="actions">
            <input pInputText class="lookup-search-input" [id]="'lookup-search-'+p.id" [ngModel]="lookupState(p)?.search??''" (ngModelChange)="setLookupSearch(p,$event)" (keydown.enter)="$event.preventDefault();loadOptions(p)" [readonly]="busy||confirmDiscard" maxlength="128" [placeholder]="p.type==='date'&&!p.tableSource.displayFieldGuid?'جستجوی تاریخ میلادی (YYYY-MM-DD)':'بخشی از عنوان نمایشی'"/>
-           <button pButton type="button" class="lookup-search-submit" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard" (click)="loadOptions(p)">جستجو</button>
+           <button pButton type="button" class="lookup-search-submit" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||!canLoadOptions(p)" (click)="loadOptions(p)">جستجو</button>
            <button type="button" class="lookup-search-clear" [disabled]="busy||confirmDiscard||!lookupState(p)?.search" (click)="clearLookupSearch(p)">پاک کردن</button>
           </div>
           <small class="muted">جستجو در همه گزینه‌های مجاز انجام می‌شود، نه فقط صفحه جاری.</small>
          </div>
          <div class="actions">
-          <button pButton type="button" class="load-table-options" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard" (click)="loadOptions(p)">دریافت گزینه‌ها</button>
+          <button pButton type="button" class="load-table-options" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||!canLoadOptions(p)" (click)="loadOptions(p)">دریافت گزینه‌ها</button>
           @if(lookupState(p);as pageState){
-           <button type="button" class="lookup-prev" [disabled]="busy||confirmDiscard||pageState.page<=1" (click)="loadOptions(p,pageState.page-1)">قبلی</button>
+           <button type="button" class="lookup-prev" [disabled]="busy||confirmDiscard||!canLoadOptions(p)||pageState.page<=1" (click)="loadOptions(p,pageState.page-1)">قبلی</button>
            <small>صفحه {{pageState.page}}</small>
-           <button type="button" class="lookup-next" [disabled]="busy||confirmDiscard||!pageState.loaded||!pageState.hasMore||pageState.page>=10000" (click)="loadOptions(p,pageState.page+1)">بعدی</button>
+           <button type="button" class="lookup-next" [disabled]="busy||confirmDiscard||!canLoadOptions(p)||!pageState.loaded||!pageState.hasMore||pageState.page>=10000" (click)="loadOptions(p,pageState.page+1)">بعدی</button>
            @if(pageState.loaded){<small>{{pageState.options.length}} گزینه</small>}
           }
          </div>
@@ -104,7 +123,7 @@
       <div class="fields"><div><label>مقدار پیش‌فرض</label><app-dropdown [ValueMode]="true" [Options]="modes(p,true)" DataIdName="value" OptionName="label" [Data]="defaultMode(p)" (DataValueChange)="setDefaultMode(p,$event)" [ReadOnly]="locked" AriaLabel="حالت پیش‌فرض"/></div>
        @if(defaultMode(p)==='value'){<div><label>مقدار پیش‌فرض</label>
         @if(p.valueSource==='table'&&selectedOutsidePage(p,p.default?.values?.[0])){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,p.default!.values[0])}}</bdi> (خارج از صفحه جاری؛ آخرین عنوان دریافتی یا مقدار ذخیره‌شده)</small>}
-        <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="p.valueSource==='table'&&selectedOutsidePage(p,p.default?.values?.[0])?null:p.default?.values?.[0]??null" [disabled]="locked||(p.valueSource==='table'&&(!tableOptionsEnabled||!lookupState(p)?.loaded))" (valueChange)="setDefault(p,$event)"/></div>}
+        <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="p.valueSource==='table'&&selectedOutsidePage(p,p.default?.values?.[0])?null:p.default?.values?.[0]??null" [disabled]="locked||(p.valueSource==='table'&&(!canLoadOptions(p)||!lookupState(p)?.loaded))" (valueChange)="setDefault(p,$event)"/></div>}
       </div>
      }@else{<small class="muted">شناسه سازمان از سمت سرور تأمین می‌شود.</small>}
     </section>
@@ -113,8 +132,8 @@
   @if(parameters.length){
    <p-panel header="مقادیر نمونه و پیش‌نمایش">
     <small class="muted">این مقادیر اجرایی ذخیره نمی‌شوند. پیش‌فرض‌ها فقط در تعریف پروفایل ثبت می‌شوند.</small>
-    @for(p of parameters;track p.id){
-     <div class="runtime-row"><div><strong>{{p.presentation.label}}</strong><small>{{p.presentation.help}}</small></div>
+    @for(p of runtimeParameters;track p.id){
+     <div class="runtime-row"><div><strong>{{p.presentation.label}}</strong><small>{{p.presentation.help}}</small>@if(hasDependencies(p)){<small class="muted">ابتدا والدها را انتخاب کنید و گزینه‌ها را دریافت کنید.</small>}</div>
       @if(p.presentation.visibility==='visible'&&p.valueSource!=='organization'){
        <app-dropdown [ValueMode]="true" [Options]="modes(p)" DataIdName="value" OptionName="label" [Data]="runtimeMode(p)" (DataValueChange)="setRuntimeMode(p,$event)" [ReadOnly]="busy||confirmDiscard" [AriaLabel]="p.presentation.label+' حالت مقدار'"/>
        @if(runtimeMode(p)==='value'){<div>

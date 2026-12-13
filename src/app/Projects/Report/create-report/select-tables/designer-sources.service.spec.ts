@@ -865,6 +865,90 @@ describe('RPT-33C1 parameter designer in Chrome',()=>{
   expect(editor.currentOptions(p)).toEqual([{value:'2026-03-21',label:'نوروز'}]);
   fixture.destroy();http.verify();
  });
+ it('authors multi-level dependencies, sends only ancestor inputs and resets all descendants on parent change',async()=>{
+  const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');
+  fixture.componentRef.setInput('tableOptionsEnabled',true);
+  const ts=['region','area','lab','other'].map((name,i)=>({...targets[0],label:name,
+    binding:{...targets[0].binding,sqlParameter:'@'+name}}));
+  fixture.detectChanges(false);
+  http.expectOne(url+'/Targets').flush({designKind:'query',designGuid:'design',targets:ts,metadataVerified:false});
+  // Reverse presentation order; runtime order must respect dependencies.
+  for(const t of [...ts].reverse())editor.add(t);
+  const [other,lab,area,region]=editor.parameters;
+  editor.setRuntimeMode(region,'value');editor.setRuntime(region,'0');
+  editor.setRuntimeMode(other,'value');editor.setRuntime(other,'77');
+  editor.setSource(area,'table');editor.setSource(lab,'table');
+  editor.loadLookupTables();const designer=base+'/Report/Report/Designer';
+  http.expectOne(designer+'/Sources/catalog').flush([{guid:'t',name:'مناطق'}]);
+  for(const p of [area,lab]){
+   editor.chooseLookupTable(p,'t');
+   http.expectOne(designer+'/SourceDescriptor/t').flush({contractVersion:1,guid:'t',name:'مناطق',kind:'table',fields:[
+    {guid:'id',name:'شناسه',fieldType:'number',available:true,nullable:false},
+    {guid:'parent',name:'والد',fieldType:'number',available:true,nullable:false},
+    {guid:'region',name:'منطقه',fieldType:'number',available:true,nullable:false},
+    {guid:'denied',name:'غیرمجاز',fieldType:'number',available:false,nullable:false}]});
+   editor.chooseLookupField(p,'id');
+  }
+  editor.chooseDependencyParent(area,region.id);editor.chooseDependencyField(area,'parent');editor.addDependency(area);
+  expect(area.dependencies).toBeUndefined();
+  fixture.componentRef.setInput('cascadesEnabled',true);fixture.detectChanges(false);
+  function edge(child:typeof area,parent:typeof area,field:string){
+   editor.chooseDependencyParent(child,parent.id);editor.chooseDependencyField(child,field);editor.addDependency(child);
+  }
+  edge(area,region,'parent');edge(lab,area,'parent');edge(lab,region,'region');
+  expect(area.dependencies?.length).toBe(1);expect(lab.dependencies?.length).toBe(2);
+  expect(editor.parentChoices(area).some(p=>p.value===lab.id)).toBeFalse();
+  expect(editor.matchChoices(lab,other.id).map(f=>f.guid)).toEqual([]);
+  expect(editor.modes(area,true).some(m=>m.value==='value')).toBeFalse();
+  expect(editor.runtimeParameters.map(p=>p.id)).toEqual([other.id,region.id,area.id,lab.id]);
+  fixture.detectChanges(false);await fixture.whenStable();
+  expect(fixture.nativeElement.querySelectorAll('.cascade-edge').length).toBe(3);
+  editor.loadOptions(area);
+  const areaReq=http.expectOne(url+'/DependentOptions');
+  expect(areaReq.request.body.parameterId).toBe(area.id);
+  expect(areaReq.request.body.inputs).toEqual([{parameterId:region.id,value:{mode:'value',values:['0']}}]);
+  areaReq.flush({page:1,hasMore:false,options:[{value:'5',label:'شهرستان'}]});
+  editor.setRuntimeMode(area,'value');editor.setRuntime(area,'5');
+  editor.setLookupSearch(lab,'آزمایشگاه');editor.loadOptions(lab);
+  const labReq=http.expectOne(url+'/DependentOptions');
+  expect(labReq.request.body.inputs.map((i:any)=>i.parameterId).sort()).toEqual([area.id,region.id].sort());
+  expect(labReq.request.body.search).toBe('آزمایشگاه');
+  labReq.flush({page:1,hasMore:true,options:[{value:'105',label:'آزمایشگاه'}]});
+  editor.setRuntimeMode(lab,'value');editor.setRuntime(lab,'105');
+  editor.name='وابسته';editor.changed();editor.validate();
+  const valid=http.expectOne(url+'/Validate');valid.flush({valid:true,metadataVerified:true});
+  expect(editor.canSave).toBeTrue();
+  editor.setRuntime(region,'1');
+  expect(editor.inputs[area.id]).toBeUndefined();expect(editor.inputs[lab.id]).toBeUndefined();
+  expect(editor.inputs[other.id]?.value).toBe('77');
+  expect(editor.currentOptions(area)).toEqual([]);expect(editor.currentOptions(lab)).toEqual([]);
+  expect(editor.lookupState(lab)?.search).toBe('');expect(editor.canSave).toBeFalse();
+  editor.loadOptions(area);http.expectOne(url+'/DependentOptions').flush({page:1,hasMore:false,options:[{value:'6',label:'ناحیه'}]});
+  editor.setRuntimeMode(area,'value');editor.setRuntime(area,'6');
+  editor.loadOptions(lab);http.expectOne(url+'/DependentOptions').flush({page:1,hasMore:false,options:[{value:'100',label:'آزمایشگاه'}]});
+  editor.setRuntimeMode(lab,'value');editor.setRuntime(lab,'100');
+  editor.validate();http.expectOne(url+'/Validate').flush({valid:true,metadataVerified:true});editor.save();
+  const create=http.expectOne(url),document=create.request.body.document;
+  expect(document.parameters.find((p:any)=>p.id===lab.id).dependencies.length).toBe(2);
+  const profile={guid:'cascade',name:editor.name,designKind:'query',designGuid:'design',document,metadataVerified:false};
+  create.flush(profile);
+  const savedRegion=editor.parameters.find(p=>p.id===region.id)!,savedArea=editor.parameters.find(p=>p.id===area.id)!;
+  editor.loadOptions(savedArea);
+  const empty=http.expectOne(url+'/SavedOptions');expect(empty.request.body).toEqual({profileGuid:'cascade',parameterId:area.id,page:1,inputs:[]});
+  empty.flush({page:1,hasMore:false,options:[]});
+  editor.setRuntimeMode(savedRegion,'value');editor.setRuntime(savedRegion,'0');editor.loadOptions(savedArea);
+  const saved=http.expectOne(url+'/SavedOptions');expect(saved.request.body.inputs[0].value.values).toEqual(['0']);
+  editor.cancel();expect(saved.cancelled).toBeTrue();
+  editor.removeDependency(savedArea,savedRegion.id);expect(savedArea.dependencies?.length).toBe(1);
+  editor.loadProfiles();http.expectOne(url+'/List').flush({page:1,hasMore:false,items:[{guid:'cascade',name:profile.name}]});
+  editor.open('cascade');http.expectOne(url+'/Open').flush(profile);
+  expect(editor.inputs).toEqual({});
+  fixture.componentRef.setInput('cascadesEnabled',false);fixture.detectChanges(false);
+  editor.loadOptions(editor.parameters.find(p=>p.id===area.id)!);http.expectNone(url+'/SavedOptions');
+  expect(editor.canPreview).toBeFalse();
+  fixture.destroy();http.verify();
+ });
  it('uses the existing Persian date component and keeps the selected day at the ISO transport boundary',async()=>{
   const fixture=TestBed.createComponent(ProfileScalarInputComponent);
   fixture.componentRef.setInput('type','date');fixture.componentRef.setInput('value','2026-03-21');
