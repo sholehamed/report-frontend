@@ -40,7 +40,7 @@
       <label for="query-sql">متن SQL</label>
       <div class="sql-editor" dir="ltr">
        <div #lineGutter class="line-gutter" aria-hidden="true">@for(line of lines;track line){<div>{{line}}</div>}</div>
-       <textarea #sqlInput id="query-sql" [(ngModel)]="d.sql" (ngModelChange)="changed()" (scroll)="syncScroll()" [readonly]="busy||historical||!!discardAction" maxlength="32000" spellcheck="false" wrap="off" placeholder="SELECT ..."></textarea>
+       <textarea #sqlInput id="query-sql" [(ngModel)]="d.sql" (ngModelChange)="sqlChanged()" (scroll)="syncScroll()" [readonly]="busy||historical||!!discardAction" maxlength="32000" spellcheck="false" wrap="off" placeholder="SELECT ..."></textarea>
       </div>
       <small class="muted">{{d.sql.length}} / 32000 کاراکتر · فقط تحلیل ساختار، بدون اجرای SQL</small>
      </div>
@@ -58,6 +58,38 @@
        </div>
       }@empty{<p class="muted">هنوز پارامتری تعریف نشده است.</p>}
       <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||historical||!!discardAction||d.parameters.length>=100" (click)="addParameter()">افزودن پارامتر</button>
+     </div>
+    </p-panel>
+    <p-panel header="ستون‌های خروجی">
+     <div class="editor-form output-inspection">
+      <small class="muted">شناسایی از ساختار SQL؛ نوع واقعی، وجود ستون و دسترسی هنوز از دیتابیس تأیید نشده‌اند.</small>
+      @if(!historical){<button pButton type="button" class="inspect-output" severity="secondary" [outlined]="true" [disabled]="busy||!!discardAction||!d.sql.trim()" (click)="analyze()">شناسایی ستون‌ها</button>}
+      @if(outputInspection?.complete){
+       <div class="output-column-list">
+        @for(column of outputInspection!.columns;track column.ordinal){
+         <div class="output-column">
+          <div><small>ستون {{column.ordinal}}</small><strong dir="ltr">{{column.name}}</strong><small>نوع پیشنهادی: {{outputType(column.typeHint)}}</small></div>
+          <label>عنوان نمایشی<input pInputText class="output-label" [ngModel]="outputLabel(column)" (ngModelChange)="setOutputLabel(column,$event)" [readonly]="busy||historical||!!discardAction" maxlength="256" placeholder="عنوان فارسی"/></label>
+         </div>
+        }
+       </div>
+      }@else if(outputInspection){
+       @for(issue of outputInspection.diagnostics;track $index){
+        <div class="diagnostic"><span>{{diagnosticLabel(issue.code)}}</span>@if(issue.line){<button type="button" (click)="jump(issue)">خط {{issue.line}}</button>}</div>
+       }
+      }@else{
+       <p class="muted">{{historical?'عنوان‌های ذخیره‌شده در این نسخه':'برای مشاهده ستون‌های فعلی، شناسایی ستون‌ها را انتخاب کنید.'}}</p>
+       @for(label of d.outputLabels??[];track label.ordinal){
+        <div class="output-column"><div><strong dir="ltr">{{label.name}}</strong><small>ستون {{label.ordinal}}</small></div><div>{{label.label}}</div></div>
+       }
+      }
+      @if(staleOutputLabels.length){
+       <div class="local-errors"><strong>عنوان‌های بدون ستون منطبق</strong>
+        @for(label of staleOutputLabels;track $index){
+         <div class="diagnostic"><span>{{label.label}} — <bdi>{{label.name}}</bdi></span><button type="button" class="remove-stale-output" [disabled]="busy||historical||!!discardAction" (click)="removeOutputLabel(label.ordinal,label.name)">حذف عنوان قدیمی</button></div>
+        }
+       </div>
+      }
      </div>
     </p-panel>
     <p-panel header="بررسی ساختار و ذخیره">

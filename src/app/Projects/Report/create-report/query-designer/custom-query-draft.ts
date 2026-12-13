@@ -1,9 +1,12 @@
 export const queryParameterTypes=['text','integer','decimal','boolean','date','datetime','identifier'] as const;
 export type QueryParameterType=typeof queryParameterTypes[number];
 export interface CustomQueryParameter {name:string;label:string;type:QueryParameterType;required:boolean;source:'user'|'system'}
-export interface CustomQueryDraft {contractVersion:1;catalogGuid:string;title:string;sql:string;parameters:CustomQueryParameter[]}
+export interface CustomQueryOutputLabel {ordinal:number;name:string;label:string}
+export interface CustomQueryOutputColumn {ordinal:number;name:string;typeHint:string}
+export interface CustomQueryOutputInspection {complete:boolean;columns:CustomQueryOutputColumn[];diagnostics:QueryDraftDiagnostic[];metadataVerified:false}
+export interface CustomQueryDraft {contractVersion:1;catalogGuid:string;title:string;sql:string;parameters:CustomQueryParameter[];outputLabels?:CustomQueryOutputLabel[]|null}
 export interface QueryDraftDiagnostic {code:string;line?:number|null;column?:number|null}
-export interface QueryDraftAnalysis {structurallyValid:boolean;diagnostics:QueryDraftDiagnostic[];usedParameters:string[];references:{schema:string|null;name:string}[];executionAllowed:false}
+export interface QueryDraftAnalysis {structurallyValid:boolean;diagnostics:QueryDraftDiagnostic[];usedParameters:string[];references:{schema:string|null;name:string}[];executionAllowed:false;outputInspection?:CustomQueryOutputInspection|null}
 export function newQueryDraft(catalogGuid=''):CustomQueryDraft{
  return {contractVersion:1,catalogGuid,title:'',sql:'',parameters:[]};
 }
@@ -43,6 +46,7 @@ export interface SaveCustomQueryDraft {
 export function saveQueryDraftRequest(snapshot:CustomQueryDraftSnapshot,edited:CustomQueryDraft):SaveCustomQueryDraft{
  if(edited.catalogGuid!==snapshot.draft.catalogGuid)throw new Error('catalog_change_not_allowed');
  return {queryGuid:snapshot.queryGuid,expectedRevisionGuid:snapshot.revisionGuid,draft:{
-  ...edited,parameters:edited.parameters.map(p=>({...p}))
+  ...edited,parameters:edited.parameters.map(p=>({...p})),
+  ...(edited.outputLabels?{outputLabels:edited.outputLabels.map(c=>({...c}))}:{})
  }};
 }

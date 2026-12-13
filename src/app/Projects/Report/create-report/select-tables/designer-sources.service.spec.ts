@@ -278,6 +278,44 @@ describe('RPT-31C2 SQL editor in Chrome',()=>{
   expect(host.textContent).toContain('ذخیره شد');
   fixture.destroy();http.verify();
  });
+ it('inspects output names, saves Persian labels, and flags stale labels after SQL changes',async()=>{
+  const {fixture,http,host,editor}=await setup();
+  editor.createNew();fixture.detectChanges(false);await fixture.whenStable();
+  await enter(fixture,host.querySelector<HTMLInputElement>('#query-title')!,'گزارش');
+  await enter(fixture,host.querySelector<HTMLTextAreaElement>('#query-sql')!,'SELECT CAST(1 AS int) AS Total');
+  const analysis={structurallyValid:true,diagnostics:[],usedParameters:[],references:[],executionAllowed:false,
+   outputInspection:{complete:true,columns:[{ordinal:1,name:'Total',typeHint:'number'}],diagnostics:[],metadataVerified:false}};
+  host.querySelector<HTMLButtonElement>('.inspect-output')!.click();
+  http.expectOne(root+'/Analyze').flush(analysis);fixture.detectChanges(false);await fixture.whenStable();
+  expect(host.querySelector('.output-column')?.textContent).toContain('Total');
+  expect(host.querySelector('.output-column')?.textContent).toContain('عددی');
+  await enter(fixture,host.querySelector<HTMLInputElement>('.output-label')!,'تعداد آزمایش');
+  expect(editor.canSave).toBeFalse();
+  editor.analyze();const checked=http.expectOne(root+'/Analyze');
+  expect(checked.request.body.outputLabels).toEqual([{ordinal:1,name:'Total',label:'تعداد آزمایش'}]);
+  checked.flush(analysis);fixture.detectChanges(false);
+  expect(editor.canSave).toBeTrue();
+  await enter(fixture,host.querySelector<HTMLTextAreaElement>('#query-sql')!,'SELECT 2 AS Other');
+  expect(editor.outputInspection).toBeNull();expect(editor.canSave).toBeFalse();
+  editor.analyze();http.expectOne(root+'/Analyze').flush({...analysis,structurallyValid:false,
+   diagnostics:[{code:'invalid_output_labels'}],outputInspection:{...analysis.outputInspection,columns:[{ordinal:1,name:'Other',typeHint:'number'}]}});
+  fixture.detectChanges(false);
+  expect(host.querySelector('.remove-stale-output')).not.toBeNull();
+  host.querySelector<HTMLButtonElement>('.remove-stale-output')!.click();fixture.detectChanges(false);
+  expect(editor.draft?.outputLabels).toEqual([]);
+  editor.analyze();http.expectOne(root+'/Analyze').flush({...analysis,outputInspection:{...analysis.outputInspection,columns:[{ordinal:1,name:'Other',typeHint:'number'}]}});
+  fixture.detectChanges(false);await fixture.whenStable();
+  await enter(fixture,host.querySelector<HTMLInputElement>('.output-label')!,'مقدار');
+  editor.analyze();http.expectOne(root+'/Analyze').flush({...analysis,outputInspection:{...analysis.outputInspection,columns:[{ordinal:1,name:'Other',typeHint:'number'}]}});
+  editor.save();const save=http.expectOne(root);
+  expect(save.request.body.outputLabels).toEqual([{ordinal:1,name:'Other',label:'مقدار'}]);
+  save.flush({queryGuid:'q',revisionGuid:'v1',version:1,draft:save.request.body,executionAllowed:false});
+  http.expectOne(root+'/Catalog/'+catalog+'?page=1').flush({page:1,hasMore:false,items:[]});
+  fixture.detectChanges(false);
+  expect(editor.snapshot?.draft.outputLabels?.[0].label).toBe('مقدار');
+  expect(editor.dirty).toBeFalse();
+  fixture.destroy();http.verify();
+ });
  it('protects unsaved changes, reads a historical revision without saving and retains edits on errors',async()=>{
   const {fixture,http,host,editor}=await setup();
   const draft={...newQueryDraft(catalog),title:'گزارش',sql:'SELECT 1'};
