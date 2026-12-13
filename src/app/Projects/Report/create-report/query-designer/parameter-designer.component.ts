@@ -15,7 +15,7 @@ import {QueryParameterType} from './custom-query-draft';
 
 type ValueMode='omit'|'value'|'null';
 interface ValueState{mode:ValueMode;value:string|null}
-interface LookupState{tableGuid:string|null;fields:SemanticSourceField[];fieldGuid:string|null;page:number;hasMore:boolean;options:ParameterOption[];loaded:boolean}
+interface LookupState{tableGuid:string|null;fields:SemanticSourceField[];displayFields:SemanticSourceField[];fieldGuid:string|null;displayFieldGuid:string|null;page:number;hasMore:boolean;options:ParameterOption[];loaded:boolean;search:string;selectedLabels:Map<string,string>}
 const clone=<T>(value:T):T=>JSON.parse(JSON.stringify(value));
 let nextId=0;
 function newId(){
@@ -107,7 +107,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   this.changed();
  }
  lookupState(p:ParameterDefinition):LookupState|undefined{return this.lookups[p.id];}
- private blankLookup():LookupState{return {tableGuid:null,fields:[],fieldGuid:null,page:1,hasMore:false,options:[],loaded:false};}
+ private blankLookup():LookupState{return {tableGuid:null,fields:[],displayFields:[],fieldGuid:null,displayFieldGuid:null,page:1,hasMore:false,options:[],loaded:false,search:'',selectedLabels:new Map()};}
  private resetValues(p:ParameterDefinition){
   p.default=null;delete this.inputs[p.id];delete p.tableSource;this.changed();
  }
@@ -136,31 +136,77 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
     this.error='منبع باید یک جدول ثبت‌شده و مجاز باشد.';return;
    }
    state.fields=d.fields.filter(f=>this.matchesField(p,f));
+   state.displayFields=d.fields.filter(f=>f.available===true&&f.fieldType==='text');
   },'دریافت ستون‌های منبع ناموفق بود.');
  }
  chooseLookupField(p:ParameterDefinition,fieldGuid:string|null){
   if(!this.canEdit||!this.tableOptionsEnabled||p.valueSource!=='table')return;
   const state=this.lookups[p.id];
   if(!state?.tableGuid||fieldGuid!==null&&!state.fields.some(f=>f.guid===fieldGuid))return;
-  this.resetValues(p);state.fieldGuid=fieldGuid;state.page=1;state.options=[];state.loaded=false;state.hasMore=false;
+  this.resetValues(p);state.fieldGuid=fieldGuid;state.displayFieldGuid=null;this.resetLookupPage(state,true);
   if(fieldGuid)p.tableSource={tableGuid:state.tableGuid,fieldGuid,type:p.type};
+ }
+ private resetLookupPage(state:LookupState,resetSearch=false){
+  state.page=1;state.options=[];state.loaded=false;state.hasMore=false;
+  if(resetSearch){state.search='';state.selectedLabels.clear();}
+ }
+ chooseDisplayField(p:ParameterDefinition,fieldGuid:string|null){
+  if(!this.canEdit||!this.tableOptionsEnabled||p.valueSource!=='table'||!validTableSource(p.tableSource,p.type))return;
+  const state=this.lookups[p.id];
+  if(!state?.tableGuid||!state.fieldGuid||fieldGuid!==null&&(fieldGuid===state.fieldGuid||!state.displayFields.some(f=>f.guid===fieldGuid)))return;
+  if(state.displayFieldGuid===fieldGuid)return;
+  this.resetValues(p);state.displayFieldGuid=fieldGuid;this.resetLookupPage(state,true);
+  p.tableSource={tableGuid:state.tableGuid,fieldGuid:state.fieldGuid,type:p.type,...(fieldGuid?{displayFieldGuid:fieldGuid}:{})};
+ }
+ private lookupFor(p:ParameterDefinition):LookupState{
+  return this.lookups[p.id]??(this.lookups[p.id]=this.blankLookup());
+ }
+ setLookupSearch(p:ParameterDefinition,value:string){
+  if(this.busy||this.confirmDiscard||!this.tableOptionsEnabled||p.valueSource!=='table'||!validTableSource(p.tableSource,p.type)||
+   typeof value!=='string'||value.length>128||value.includes('\0'))return;
+  const state=this.lookupFor(p);
+  if(state.search===value)return;
+  this.rememberSelectedLabels(p,state);
+  state.search=value;this.resetLookupPage(state);
+  this.runtimeChanged();
+ }
+ clearLookupSearch(p:ParameterDefinition){
+  if(this.busy||this.confirmDiscard)return;
+  this.setLookupSearch(p,'');this.loadOptions(p);
+ }
+ private rememberSelectedLabels(p:ParameterDefinition,state:LookupState){
+  // Keep only selected labels, never an unbounded page cache or persisted data.
+  const values=[p.default?.values?.[0],this.inputs[p.id]?.value].filter((v):v is string=>typeof v==='string');
+  const next=new Map<string,string>();
+  for(const value of values){
+   const label=state.options.find(o=>o.value===value)?.label??state.selectedLabels.get(value);
+   if(label!==undefined)next.set(value,label);
+  }
+  state.selectedLabels=next;
  }
  loadOptions(p:ParameterDefinition,page=1){
   if(this.busy||this.confirmDiscard||!this.tableOptionsEnabled||p.valueSource!=='table'||
     !validTableSource(p.tableSource,p.type)||!Number.isInteger(page)||page<1||page>10000)return;
-  const state=this.lookups[p.id]??(this.lookups[p.id]=this.blankLookup());
+  const state=this.lookupFor(p);
+  this.rememberSelectedLabels(p,state);
   state.options=[];state.loaded=false;state.hasMore=false;state.page=page;
   this.runtimeChanged();
-  const request=this.active?this.api.savedOptions(this.active.guid,p.id,page):
-    this.api.options(this.designKind,this.designGuid,p.tableSource,page);
+  const search=state.search.trim();
+  const request=this.active?this.api.savedOptions(this.active.guid,p.id,page,search):
+    this.api.options(this.designKind,this.designGuid,p.tableSource,page,search);
   this.run(request,d=>{
    if(!d||d.page!==page||typeof d.hasMore!=='boolean'||!Array.isArray(d.options)||d.options.length>50||
     d.options.some(o=>!o||typeof o.value!=='string'||typeof o.label!=='string')||
     new Set(d.options.map(o=>o.value)).size!==d.options.length){this.error='ساختار گزینه‌ها معتبر نیست.';return;}
-   state.options=d.options.map(o=>({value:o.value,label:p.type==='date'?this.optionLabel(p,o.value):o.label}));state.hasMore=d.hasMore;state.loaded=true;
+   state.options=d.options.map(o=>({value:o.value,label:p.type==='date'&&!p.tableSource?.displayFieldGuid?this.formatValue(p,o.value):o.label}));state.hasMore=d.hasMore;state.loaded=true;
+   this.rememberSelectedLabels(p,state);
   },'دریافت مقادیر ناموفق بود؛ نوع ستون و دسترسی را بررسی کنید.');
  }
  optionLabel(p:ParameterDefinition,value:string){
+  const state=this.lookups[p.id];
+  return state?.options.find(o=>o.value===value)?.label??state?.selectedLabels.get(value)??this.formatValue(p,value);
+ }
+ private formatValue(p:ParameterDefinition,value:string){
   if(p.type!=='date')return value;
   const date=jalaliMoment(value,'YYYY-MM-DD',true);
   return date.isValid()?date.format('jYYYY/jMM/jDD'):value;
