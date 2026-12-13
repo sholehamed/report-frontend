@@ -157,7 +157,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
    if(!d||d.page!==page||typeof d.hasMore!=='boolean'||!Array.isArray(d.options)||d.options.length>50||
     d.options.some(o=>!o||typeof o.value!=='string'||typeof o.label!=='string')||
     new Set(d.options.map(o=>o.value)).size!==d.options.length){this.error='ساختار گزینه‌ها معتبر نیست.';return;}
-   state.options=d.options;state.hasMore=d.hasMore;state.loaded=true;
+   state.options=d.options.map(o=>({value:o.value,label:p.type==='date'?this.optionLabel(p,o.value):o.label}));state.hasMore=d.hasMore;state.loaded=true;
   },'دریافت مقادیر ناموفق بود؛ نوع ستون و دسترسی را بررسی کنید.');
  }
  optionLabel(p:ParameterDefinition,value:string){
@@ -166,7 +166,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   return date.isValid()?date.format('jYYYY/jMM/jDD'):value;
  }
  currentOptions(p:ParameterDefinition):ParameterOption[]{
-  return (this.lookups[p.id]?.options??[]).map(o=>({value:o.value,label:p.type==='date'?this.optionLabel(p,o.value):o.label}));
+  return this.lookups[p.id]?.options??[];
  }
  selectedOutsidePage(p:ParameterDefinition,value:string|null|undefined){
   return value!=null&&!this.currentOptions(p).some(o=>o.value===value);
@@ -219,7 +219,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
    return !p.required||p.default?.mode==='value'&&p.default.values.length===1;
   });
  }
- get canValidate(){return this.canEdit&&this.parameters.length>0&&this.unbound.length===0&&this.runtimeReady()&&this.parameters.every(p=>
+ get canValidate(){return this.canEdit&&this.parameters.length>0&&this.parameters.filter(p=>p.valueSource==='table').length<=16&&this.unbound.length===0&&this.runtimeReady()&&this.parameters.every(p=>
   !!p.presentation.label.trim()&&/^[a-z_][a-z_0-9]{0,63}$/i.test(p.key)&&p.bindings.length>0&&
   (p.valueSource!=='manual'||p.options.length>0&&p.options.every(o=>!!o.label.trim()))&&
   (p.valueSource==='organization'||p.presentation.visibility==='visible'||p.default!==null)&&
