@@ -10,12 +10,13 @@ import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown
 import {ProfileScalarInputComponent} from './profile-scalar-input.component';
 import {ParameterProfileService,ProfileDesignKind,ParameterTarget,ParameterDefinition,ParameterDocument,ParameterInput,
  ParameterSource,ParameterVisibility,ParameterProfile,ProfilePreview,ProfileValidationRequest,bindingKey,validTargets,scalarControl,ParameterOption,supportsTableOptions,validTableSource} from './parameter-profile.service';
+import {cascadeOrder,ancestorIds,descendantIds} from './parameter-cascade';
 import {validCompositionColumns} from './composition-author.service';
 import {QueryParameterType} from './custom-query-draft';
 
 type ValueMode='omit'|'value'|'null';
 interface ValueState{mode:ValueMode;value:string|null}
-interface LookupState{tableGuid:string|null;fields:SemanticSourceField[];displayFields:SemanticSourceField[];fieldGuid:string|null;displayFieldGuid:string|null;page:number;hasMore:boolean;options:ParameterOption[];loaded:boolean;search:string;selectedLabels:Map<string,string>}
+interface LookupState{tableGuid:string|null;fields:SemanticSourceField[];displayFields:SemanticSourceField[];matchFields:SemanticSourceField[];fieldGuid:string|null;displayFieldGuid:string|null;page:number;hasMore:boolean;options:ParameterOption[];loaded:boolean;search:string;selectedLabels:Map<string,string>}
 const clone=<T>(value:T):T=>JSON.parse(JSON.stringify(value));
 let nextId=0;
 function newId(){
@@ -30,6 +31,9 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  @Input() designName='';
  @Input() catalogGuid='';
  @Input() tableOptionsEnabled=false;
+ @Input() cascadesEnabled=false;
+ dependencyParent:Record<string,string|null>={};
+ dependencyField:Record<string,string|null>={};
  lookupTables:SemanticItem[]=[];lookupTablesReady=false;
  lookups:Record<string,LookupState>={};
  @Output() close=new EventEmitter<void>();
@@ -59,7 +63,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  requestClose(){this.protect(()=>this.close.emit());}
  discard(){const action=this.action;this.action=null;this.confirmDiscard=false;action?.();}
  keepEditing(){this.action=null;this.confirmDiscard=false;}
- newProfile(){this.protect(()=>{this.parameters=[];this.inputs={};this.lookups={};this.name='';this.active=null;this.result=null;this.verified='';this.dirty=false;this.error='';this.notice='';});}
+ newProfile(){this.protect(()=>{this.parameters=[];this.inputs={};this.lookups={};this.dependencyParent={};this.dependencyField={};this.name='';this.active=null;this.result=null;this.verified='';this.dirty=false;this.error='';this.notice='';});}
  loadTargets(){
   if(this.parameters.length||this.active)return;
   this.targetsReady=false;
@@ -94,22 +98,22 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   if(checked&&!this.bound(p,t)&&p.bindings.length<32)p.bindings.push(clone(t.binding));
   else if(!checked)p.bindings=p.bindings.filter(b=>bindingKey(b)!==bindingKey(t.binding));
   if(this.mustRequire(p)){p.required=true;this.dropNull(p);}
-  this.changed();
+  this.resetDescendants(p.id);this.changed();
  }
- remove(p:ParameterDefinition){if(!this.canEdit)return;this.parameters=this.parameters.filter(x=>x.id!==p.id);delete this.inputs[p.id];delete this.lookups[p.id];this.reorder();this.changed();}
+ remove(p:ParameterDefinition){if(!this.canEdit)return;this.resetDescendants(p.id);this.parameters=this.parameters.filter(x=>x.id!==p.id);for(const child of this.parameters){if(child.dependencies?.some(e=>e.parentParameterId===p.id)){child.dependencies=child.dependencies.filter(e=>e.parentParameterId!==p.id);}}delete this.dependencyParent[p.id];delete this.dependencyField[p.id];delete this.inputs[p.id];delete this.lookups[p.id];this.reorder();this.changed();}
  move(i:number,delta:number){if(!this.canEdit||i+delta<0||i+delta>=this.parameters.length)return;const a=this.parameters;[a[i],a[i+delta]]=[a[i+delta],a[i]];this.reorder();this.changed();}
  private reorder(){this.parameters.forEach((p,i)=>p.presentation.order=i);}
  sources(p:ParameterDefinition){return [{value:'free',label:'ورودی آزاد'},{value:'manual',label:'گزینه‌های دستی'},...(p.type==='identifier'?[{value:'organization',label:'سازمان جاری (سیستمی)'}]:[]),...(this.tableOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'table',label:'دریافت از ستون جدول'}]:[])];}
  setSource(p:ParameterDefinition,source:ParameterSource){
   if(!this.canEdit||!this.sources(p).some(x=>x.value===source)||source===p.valueSource)return;
-  p.valueSource=source;p.presentation.control=scalarControl(p.type,source);p.options=[];p.default=null;delete p.tableSource;delete this.inputs[p.id];delete this.lookups[p.id];
+  this.resetDescendants(p.id);this.clearEdges(p);p.valueSource=source;p.presentation.control=scalarControl(p.type,source);p.options=[];p.default=null;delete p.tableSource;delete this.inputs[p.id];delete this.lookups[p.id];
   if(source==='organization'){p.required=true;p.presentation.visibility='hidden';}
   this.changed();
  }
  lookupState(p:ParameterDefinition):LookupState|undefined{return this.lookups[p.id];}
- private blankLookup():LookupState{return {tableGuid:null,fields:[],displayFields:[],fieldGuid:null,displayFieldGuid:null,page:1,hasMore:false,options:[],loaded:false,search:'',selectedLabels:new Map()};}
+ private blankLookup():LookupState{return {tableGuid:null,fields:[],displayFields:[],matchFields:[],fieldGuid:null,displayFieldGuid:null,page:1,hasMore:false,options:[],loaded:false,search:'',selectedLabels:new Map()};}
  private resetValues(p:ParameterDefinition){
-  p.default=null;delete this.inputs[p.id];delete p.tableSource;this.changed();
+  this.resetDescendants(p.id);this.clearEdges(p);p.default=null;delete this.inputs[p.id];delete p.tableSource;this.changed();
  }
  loadLookupTables(){
   if(!this.tableOptionsEnabled||!this.catalogGuid||this.locked)return;
@@ -137,6 +141,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
    }
    state.fields=d.fields.filter(f=>this.matchesField(p,f));
    state.displayFields=d.fields.filter(f=>f.available===true&&f.fieldType==='text');
+   state.matchFields=d.fields.filter(f=>f.available===true);
   },'دریافت ستون‌های منبع ناموفق بود.');
  }
  chooseLookupField(p:ParameterDefinition,fieldGuid:string|null){
@@ -157,6 +162,69 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   if(state.displayFieldGuid===fieldGuid)return;
   this.resetValues(p);state.displayFieldGuid=fieldGuid;this.resetLookupPage(state,true);
   p.tableSource={tableGuid:state.tableGuid,fieldGuid:state.fieldGuid,type:p.type,...(fieldGuid?{displayFieldGuid:fieldGuid}:{})};
+ }
+ get runtimeParameters(){return cascadeOrder(this.parameters)??this.parameters;}
+ hasDependencies(p:ParameterDefinition){return !!p.dependencies?.length;}
+ private clearEdges(p:ParameterDefinition){delete p.dependencies;delete this.dependencyParent[p.id];delete this.dependencyField[p.id];}
+ private resetDescendants(id:string){
+  for(const child of descendantIds(this.parameters,id)){
+   delete this.inputs[child];
+   const state=this.lookups[child];if(state)this.resetLookupPage(state,true);
+  }
+  this.runtimeChanged();
+ }
+ parentLabel(id:string){return this.parameters.find(p=>p.id===id)?.presentation.label??'پارامتر نامعتبر';}
+ matchLabel(p:ParameterDefinition,id:string){return this.lookups[p.id]?.matchFields.find(f=>f.guid===id)?.name??'ستون ارتباطی ذخیره‌شده';}
+ parentChoices(p:ParameterDefinition){
+  const descendants=descendantIds(this.parameters,p.id);
+  return this.parameters.filter(x=>x.id!==p.id&&!descendants.has(x.id)&&supportsTableOptions(x.type)&&!p.dependencies?.some(e=>e.parentParameterId===x.id))
+   .map(x=>({value:x.id,label:x.presentation.label}));
+ }
+ matchChoices(p:ParameterDefinition,parentId:string|null|undefined){
+  const parent=this.parameters.find(x=>x.id===parentId);
+  if(!parent||!p.tableSource)return [];
+  return (this.lookups[p.id]?.matchFields??[]).filter(f=>this.matchesField(parent,f)&&f.guid!==p.tableSource?.fieldGuid&&
+   f.guid!==p.tableSource?.displayFieldGuid&&!p.dependencies?.some(e=>e.matchFieldGuid===f.guid));
+ }
+ chooseDependencyParent(p:ParameterDefinition,id:string|null){
+  if(!this.canEdit||!this.cascadesEnabled||id!==null&&!this.parentChoices(p).some(x=>x.value===id))return;
+  this.dependencyParent[p.id]=id;this.dependencyField[p.id]=null;
+ }
+ chooseDependencyField(p:ParameterDefinition,id:string|null){
+  if(!this.canEdit||!this.cascadesEnabled||id!==null&&!this.matchChoices(p,this.dependencyParent[p.id]).some(f=>f.guid===id))return;
+  this.dependencyField[p.id]=id;
+ }
+ get cascadeAvailable(){return this.tableOptionsEnabled&&this.cascadesEnabled;}
+ addDependency(p:ParameterDefinition){
+  const parentParameterId=this.dependencyParent[p.id],matchFieldGuid=this.dependencyField[p.id];
+  if(!this.canEdit||!this.cascadeAvailable||!validTableSource(p.tableSource,p.type)||!parentParameterId||!matchFieldGuid||
+   (p.dependencies?.length??0)>=8||!this.parentChoices(p).some(x=>x.value===parentParameterId)||
+   !this.matchChoices(p,parentParameterId).some(f=>f.guid===matchFieldGuid))return;
+  const candidate={...p,default:null,dependencies:[...(p.dependencies??[]),{parentParameterId,matchFieldGuid}]};
+  if(!cascadeOrder(this.parameters.map(x=>x.id===p.id?candidate:x)))return;
+  p.dependencies=candidate.dependencies;p.default=null;p.presentation.visibility='visible';
+  this.resetDependencyValues(p);delete this.dependencyParent[p.id];delete this.dependencyField[p.id];
+ }
+ removeDependency(p:ParameterDefinition,parentId:string){
+  if(!this.canEdit||!this.cascadeAvailable||!p.dependencies?.some(e=>e.parentParameterId===parentId))return;
+  p.dependencies=p.dependencies.filter(e=>e.parentParameterId!==parentId);
+  if(!p.dependencies.length)delete p.dependencies;
+  this.resetDependencyValues(p);
+ }
+ private resetDependencyValues(p:ParameterDefinition){
+  delete this.inputs[p.id];const state=this.lookups[p.id];if(state)this.resetLookupPage(state,true);
+  this.resetDescendants(p.id);this.changed();
+ }
+ private ancestorInputs(p:ParameterDefinition):ParameterInput[]{
+  const ancestors=ancestorIds(this.parameters,p.id);
+  return this.sampleInputs().filter(i=>ancestors.has(i.parameterId)&&(i.value.mode==='null'||i.value.values.length===1));
+ }
+ canLoadOptions(p:ParameterDefinition){
+  if(!this.tableOptionsEnabled||!validTableSource(p.tableSource,p.type))return false;
+  if(!this.hasDependencies(p))return true;
+  if(!this.cascadeAvailable||!cascadeOrder(this.parameters))return false;
+  const ids=ancestorIds(this.parameters,p.id);ids.add(p.id);
+  return this.parameters.filter(x=>ids.has(x.id)).every(x=>x.bindings.length>0&&this.tableReady(x));
  }
  private lookupFor(p:ParameterDefinition):LookupState{
   return this.lookups[p.id]??(this.lookups[p.id]=this.blankLookup());
@@ -186,13 +254,15 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  }
  loadOptions(p:ParameterDefinition,page=1){
   if(this.busy||this.confirmDiscard||!this.tableOptionsEnabled||p.valueSource!=='table'||
-    !validTableSource(p.tableSource,p.type)||!Number.isInteger(page)||page<1||page>10000)return;
+    !this.canLoadOptions(p)||!validTableSource(p.tableSource,p.type)||!Number.isInteger(page)||page<1||page>10000)return;
   const state=this.lookupFor(p);
   this.rememberSelectedLabels(p,state);
   state.options=[];state.loaded=false;state.hasMore=false;state.page=page;
   this.runtimeChanged();
   const search=state.search.trim();
-  const request=this.active?this.api.savedOptions(this.active.guid,p.id,page,search):
+  const context=this.hasDependencies(p)?this.ancestorInputs(p):undefined;
+  const request=this.active?this.api.savedOptions(this.active.guid,p.id,page,search,context):
+    context!==undefined?this.api.dependentOptions(this.designKind,this.designGuid,this.document(),p.id,context,page,search):
     this.api.options(this.designKind,this.designGuid,p.tableSource,page,search);
   this.run(request,d=>{
    if(!d||d.page!==page||typeof d.hasMore!=='boolean'||!Array.isArray(d.options)||d.options.length>50||
@@ -218,33 +288,34 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   return value!=null&&!this.currentOptions(p).some(o=>o.value===value);
  }
  private tableReady(p:ParameterDefinition){
-  return p.valueSource!=='table'||this.tableOptionsEnabled&&validTableSource(p.tableSource,p.type);
+  return p.valueSource!=='table'||this.tableOptionsEnabled&&validTableSource(p.tableSource,p.type)&&(!this.hasDependencies(p)||this.cascadeAvailable);
  }
  setVisibility(p:ParameterDefinition,value:ParameterVisibility){
   if(!this.canEdit||!this.visibilityOptions.some(x=>x.value===value)||p.valueSource==='organization'&&value==='visible')return;
-  p.presentation.visibility=value;delete this.inputs[p.id];this.changed();
+  p.presentation.visibility=value;delete this.inputs[p.id];this.resetDescendants(p.id);this.changed();
  }
  private dropNull(p:ParameterDefinition){if(p.default?.mode==='null')p.default=null;if(this.inputs[p.id]?.mode==='null')delete this.inputs[p.id];}
- setRequired(p:ParameterDefinition,value:boolean){if(!this.canEdit||!value&&this.mustRequire(p))return;p.required=value;if(value)this.dropNull(p);this.changed();}
+ setRequired(p:ParameterDefinition,value:boolean){if(!this.canEdit||!value&&this.mustRequire(p))return;p.required=value;if(value)this.dropNull(p);this.resetDescendants(p.id);this.changed();}
  addOption(p:ParameterDefinition){if(!this.canEdit||p.valueSource!=='manual'||p.options.length>=100)return;p.options.push({value:'',label:''});this.changed();}
- removeOption(p:ParameterDefinition,i:number){if(!this.canEdit)return;p.options.splice(i,1);this.changed();}
- changeOption(p:ParameterDefinition,i:number,value:string|null){if(!this.canEdit)return;p.options[i].value=value??'';this.changed();}
- modes(p:ParameterDefinition,defaultMode=false){return [{value:'omit',label:defaultMode?'بدون پیش‌فرض':'استفاده از پیش‌فرض / بدون ورودی'},{value:'value',label:'مقدار مشخص'},...(!p.required?[{value:'null',label:'مقدار NULL'}]:[])];}
+ removeOption(p:ParameterDefinition,i:number){if(!this.canEdit)return;p.options.splice(i,1);this.resetDescendants(p.id);this.changed();}
+ changeOption(p:ParameterDefinition,i:number,value:string|null){if(!this.canEdit)return;p.options[i].value=value??'';this.resetDescendants(p.id);this.changed();}
+ modes(p:ParameterDefinition,defaultMode=false){return [{value:'omit',label:defaultMode?'بدون پیش‌فرض':'استفاده از پیش‌فرض / بدون ورودی'},...(!defaultMode||!this.hasDependencies(p)?[{value:'value',label:'مقدار مشخص'}]:[]),...(!p.required?[{value:'null',label:'مقدار NULL'}]:[])];}
  defaultMode(p:ParameterDefinition):ValueMode{return p.default?.mode??'omit';}
  setDefaultMode(p:ParameterDefinition,mode:ValueMode){
   if(!this.canEdit||p.valueSource==='organization'||!this.modes(p,true).some(m=>m.value===mode))return;
-  p.default=mode==='omit'?null:mode==='null'?{mode:'null',values:[]}:{mode:'value',values:p.type==='text'&&p.valueSource==='free'?['']:[]};this.changed();
+  p.default=mode==='omit'?null:mode==='null'?{mode:'null',values:[]}:{mode:'value',values:p.type==='text'&&p.valueSource==='free'?['']:[]};this.resetDescendants(p.id);this.changed();
  }
- setDefault(p:ParameterDefinition,value:string|null){if(!this.canEdit||p.default?.mode!=='value'||p.valueSource==='table'&&(!this.tableOptionsEnabled||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;p.default={mode:'value',values:value===null?[]:[value]};this.changed();}
+ setDefault(p:ParameterDefinition,value:string|null){if(!this.canEdit||p.default?.mode!=='value'||p.valueSource==='table'&&(!this.tableOptionsEnabled||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;p.default={mode:'value',values:value===null?[]:[value]};this.resetDescendants(p.id);this.changed();}
  runtimeMode(p:ParameterDefinition):ValueMode{return this.inputs[p.id]?.mode??'omit';}
  setRuntimeMode(p:ParameterDefinition,mode:ValueMode){
   if(this.busy||this.confirmDiscard||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode))return;
   if(mode==='omit')delete this.inputs[p.id];else this.inputs[p.id]={mode,value:mode==='value'&&p.type==='text'&&p.valueSource==='free'?'':null};
-  this.runtimeChanged();
+  this.resetDescendants(p.id);
  }
  setRuntime(p:ParameterDefinition,value:string|null){
   if(this.busy||this.confirmDiscard||this.runtimeMode(p)!=='value'||p.presentation.visibility!=='visible'||p.valueSource==='table'&&(!this.tableOptionsEnabled||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;
-  this.inputs[p.id]={mode:'value',value};this.runtimeChanged();
+  if(this.inputs[p.id]?.value===value)return;
+  this.inputs[p.id]={mode:'value',value};this.resetDescendants(p.id);
  }
  options(p:ParameterDefinition){return p.valueSource==='manual'?p.options:p.valueSource==='table'?this.currentOptions(p):null;}
  private document():ParameterDocument{return {contractVersion:1,parameters:clone(this.parameters)};}
@@ -256,7 +327,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  private request():ProfileValidationRequest{return {designKind:this.designKind,designGuid:this.designGuid,document:this.document(),sampleInputs:this.sampleInputs()};}
  private signature(){return JSON.stringify(this.request());}
  private runtimeReady(){
-  return this.parameters.every(p=>{
+  return !!cascadeOrder(this.parameters)&&this.parameters.every(p=>{
    if(!this.tableReady(p))return false;
    if(p.valueSource==='organization')return true;
    const mode=this.runtimeMode(p),v=this.inputs[p.id];
@@ -300,14 +371,14 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
     seen.add(k);
    }
   }
-  return seen.size===this.userTargets.length;
+  return seen.size===this.userTargets.length&&!!cascadeOrder(d.parameters);
  }
  private acceptProfile(d:ParameterProfile,id?:string){
   if(!d||typeof d.guid!=='string'||!d.guid||id&&d.guid!==id||typeof d.name!=='string'||d.designKind!==this.designKind||
     d.designGuid!==this.designGuid||d.metadataVerified!==false||!this.validDocument(d.document)){
    this.error='پروفایل دریافتی با طرح جاری سازگار نیست.';return false;
   }
-  this.active=clone(d);this.parameters=clone(d.document.parameters);this.name=d.name;this.inputs={};this.lookups={};this.verified='';this.result=null;this.dirty=false;return true;
+  this.active=clone(d);this.parameters=clone(d.document.parameters);this.name=d.name;this.inputs={};this.lookups={};this.dependencyParent={};this.dependencyField={};this.verified='';this.result=null;this.dirty=false;return true;
  }
  save(){
   if(!this.canSave)return;
