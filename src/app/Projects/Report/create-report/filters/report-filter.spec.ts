@@ -5,6 +5,7 @@ import {provideHttpClientTesting,HttpTestingController} from '@angular/common/ht
 import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {filterPayload,validRuntime,RuntimeFilterDto,ReportFilterService,effectiveFilterType,validTransformedRules,allowedOperators,allowedControls,FilterDocument,FilterField} from './report-filter.service';
+import {ReportExportService} from '../export/report-export.service';
 import {ReportPreviewService} from '../report-viewer/report-preview.service';
 import {ReportChartService} from '../charts/report-chart.service';
 import {newTransformation} from '../output-design/field-expression';
@@ -61,5 +62,38 @@ describe('RPT-24 filter transformations',()=>{
   expect((await load).document.filters[0].transformations).toEqual(steps);
   expect(filterPayload([{definition:document.filters[0],fieldType:'number'}],{year:['1373']})).toEqual([{filterGuid:'year',values:['1373']}]);
   http.verify();
+ });
+});
+
+describe('RPT-29 baseline filter contract',()=>{
+ it('preserves identical manual zero and date range values across all report outputs',async()=>{
+  const base='http://127.0.0.1:1006';
+  TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]});
+  const http=TestBed.inject(HttpTestingController);
+  const defs:RuntimeFilterDto[]=[
+   {definition:{guid:'status',fieldGuid:'s',label:'وضعیت',control:'select',operator:'eq',options:[{value:'0',label:'فعال'}]},fieldType:'number'},
+   {definition:{guid:'date',fieldGuid:'d',label:'بازه',control:'range',operator:'between',options:[]},fieldType:'date'}
+  ];
+  const draft={status:['0'],date:['2026-12-01','2026-12-02']};
+  expect(validRuntime(defs,draft)).toBeTrue();
+  const filters=filterPayload(defs,draft);
+  expect(filters).toEqual([{filterGuid:'status',values:['0']},{filterGuid:'date',values:['2026-12-01','2026-12-02']}]);
+  const preview=firstValueFrom(TestBed.inject(ReportPreviewService).read('r',1,25,filters));
+  const charts=firstValueFrom(TestBed.inject(ReportChartService).read('r','c',filters));
+  const api=TestBed.inject(ReportExportService);
+  const xlsx=firstValueFrom(api.file('r','xlsx',filters));
+  const csv=firstValueFrom(api.file('r','csv',filters));
+  const pdf=firstValueFrom(api.pdf('r',filters));
+  const root=base+'/Report/Report';
+  const p=http.expectOne(root+'/Preview/r');expect(p.request.body).toEqual({pageNumber:1,pageSize:25,filters});
+  p.flush({columns:[],data:[],totalCount:0,pageNumber:1,pageSize:25,totalPages:0});
+  const c=http.expectOne(root+'/Charts/r');expect(c.request.body).toEqual({chartGuid:'c',filters});c.flush([]);
+  for(const format of ['xlsx','csv']){
+   const req=http.expectOne(root+'/Export/r/'+format);expect(req.request.body).toEqual({filters});
+   expect(req.request.responseType).toBe('blob');req.flush(new Blob(['fixture']));
+  }
+  const doc=http.expectOne(root+'/ExportPdfData/r');expect(doc.request.body).toEqual({filters});
+  doc.flush({title:'گزارش',headers:[],rows:[]});
+  await Promise.all([preview,charts,xlsx,csv,pdf]);http.verify();
  });
 });
