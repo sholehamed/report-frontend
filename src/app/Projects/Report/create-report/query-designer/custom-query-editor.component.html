@@ -1,3 +1,6 @@
+@if(parameterDesign;as target){
+ <app-parameter-designer designKind="query" [designGuid]="target.guid" [designName]="target.name" (close)="closeParameters()"/>
+}@else{
 <div class="query-workspace" dir="rtl">
  <div class="workspace-header">
   <div><h2>مدیریت کوئری‌ها</h2><small>{{catalogName}} · {{previewEnabled?'پیش‌نمایش محدود نسخه ذخیره‌شده':'پیش‌نویس؛ اجرا فعال نیست'}}</small></div>
@@ -180,6 +183,7 @@
          <strong>{{saved.name}}</strong>
          <small class="muted">نسخه ثابت {{snapshot.version}} · {{saved.selectedOrdinals.length}} ستون</small>
          <div class="actions">@for(col of activeDesignColumns;track col.ordinal){<span class="design-column-tag">{{col.label}}</span>}</div>
+         @if(parametersEnabled){<button pButton type="button" class="query-parameters-open" [disabled]="!canUseDesign" (click)="openParameters()">طراحی پارامترها</button>}
          <button pButton type="button" class="preview-query-design" severity="secondary" [outlined]="true" [disabled]="!canUseDesign" (click)="runDesignPreview()">پیش‌نمایش طرح گزارش</button>
          @if(designPreview;as result){
           <p role="status" class="preview-summary">{{result.rows.length}} ردیف نمونه @if(result.hasMore){ · ردیف‌های بیشتری وجود دارد}</p>
@@ -206,3 +210,5 @@
   </div>
  </div>
 </div>
+
+}
