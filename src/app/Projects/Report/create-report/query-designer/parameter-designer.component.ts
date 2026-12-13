@@ -112,13 +112,13 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  defaultMode(p:ParameterDefinition):ValueMode{return p.default?.mode??'omit';}
  setDefaultMode(p:ParameterDefinition,mode:ValueMode){
   if(!this.canEdit||p.valueSource==='organization'||!this.modes(p,true).some(m=>m.value===mode))return;
-  p.default=mode==='omit'?null:mode==='null'?{mode:'null',values:[]}:{mode:'value',values:[]};this.changed();
+  p.default=mode==='omit'?null:mode==='null'?{mode:'null',values:[]}:{mode:'value',values:p.type==='text'&&p.valueSource==='free'?['']:[]};this.changed();
  }
  setDefault(p:ParameterDefinition,value:string|null){if(!this.canEdit||p.default?.mode!=='value')return;p.default={mode:'value',values:value===null?[]:[value]};this.changed();}
  runtimeMode(p:ParameterDefinition):ValueMode{return this.inputs[p.id]?.mode??'omit';}
  setRuntimeMode(p:ParameterDefinition,mode:ValueMode){
   if(this.busy||this.confirmDiscard||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode))return;
-  if(mode==='omit')delete this.inputs[p.id];else this.inputs[p.id]={mode,value:null};
+  if(mode==='omit')delete this.inputs[p.id];else this.inputs[p.id]={mode,value:mode==='value'&&p.type==='text'&&p.valueSource==='free'?'':null};
   this.runtimeChanged();
  }
  setRuntime(p:ParameterDefinition,value:string|null){
@@ -190,6 +190,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   if(!this.canSave)return;
   const request={...this.request(),name:this.name.trim()};
   this.run(this.api.create(request),d=>{
+   if(d?.name!==request.name){this.error='عنوان پروفایل دریافتی معتبر نیست.';return;}
    if(this.acceptProfile(d))this.notice='پروفایل ذخیره شد؛ برای پیش‌نمایش، مقادیر اجرایی را انتخاب کنید.';
   },'ذخیره پروفایل ناموفق بود؛ تغییرات محفوظ‌اند.');
  }
