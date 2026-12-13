@@ -37,6 +37,7 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
  @Input() catalogName='';
  @Input() parametersEnabled=false;
  @Input() tableOptionsEnabled=false;
+ @Input() viewOptionsEnabled=false;
  @Input() cascadesEnabled=false;
  @Input() queryOptionsEnabled=false;
  @Input() queryInputBindingsEnabled=false;
