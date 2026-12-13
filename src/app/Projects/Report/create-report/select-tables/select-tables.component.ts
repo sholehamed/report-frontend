@@ -51,6 +51,7 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     canManageParameters=false;
     canUseTableOptions=false;
     canUseParameterCascades=false;
+    canUseQueryOptions=false;
     compositionOpen=false;
     compositionCatalog='';
     compositionCatalogName='';
@@ -63,8 +64,8 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     ngOnInit(){
         void this.initialize();
         this.authorPending=this.queryApi.access().subscribe({
-            next:access=>{this.canAuthorQueries=access?.canAuthor===true&&access.executionAllowed===false;this.canPreviewQueries=this.canAuthorQueries&&access.canPreview===true;this.canDesignQueries=this.canPreviewQueries&&access.canDesign===true;this.canComposeQueries=this.canAuthorQueries&&access.canCompose===true;this.canManageParameters=this.canAuthorQueries&&access.canManageParameters===true;this.canUseTableOptions=this.canManageParameters&&access.canUseTableOptions===true;this.canUseParameterCascades=this.canUseTableOptions&&access.canUseParameterCascades===true;},
-            error:()=>{this.canAuthorQueries=false;this.canPreviewQueries=false;this.canDesignQueries=false;this.canComposeQueries=false;this.canManageParameters=false;this.canUseTableOptions=false;this.canUseParameterCascades=false;}
+            next:access=>{this.canAuthorQueries=access?.canAuthor===true&&access.executionAllowed===false;this.canPreviewQueries=this.canAuthorQueries&&access.canPreview===true;this.canDesignQueries=this.canPreviewQueries&&access.canDesign===true;this.canComposeQueries=this.canAuthorQueries&&access.canCompose===true;this.canManageParameters=this.canAuthorQueries&&access.canManageParameters===true;this.canUseTableOptions=this.canManageParameters&&access.canUseTableOptions===true;this.canUseParameterCascades=this.canUseTableOptions&&access.canUseParameterCascades===true;this.canUseQueryOptions=this.canManageParameters&&access.canUseQueryOptions===true;},
+            error:()=>{this.canAuthorQueries=false;this.canPreviewQueries=false;this.canDesignQueries=false;this.canComposeQueries=false;this.canManageParameters=false;this.canUseTableOptions=false;this.canUseParameterCascades=false;this.canUseQueryOptions=false;}
         });
     }
     ngOnDestroy(){this.version++;this.closeDetails();this.authorPending?.unsubscribe();}
