@@ -6,7 +6,7 @@ import {InputTextModule} from 'primeng/inputtext';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {Observable,Subscription} from 'rxjs';
 import {CustomQueryAuthorService,CustomQueryDraftItem,CustomQueryDraftPage} from './custom-query-author.service';
-import {CustomQueryDraft,CustomQueryDraftSnapshot,CustomQueryParameter,QueryParameterType,QueryDraftAnalysis,QueryDraftDiagnostic,newQueryDraft,queryDraftErrors,saveQueryDraftRequest} from './custom-query-draft';
+import {CustomQueryDraft,CustomQueryDraftSnapshot,CustomQueryParameter,QueryParameterType,QueryDraftAnalysis,QueryDraftDiagnostic,CustomQueryOutputColumn,CustomQueryOutputInspection,newQueryDraft,queryDraftErrors,saveQueryDraftRequest} from './custom-query-draft';
 
 @Component({selector:'app-custom-query-editor',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent],
  templateUrl:'./custom-query-editor.component.html',styleUrl:'./custom-query-editor.component.scss'})
@@ -25,6 +25,7 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  historyPage=1;historyMore=false;historyOpen=false;
  busy=false;error='';notice='';
  analysis:QueryDraftAnalysis|null=null;
+ outputInspection:CustomQueryOutputInspection|null=null;
  private analyzedDocument='';
  private savedDocument='';
  private pending?:Subscription;
@@ -64,16 +65,16 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
   this.run(this.api.list(this.catalogGuid,page),value=>{this.items=value.items;this.page=value.page;this.hasMore=value.hasMore;},'دریافت فهرست کوئری‌ها ناموفق بود.');
  }
  private resetHistory(){this.historyOpen=false;this.revisions=[];this.historyPage=1;this.historyMore=false;}
- private copy(draft:CustomQueryDraft){return {...draft,parameters:draft.parameters.map(p=>({...p}))};}
+ private copy(draft:CustomQueryDraft){return {...draft,parameters:draft.parameters.map(p=>({...p})),...(draft.outputLabels?{outputLabels:draft.outputLabels.map(c=>({...c}))}:{})};}
  private useSnapshot(value:CustomQueryDraftSnapshot,historical:boolean){
   if(value.draft.catalogGuid!==this.catalogGuid||value.executionAllowed!==false||value.draft.contractVersion!==1){
    this.error='ساختار نسخه دریافتی معتبر نیست.';return;
   }
-  this.snapshot=value;this.draft=this.copy(value.draft);this.historical=historical;
+  this.snapshot=value;this.draft=this.copy(value.draft);this.historical=historical;this.outputInspection=null;
   this.savedDocument=JSON.stringify(this.draft);this.changed();
  }
  createNew(){this.confirmDiscard(()=>{
-  this.snapshot=null;this.draft=newQueryDraft(this.catalogGuid);this.historical=false;
+  this.snapshot=null;this.draft=newQueryDraft(this.catalogGuid);this.historical=false;this.outputInspection=null;
   this.savedDocument=JSON.stringify(this.draft);this.changed();this.resetHistory();this.error='';this.notice='';
  });}
  open(item:CustomQueryDraftItem){this.confirmDiscard(()=>{
@@ -90,6 +91,30 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
   this.run(this.api.read(item.queryGuid,item.revisionGuid),value=>this.useSnapshot(value,true),'دریافت نسخه ناموفق بود.');
  });}
  changed(){this.analysis=null;this.analyzedDocument='';this.notice='';}
+ sqlChanged(){this.outputInspection=null;this.changed();}
+ outputLabel(column:CustomQueryOutputColumn){
+  return this.draft?.outputLabels?.find(c=>c.ordinal===column.ordinal&&c.name===column.name)?.label??'';
+ }
+ get staleOutputLabels(){
+  if(!this.outputInspection)return [];
+  const columns=this.outputInspection.columns;
+  return (this.draft?.outputLabels??[]).filter(label=>!columns.some(c=>c.ordinal===label.ordinal&&c.name===label.name));
+ }
+ setOutputLabel(column:CustomQueryOutputColumn,label:string){
+  if(!this.draft||this.historical||this.busy||!this.outputInspection?.complete||
+   !this.outputInspection.columns.some(c=>c.ordinal===column.ordinal&&c.name===column.name))return;
+  const labels=(this.draft.outputLabels??[]).filter(c=>c.ordinal!==column.ordinal||c.name!==column.name);
+  if(label.trim())labels.push({ordinal:column.ordinal,name:column.name,label});
+  this.draft.outputLabels=labels.sort((a,b)=>a.ordinal-b.ordinal);this.changed();
+ }
+ removeOutputLabel(ordinal:number,name:string){
+  if(!this.draft||this.historical||this.busy)return;
+  this.draft.outputLabels=(this.draft.outputLabels??[]).filter(c=>c.ordinal!==ordinal||c.name!==name);this.changed();
+ }
+ outputType(hint:string){
+  const types:Record<string,string>={number:'عددی',text:'متنی',date:'تاریخ و زمان',boolean:'بله / خیر',identifier:'شناسه'};
+  return types[hint]??'نامشخص';
+ }
  addParameter(name=''){
   if(!this.draft||this.historical||this.busy||this.draft.parameters.length>=100)return;
   this.draft.parameters.push({name,label:name.replace(/^@/,''),type:'text',required:true,source:'user'});this.changed();
@@ -109,6 +134,7 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
   this.run(this.api.analyze(submitted),value=>{
    if(JSON.stringify(this.draft)!==JSON.stringify(submitted))return;
    if(value.executionAllowed!==false){this.error='پاسخ تحلیل معتبر نیست.';return;}
+   this.outputInspection=value.outputInspection?.metadataVerified===false?value.outputInspection:null;
    this.analysis=value;this.analyzedDocument=JSON.stringify(submitted);
   },'تحلیل ساختار کوئری ناموفق بود.');
  }
@@ -138,7 +164,11 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
    invalid_parameter:'تعریف پارامتر معتبر نیست',invalid_parameters:'تعداد پارامترها معتبر نیست',invalid_title:'عنوان معتبر نیست',invalid_sql_length:'متن SQL خالی یا بیش از حد طولانی است',
    catalog_required:'مجموعه اطلاعات مشخص نیست',cross_catalog_reference:'ارجاع به دیتابیس دیگر مجاز نیست',temporary_source:'جدول موقت مجاز نیست',
    global_variable:'متغیر عمومی مجاز نیست',external_source:'منبع خارجی مجاز نیست',unresolved_table_function:'تابع جدولی پشتیبانی نمی‌شود',
-   variable_table_source:'متغیر جدولی مجاز نیست',invalid_parameter_reference:'ارجاع پارامتر معتبر نیست',unsupported_version:'نسخه قرارداد پشتیبانی نمی‌شود',draft_required:'پیش‌نویس لازم است'};
+   variable_table_source:'متغیر جدولی مجاز نیست',invalid_parameter_reference:'ارجاع پارامتر معتبر نیست',unsupported_version:'نسخه قرارداد پشتیبانی نمی‌شود',draft_required:'پیش‌نویس لازم است',
+   output_wildcard:'به جای * ستون‌ها را مشخص کنید',output_name_required:'برای عبارت خروجی نام یکتا (Alias) تعیین کنید',
+   output_duplicate_name:'نام ستون خروجی تکراری است',output_width_mismatch:'تعداد ستون‌های بخش‌های ترکیبی برابر نیست',
+   output_non_tabular:'خروجی غیرجدولی قابل شناسایی نیست',output_too_wide:'تعداد ستون‌های خروجی بیش از حد مجاز است',
+   output_unresolved:'ساختار خروجی قابل شناسایی نیست',invalid_output_labels:'عنوان‌های خروجی با ستون‌های فعلی منطبق نیستند؛ عنوان‌های قدیمی را بررسی کنید'};
   return labels[code]??'ساختار پیش‌نویس معتبر نیست';
  }
 }
