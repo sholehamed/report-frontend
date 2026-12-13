@@ -31,3 +31,11 @@ button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outl
 .empty-editor i{font-size:1.8rem;color:var(--accent)}
 @media(max-width:1050px){.parameter-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.workspace-grid{grid-template-columns:1fr}.parameter-row{grid-template-columns:1fr}.sql-editor{height:13rem}}
+
+.output-column-list{display:grid;gap:.45rem;max-height:24rem;overflow:auto}
+.output-column{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:.65rem;align-items:center;padding:.65rem;border:1px solid var(--line);border-radius:.5rem}
+.output-column>div{display:grid;gap:.25rem;min-width:0;overflow-wrap:anywhere}
+.output-column strong{font:600 .85rem Consolas,monospace;text-align:start}
+.output-column small{font-size:.75rem;color:var(--muted)}
+.output-column label{min-width:0}
+@media(max-width:650px){.output-column{grid-template-columns:minmax(0,1fr)}}
