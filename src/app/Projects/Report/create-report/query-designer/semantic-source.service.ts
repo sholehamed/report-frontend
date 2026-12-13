@@ -3,6 +3,9 @@ import type {RelatedSelection,RelatedSelectionDto,RelatedSummary} from './relate
 import {HttpClient} from '@angular/common/http';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 export interface SemanticItem {guid:string;name:string}
+export type SemanticSourceKind='table'|'view'|'query';
+export interface SemanticSourceField {guid:string;name:string;fieldType:string;available:boolean;nullable:boolean|null}
+export interface SemanticSourceDescriptor {contractVersion:1;guid:string;name:string;kind:SemanticSourceKind;fields:SemanticSourceField[]}
 export interface SemanticPath {hash:string;title:string;level:number}
 export interface DiagramNode {guid:string;parentGuid:string|null;title:string;path:string;level:number;isRoot:boolean;hasFields:boolean;parentFieldGuid:string|null;childFieldGuid:string|null;parentFieldTitle:string|null;childFieldTitle:string|null;conditionCount:number;sourceTitle?:string}
 export interface DiagramSettings {positions:Record<string,{x:number;y:number;width?:number;height?:number}>;joinModes:Record<string,'inner'|'left'>}
@@ -20,5 +23,6 @@ export class SemanticSourceService {
  mutateRelation(report:string,revision:string,change:RelationMutation){return this.http.post<{detachedSource:SemanticItem|null}>(this.url+'/Relations',{reportGuid:report,revision,...change});}
  catalogs(){return this.http.get<SemanticItem[]>(this.url+'/Catalogs');}
  sources(id:string){return this.http.get<SemanticItem[]>(this.url+'/Sources/'+encodeURIComponent(id));}
+ descriptor(source:string){return this.http.get<SemanticSourceDescriptor>(this.url+'/SourceDescriptor/'+encodeURIComponent(source));}
  paths(report:string,target:string){return this.http.get<SemanticPath[]>(this.url+'/Paths/'+encodeURIComponent(report)+'/'+encodeURIComponent(target));}
 }
