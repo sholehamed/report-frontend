@@ -1,0 +1,88 @@
+<div class="query-workspace" dir="rtl">
+ <div class="workspace-header">
+  <div><h2>مدیریت کوئری‌ها</h2><small>{{catalogName}} · پیش‌نویس؛ اجرا هنوز فعال نیست</small></div>
+  <button pButton type="button" class="p-button-secondary p-button-outlined" (click)="requestClose()" [disabled]="busy">بستن</button>
+ </div>
+ @if(error){<p class="feedback error" role="alert">{{error}}</p>}
+ @if(notice){<p class="feedback success" role="status">{{notice}}</p>}
+ @if(busy){<p class="feedback" role="status">در حال دریافت یا ذخیره اطلاعات...</p>}
+ @if(discardAction){
+  <div class="discard-confirm" role="alert">
+   <strong>تغییرات ذخیره نشده‌اند. از آن‌ها صرف نظر می‌کنید؟</strong>
+   <div class="actions"><button pButton type="button" severity="danger" (click)="discard()">صرف نظر از تغییرات</button><button pButton type="button" severity="secondary" (click)="cancelDiscard()">ادامه ویرایش</button></div>
+  </div>
+ }
+ <div class="workspace-grid">
+  <p-panel header="کوئری‌های ذخیره‌شده">
+   <div class="catalog-list">
+    <button pButton type="button" class="new-query" [disabled]="busy||!!discardAction" (click)="createNew()"><i class="pi pi-plus" aria-hidden="true"></i> کوئری جدید</button>
+    @for(item of items;track item.queryGuid){
+     <button type="button" class="query-item" [class.selected]="snapshot?.queryGuid===item.queryGuid" [disabled]="busy||!!discardAction" (click)="open(item)">
+      <strong>{{item.title}}</strong><small>نسخه {{item.version}}</small>
+     </button>
+    }@empty{<p class="muted">کوئری ذخیره‌شده‌ای در این مجموعه نیست.</p>}
+    <div class="actions pager"><button type="button" (click)="loadList(page-1)" [disabled]="busy||page<=1">قبلی</button><span>صفحه {{page}}</span><button type="button" (click)="loadList(page+1)" [disabled]="busy||!hasMore">بعدی</button></div>
+    <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy" (click)="loadList(page)">بازخوانی فهرست</button>
+   </div>
+  </p-panel>
+  <div class="editor-main">
+   @if(draft;as d){
+    <p-panel header="تعریف کوئری">
+     <div class="editor-form">
+      <div class="actions version-bar">
+       <strong>{{snapshot?'نسخه '+snapshot.version:'پیش‌نویس جدید'}}</strong>
+       @if(historical){<span class="muted">نسخه تاریخی؛ فقط خواندنی</span>}
+       @else if(dirty){<span class="muted">تغییرات ذخیره نشده</span>}
+       @if(snapshot){<button type="button" (click)="loadHistory()" [disabled]="busy||!!discardAction">تاریخچه نسخه‌ها</button><button type="button" (click)="latest()" [disabled]="busy||!!discardAction">نسخه جاری</button>}
+      </div>
+      <label for="query-title">عنوان کوئری</label>
+      <input pInputText id="query-title" [(ngModel)]="d.title" (ngModelChange)="changed()" [readonly]="busy||historical||!!discardAction" maxlength="256" placeholder="مثلاً گزارش آزمایش‌ها"/>
+      <label for="query-sql">متن SQL</label>
+      <div class="sql-editor" dir="ltr">
+       <div #lineGutter class="line-gutter" aria-hidden="true">@for(line of lines;track line){<div>{{line}}</div>}</div>
+       <textarea #sqlInput id="query-sql" [(ngModel)]="d.sql" (ngModelChange)="changed()" (scroll)="syncScroll()" [readonly]="busy||historical||!!discardAction" maxlength="32000" spellcheck="false" wrap="off" placeholder="SELECT ..."></textarea>
+      </div>
+      <small class="muted">{{d.sql.length}} / 32000 کاراکتر · فقط تحلیل ساختار، بدون اجرای SQL</small>
+     </div>
+    </p-panel>
+    <p-panel header="پارامترها">
+     <div class="parameter-list">
+      @for(p of d.parameters;track $index;let i=$index){
+       <div class="parameter-row">
+        <label>نام پارامتر<input pInputText dir="ltr" [(ngModel)]="p.name" (ngModelChange)="changed()" [readonly]="busy||historical||!!discardAction" maxlength="65" placeholder="@name"/></label>
+        <label>عنوان<input pInputText [(ngModel)]="p.label" (ngModelChange)="changed()" [readonly]="busy||historical||!!discardAction" maxlength="256"/></label>
+        <div><label>نوع داده</label><app-dropdown [ValueMode]="true" [Options]="typeOptions" DataIdName="value" OptionName="label" [Data]="p.type" (DataValueChange)="setType(p,$event)" [ReadOnly]="busy||historical||!!discardAction" AriaLabel="نوع داده پارامتر"/></div>
+        <div><label>منبع مقدار</label><app-dropdown [ValueMode]="true" [Options]="sourceOptions" DataIdName="value" OptionName="label" [Data]="p.source" (DataValueChange)="setSource(p,$event)" [ReadOnly]="busy||historical||!!discardAction" AriaLabel="منبع پارامتر"/></div>
+        <label class="required-check"><input type="checkbox" [(ngModel)]="p.required" (ngModelChange)="changed()" [disabled]="busy||historical||!!discardAction"/> الزامی</label>
+        <button type="button" class="remove-parameter" [disabled]="busy||historical||!!discardAction" (click)="removeParameter(i)" [attr.aria-label]="'حذف پارامتر '+(i+1)">حذف</button>
+       </div>
+      }@empty{<p class="muted">هنوز پارامتری تعریف نشده است.</p>}
+      <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||historical||!!discardAction||d.parameters.length>=100" (click)="addParameter()">افزودن پارامتر</button>
+     </div>
+    </p-panel>
+    <p-panel header="بررسی ساختار و ذخیره">
+     <div class="editor-form">
+      @if(errors.length){<div class="local-errors">@for(code of errors;track $index){<small>{{diagnosticLabel(code)}}</small>}</div>}
+      @if(analysis){
+       <p role="status">{{analysis.structurallyValid?'ساختار معتبر است؛ مجوز اجرا صادر نشده است.':'ساختار یا پارامترها نیاز به اصلاح دارند.'}}</p>
+       @for(diag of analysis.diagnostics;track $index){
+        <div class="diagnostic"><span>{{diagnosticLabel(diag.code)}}</span>@if(diag.line){<button type="button" (click)="jump(diag)">خط {{diag.line}}، ستون {{diag.column||1}}</button>}</div>
+       }
+       @if(missingParameters.length){<div class="missing-parameters"><span dir="ltr">{{missingParameters.join(', ')}}</span><button pButton type="button" severity="secondary" [outlined]="true" (click)="addMissing()" [disabled]="busy||historical||!!discardAction">افزودن پارامترهای شناسایی‌شده</button></div>}
+       @if(analysis.references.length){<small class="muted">ارجاعات ساختاری شناسایی‌شده: {{analysis.references.length}} (وابستگی‌های تأییدشده نیستند)</small>}
+      }
+      <div class="actions"><button pButton type="button" class="analyze-query" severity="secondary" [outlined]="true" [disabled]="busy||historical||!!discardAction||!d.sql.trim()" (click)="analyze()">بررسی ساختار</button><button pButton type="button" class="save-query" [disabled]="!canSave||!!discardAction" (click)="save()">ذخیره نسخه</button></div>
+     </div>
+    </p-panel>
+    @if(historyOpen){
+     <p-panel header="تاریخچه نسخه‌ها">
+      <div class="catalog-list">
+       @for(item of revisions;track item.revisionGuid){<button type="button" class="query-item" [disabled]="busy||!!discardAction" (click)="openRevision(item)"><strong>{{item.title}}</strong><small>نسخه {{item.version}}</small></button>}
+       <div class="actions pager"><button type="button" (click)="loadHistory(historyPage-1)" [disabled]="busy||historyPage<=1">قبلی</button><span>صفحه {{historyPage}}</span><button type="button" (click)="loadHistory(historyPage+1)" [disabled]="busy||!historyMore">بعدی</button></div>
+      </div>
+     </p-panel>
+    }
+   }@else{<div class="empty-editor"><i class="pi pi-code" aria-hidden="true"></i><strong>یک کوئری انتخاب کنید یا کوئری جدید بسازید.</strong><small>این بخش پیش‌نویس‌ها را مدیریت می‌کند؛ هنوز به گزارش متصل نمی‌شوند.</small></div>}
+  </div>
+ </div>
+</div>
