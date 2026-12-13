@@ -133,10 +133,16 @@
                         ],
                         "scripts": [],
                         "exclude": [
-                            "src/app/Projects/Report/create-report/report-viewer/rpt29-live.spec.ts"
+                            "src/app/Projects/Report/create-report/report-viewer/rpt29-live.spec.ts",
+                            "src/app/Projects/Report/create-report/query-designer/rpt34-binding-live.spec.ts"
                         ]
                     },
                     "configurations": {
+                        "binding-live": {
+                            "tsConfig": "tsconfig.binding-live.spec.json",
+                            "include": ["src/app/Projects/Report/create-report/query-designer/rpt34-binding-live.spec.ts"],
+                            "exclude": []
+                        },
                         "live": {
                             "tsConfig": "tsconfig.live.spec.json",
                             "include": [
