@@ -1,3 +1,4 @@
+import {ParameterDesignerComponent} from './parameter-designer.component';
 import {Component,Input,Output,EventEmitter,OnInit,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -29,11 +30,16 @@ function state(kind:'table'|'query'):SourceState{
   fields:[],fieldGuids:[],parameters:[],values:{},columns:[],history:[],historyPage:1,historyMore:false,search:''};
 }
 
-@Component({selector:'app-composition-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent],
+@Component({selector:'app-composition-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ParameterDesignerComponent],
  templateUrl:'./composition-designer.component.html',styleUrl:'./composition-designer.component.scss'})
 export class CompositionDesignerComponent implements OnInit,OnDestroy{
  @Input({required:true}) catalogGuid='';
  @Input() catalogName='';
+ @Input() parametersEnabled=false;
+ parameterDesign:{guid:string;name:string}|null=null;
+ get canOpenParameters(){return this.parametersEnabled&&!this.busy&&!this.confirmClose&&!!(this.opened||this.saved)&&!this.dirty;}
+ openParameters(){if(this.canOpenParameters){const d=this.opened??this.saved!;this.parameterDesign={guid:d.guid,name:d.name};}}
+ closeParameters(){this.parameterDesign=null;}
  @Output() close=new EventEmitter<void>();
  readonly sides:Side[]=['left','right'];
  readonly kindOptions=[{value:'table',label:'جدول'},{value:'query',label:'کوئری ذخیره‌شده'}];
