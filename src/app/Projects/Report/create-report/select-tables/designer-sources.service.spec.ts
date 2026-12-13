@@ -87,6 +87,7 @@ describe('RPT-30B contextual source details in Chrome',()=>{
  });
  it('loads fields only on demand and keeps the existing add action independent',async()=>{
   const {fixture,http,host}=await setup();
+  expect(host.querySelector('.query-editor-open')).toBeNull();
   http.expectNone(r=>r.url.includes('/SourceDescriptor/'));
   const detailButton=host.querySelector<HTMLButtonElement>('.source-detail-toggle')!;
   expect(detailButton.textContent).toContain('فیلدها');
