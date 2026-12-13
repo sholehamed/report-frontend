@@ -8,6 +8,8 @@ import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {DesignerSourcesService} from './designer-sources.service';
 import {CustomQueryAuthorService,CustomQueryDraftPage} from '../query-designer/custom-query-author.service';
 import {SelectTablesComponent} from './select-tables.component';
+import {CompositionDesignerComponent} from '../query-designer/composition-designer.component';
+import {compatibleJoinTypes,compositionDefinition} from '../query-designer/composition-author.service';
 import {CustomQueryEditorComponent} from '../query-designer/custom-query-editor.component';
 import {provideNoopAnimations} from '@angular/platform-browser/animations';
 import {SemanticSourceService,SemanticSourceDescriptor} from '../query-designer/semantic-source.service';
@@ -68,10 +70,10 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   {guid:'f2',name:'عنوان',fieldType:'text',available:true,nullable:true},
   {guid:'f3',name:'فیلد قدیمی',fieldType:'other',available:false,nullable:null}]};
  beforeEach(()=>TestBed.configureTestingModule({imports:[SelectTablesComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
- async function setup(canAuthor=false){
+ async function setup(canAuthor=false,canCompose=false){
   const fixture=TestBed.createComponent(SelectTablesComponent),http=TestBed.inject(HttpTestingController);
   fixture.detectChanges(false);
-  http.expectOne(root+'/CustomQueries/Access').flush({canAuthor,executionAllowed:false});
+  http.expectOne(root+'/CustomQueries/Access').flush({canAuthor,canCompose,executionAllowed:false});
   http.expectOne(root+'/Catalogs').flush([{guid:'c',name:'اطلاعات'}]);
   await Promise.resolve();
   http.expectOne(root+'/Sources/c').flush(sources);
@@ -83,6 +85,15 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   expect(host.querySelector('.query-editor-open')).not.toBeNull();
   expect(host.querySelectorAll('.source-row').length).toBe(2);
   http.expectNone(r=>r.url.includes('/CustomQueries/Catalog/'));
+  fixture.destroy();http.verify();
+ });
+ it('gates the composition entry independently of legacy report sources',async()=>{
+  const {fixture,http,host}=await setup(true,true);
+  expect(host.querySelector('.composition-open')).not.toBeNull();
+  expect(host.querySelectorAll('.source-row').length).toBe(2);
+  fixture.componentInstance.locked=true;fixture.detectChanges(false);
+  expect(host.querySelector<HTMLButtonElement>('.composition-open')?.disabled).toBeTrue();
+  fixture.componentInstance.openComposition();expect(fixture.componentInstance.compositionOpen).toBeFalse();
   fixture.destroy();http.verify();
  });
  it('loads fields only on demand and keeps the existing add action independent',async()=>{
@@ -426,6 +437,76 @@ describe('RPT-31C2 SQL editor in Chrome',()=>{
   expect(editor.historical).toBeTrue();expect(editor.canSave).toBeFalse();
   expect(host.querySelector<HTMLTextAreaElement>('#query-sql')!.readOnly).toBeTrue();
   editor.requestClose();expect(closed).toHaveBeenCalled();
+  fixture.destroy();http.verify();
+ });
+});
+
+describe('RPT-32C4B1 visual composition in Chrome',()=>{
+ const base='http://127.0.0.1:1006',root=base+'/Report/Report/Designer',catalog='c',url=root+'/ComposedReports';
+ const column=(ordinal:number,label:string,sqlType=56)=>({ordinal,label,sqlType,sqlTypeName:sqlType===56?'int':'nvarchar(50)',maxLength:sqlType===56?4:100,precision:10,scale:0,nullable:false});
+ const item={queryGuid:'q',revisionGuid:'v2',version:2,title:'آمار',created:'2026-12-13T00:00:00Z'};
+ beforeEach(()=>TestBed.configureTestingModule({imports:[CompositionDesignerComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
+ it('pins historical revision, connects semantic columns, projects in order and saves without runtime values in definition',async()=>{
+  const fixture=TestBed.createComponent(CompositionDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  fixture.componentRef.setInput('catalogGuid',catalog);fixture.componentRef.setInput('catalogName','مجموعه');
+  fixture.detectChanges(false);
+  http.expectOne(root+'/Sources/'+catalog).flush([{guid:'t',name:'پروژه‌ها'}]);
+  http.expectOne(root+'/CustomQueries/Catalog/'+catalog+'?page=1').flush({page:1,hasMore:false,items:[item]});
+  fixture.detectChanges(false);await fixture.whenStable();
+  editor.chooseTable('left','t');
+  http.expectOne(root+'/SourceDescriptor/t').flush({contractVersion:1,guid:'t',name:'پروژه‌ها',kind:'table',fields:[
+   {guid:'id',name:'شناسه',fieldType:'number',available:true,nullable:false},{guid:'title',name:'عنوان',fieldType:'text',available:true,nullable:false}]});
+  expect(editor.left.fieldGuids).toEqual([]);
+  editor.toggleField('left','id',true);editor.toggleField('left','title',true);
+  editor.chooseQuery('right','q');
+  const draft={...newQueryDraft(catalog),title:'آمار',sql:'SELECT HiddenPhysicalName FROM dbo.SecretPhysicalTable',
+   parameters:[{name:'@min',label:'حداقل',type:'integer',required:true,source:'user'},{name:'@CurrentOrgLocationGUID',label:'سازمان',type:'identifier',required:true,source:'system'}]};
+  http.expectOne(root+'/CustomQueries/q?revisionGuid=v2').flush({...item,draft,executionAllowed:false});
+  editor.loadHistory('right');
+  http.expectOne(root+'/CustomQueries/q/History?page=1').flush({page:1,hasMore:false,items:[item,{...item,revisionGuid:'v1',version:1}]});
+  editor.chooseHistory('right','v1');
+  http.expectOne(root+'/CustomQueries/q?revisionGuid=v1').flush({...item,revisionGuid:'v1',version:1,draft,executionAllowed:false});
+  expect(editor.canInspect('right')).toBeFalse();
+  editor.setValue('right',editor.right.parameters[0],'0');
+  editor.inspect('left');const leftReq=http.expectOne(url+'/Inspect');
+  expect(leftReq.request.body.source.fieldGuids).toEqual(['id','title']);
+  leftReq.flush({instanceGuid:editor.left.instanceGuid,metadataVerified:true,columns:[column(1,'شناسه'),column(2,'عنوان',231)]});
+  editor.inspect('right');const rightReq=http.expectOne(url+'/Inspect');
+  expect(rightReq.request.body.source.revisionGuid).toBe('v1');
+  expect(rightReq.request.body.source.values).toEqual({'@min':'0'});
+  rightReq.flush({instanceGuid:editor.right.instanceGuid,metadataVerified:true,columns:[column(1,'شناسه'),column(2,'تعداد')]});
+  fixture.detectChanges(false);await fixture.whenStable();fixture.detectChanges(false);
+  const host=fixture.nativeElement as HTMLElement;
+  expect(host.textContent).not.toContain('SecretPhysicalTable');expect(host.textContent).not.toContain('HiddenPhysicalName');
+  expect(editor.projection).toEqual([]);
+  editor.connect('left',2);editor.connect('right',1);expect(editor.keys.length).toBe(0);
+  expect(compatibleJoinTypes(231,56)).toBeFalse();
+  host.querySelectorAll<HTMLButtonElement>('.left-node .connect-column')[0].click();
+  fixture.detectChanges(false);
+  host.querySelectorAll<HTMLButtonElement>('.right-node .connect-column')[0].click();
+  fixture.detectChanges(false);
+  expect(editor.keys.length).toBe(1);expect(host.querySelectorAll('.graph-lines path').length).toBe(1);
+  editor.toggleOutput('left',2,true);editor.toggleOutput('right',2,true);editor.moveOutput(1,-1);
+  fixture.detectChanges(false);
+  host.querySelector<HTMLButtonElement>('.composition-preview')!.click();
+  const preview=http.expectOne(url+'/Preview'),request=preview.request.body.request;
+  expect(request.joinKind).toBe('left');expect(request.keys).toEqual(editor.keys);
+  expect(request.projection).toEqual([editor.ref('right',2),editor.ref('left',2)]);
+  const columns=[column(1,'تعداد'),column(2,'عنوان',231)];
+  preview.flush({columns,rows:[[null,'پروژه']],metadataVerified:true,previewLimit:100,hasMore:false});
+  fixture.detectChanges(false);
+  expect(host.querySelector('.composition-result')?.textContent).toContain('NULL');
+  editor.name='گزارش ترکیبی';editor.nameChanged();fixture.detectChanges(false);
+  host.querySelector<HTMLButtonElement>('.composition-save')!.click();
+  const save=http.expectOne(url);expect(save.request.body.definition).toEqual(compositionDefinition(request));
+  expect(save.request.body.definition.right.values).toBeUndefined();
+  expect(save.request.body.values).toEqual({left:{},right:{'@min':'0'}});
+  save.flush({guid:'d',name:editor.name,definition:save.request.body.definition,columns,sourceKind:'composition',runtimeAvailable:false});
+  fixture.detectChanges(false);expect(editor.dirty).toBeFalse();expect(editor.saved?.guid).toBe('d');
+  editor.setValue('right',editor.right.parameters[0],'1');fixture.detectChanges(false);
+  expect(editor.previewResult).toBeNull();expect(editor.keys.length).toBe(0);expect(editor.canPreview).toBeFalse();
+  expect(editor.projection).toEqual([editor.ref('left',2)]);
+  editor.requestClose();expect(editor.confirmClose).toBeTrue();
   fixture.destroy();http.verify();
  });
 });

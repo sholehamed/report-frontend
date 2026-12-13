@@ -8,11 +8,12 @@ import {DialogModule} from 'primeng/dialog';
 import {InputTextModule} from 'primeng/inputtext';
 import {firstValueFrom,Subscription} from 'rxjs';
 import {ReportClient,ReportTableClient,ReportCreateFromDesignerCommand,ReportTableInsertRelationsCommand} from '../../../../Services/Report-client';
+import {CompositionDesignerComponent} from '../query-designer/composition-designer.component';
 import {CustomQueryEditorComponent} from '../query-designer/custom-query-editor.component';
 import {CustomQueryAuthorService} from '../query-designer/custom-query-author.service';
 import {SemanticSourceService,SemanticItem,SemanticPath,SemanticSourceDescriptor,SemanticSourceField} from '../query-designer/semantic-source.service';
 
-@Component({selector:'app-select-tables',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,DialogModule,InputTextModule,CustomQueryEditorComponent],
+@Component({selector:'app-select-tables',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,DialogModule,InputTextModule,CustomQueryEditorComponent,CompositionDesignerComponent],
 providers:[ReportClient,ReportTableClient],templateUrl:'./select-tables.component.html',styleUrl:'./select-tables.component.scss'})
 export class SelectTablesComponent implements OnInit,OnDestroy {
     @Input() reportGUID:string|null=null;
@@ -46,6 +47,10 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     canAuthorQueries=false;
     canPreviewQueries=false;
     canDesignQueries=false;
+    canComposeQueries=false;
+    compositionOpen=false;
+    compositionCatalog='';
+    compositionCatalogName='';
     queryEditorOpen=false;
     queryEditorCatalog='';
     queryEditorCatalogName='';
@@ -55,8 +60,8 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     ngOnInit(){
         void this.initialize();
         this.authorPending=this.queryApi.access().subscribe({
-            next:access=>{this.canAuthorQueries=access?.canAuthor===true&&access.executionAllowed===false;this.canPreviewQueries=this.canAuthorQueries&&access.canPreview===true;this.canDesignQueries=this.canPreviewQueries&&access.canDesign===true;},
-            error:()=>{this.canAuthorQueries=false;this.canPreviewQueries=false;this.canDesignQueries=false;}
+            next:access=>{this.canAuthorQueries=access?.canAuthor===true&&access.executionAllowed===false;this.canPreviewQueries=this.canAuthorQueries&&access.canPreview===true;this.canDesignQueries=this.canPreviewQueries&&access.canDesign===true;this.canComposeQueries=this.canAuthorQueries&&access.canCompose===true;},
+            error:()=>{this.canAuthorQueries=false;this.canPreviewQueries=false;this.canDesignQueries=false;this.canComposeQueries=false;}
         });
     }
     ngOnDestroy(){this.version++;this.closeDetails();this.authorPending?.unsubscribe();}
@@ -66,6 +71,13 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
         this.queryEditorCatalogName=this.catalogs.find(c=>c.guid===this.catalogId)?.name??'';
         this.queryEditorOpen=true;
     }
+    openComposition(){
+        if(!this.canComposeQueries||!this.catalogId||this.loading||this.saving||this.locked)return;
+        this.compositionCatalog=this.catalogId;
+        this.compositionCatalogName=this.catalogs.find(c=>c.guid===this.catalogId)?.name??'';
+        this.compositionOpen=true;
+    }
+    closeComposition(){this.compositionOpen=false;this.compositionCatalog='';this.compositionCatalogName='';}
     closeQueryEditor(){this.queryEditorOpen=false;this.queryEditorCatalog='';this.queryEditorCatalogName='';}
     closeDetails(){
         this.detailPending?.unsubscribe();this.detailPending=undefined;
