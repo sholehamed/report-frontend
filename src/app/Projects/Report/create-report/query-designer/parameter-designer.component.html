@@ -48,14 +48,18 @@
      @if(p.valueSource==='table'){
       <div class="table-option-source">
        <strong>منبع داینامیک مقادیر</strong>
-       @if(!tableOptionsEnabled){<p class="error" role="alert">دریافت مقادیر از جدول در دسترس نیست.</p>}
+       @if(!tableOptionsEnabled){<p class="error" role="alert">دریافت مقادیر از منبع ثبت‌شده در دسترس نیست.</p>}
        @else{
         @if(!active){
-         @if(!lookupTablesReady){<button pButton type="button" class="lookup-tables" severity="secondary" [outlined]="true" [disabled]="locked" (click)="loadLookupTables()">دریافت جدول‌های مجاز</button>}
+         @if(!lookupTablesReady){<button pButton type="button" class="lookup-tables" severity="secondary" [outlined]="true" [disabled]="locked" (click)="loadLookupTables()">{{viewOptionsEnabled?'دریافت منابع مجاز':'دریافت جدول‌های مجاز'}}</button>}
          @else{
           <div class="fields">
-           <div><label>جدول منبع</label><app-dropdown [ValueMode]="true" [Options]="lookupTables" DataIdName="guid" OptionName="name" [Data]="lookupState(p)?.tableGuid??null" (DataValueChange)="chooseLookupTable(p,$event)" [ReadOnly]="locked" AriaLabel="جدول منبع مقادیر" Placeholder="انتخاب جدول"/></div>
-           @if(lookupState(p)?.tableGuid){
+           <div><label>{{viewOptionsEnabled?'جدول یا نمای منبع':'جدول منبع'}}</label><app-dropdown [ValueMode]="true" [Options]="lookupTables" DataIdName="guid" OptionName="name" [Data]="lookupState(p)?.tableGuid??null" (DataValueChange)="chooseLookupTable(p,$event)" [ReadOnly]="locked" [AriaLabel]="viewOptionsEnabled?'جدول یا نمای منبع مقادیر':'جدول منبع مقادیر'" [Placeholder]="viewOptionsEnabled?'انتخاب منبع':'انتخاب جدول'"/></div>
+           @if(lookupState(p)?.tableGuid&&lookupSourceKind(p)==='view'){
+            @if(viewOptionsEnabled){<small class="muted">نمای اطلاعاتی؛ سازگاری و دسترسی به داده‌ها در سرور بررسی می‌شود.</small>}
+            @else{<p class="error" role="alert">دریافت مقادیر از این نما در دسترس نیست.</p>}
+           }
+           @if(lookupState(p)?.tableGuid&&lookupSourceAvailable(lookupState(p)?.tableGuid)){
             <div><label>ستون مقدار واقعی</label><app-dropdown [ValueMode]="true" [Options]="lookupState(p)?.fields??[]" DataIdName="guid" OptionName="name" [Data]="lookupState(p)?.fieldGuid??null" (DataValueChange)="chooseLookupField(p,$event)" [ReadOnly]="locked" AriaLabel="ستون مقدار واقعی" Placeholder="انتخاب ستون"/></div>
             @if(p.tableSource){
              <div class="display-field-select"><label>ستون عنوان نمایشی (اختیاری)</label>
@@ -66,10 +70,10 @@
             }
            }
           </div>
-          @if(lookupState(p)?.tableGuid&&!lookupState(p)?.fields?.length&&!busy){<small class="muted">ستون سازگار یافت نشد؛ جدول دیگری را انتخاب کنید یا دوباره همین جدول را بارگیری کنید.</small><button type="button" [disabled]="locked" (click)="chooseLookupTable(p,lookupState(p)?.tableGuid??null)">بازخوانی ستون‌ها</button>}
+          @if(lookupState(p)?.tableGuid&&!lookupState(p)?.fields?.length&&!busy){<small class="muted">ستون سازگار یافت نشد؛ منبع دیگری را انتخاب کنید یا دوباره همین منبع را بارگیری کنید.</small><button type="button" [disabled]="locked" (click)="chooseLookupTable(p,lookupState(p)?.tableGuid??null)">بازخوانی ستون‌ها</button>}
          }
-        }@else{<small class="muted">منبع جدول از تعریف ثابت پروفایل خوانده می‌شود و قابل تغییر نیست. {{p.tableSource?.displayFieldGuid?'ستون عنوان نمایشی مستقل است.':'عنوان و مقدار از یک ستون دریافت می‌شوند.'}}</small>}
-        @if(p.tableSource){
+        }@else{<small class="muted">منبع ثبت‌شده از تعریف ثابت پروفایل خوانده می‌شود و قابل تغییر نیست. {{p.tableSource?.displayFieldGuid?'ستون عنوان نمایشی مستقل است.':'عنوان و مقدار از یک ستون دریافت می‌شوند.'}}</small>}
+        @if(p.tableSource&&lookupSourceAvailable(p.tableSource.tableGuid)){
          @if(cascadeAvailable||hasDependencies(p)){
           <section class="cascade-settings">
            <strong>وابستگی به پارامترهای دیگر</strong>
