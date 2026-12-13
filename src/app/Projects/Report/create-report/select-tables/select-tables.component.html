@@ -21,9 +21,9 @@
      <section class="source-details" [id]="'source-details-'+s.guid" [attr.aria-label]="'اطلاعات '+s.name">
       @if(detailLoading){<p class="detail-message" role="status"><i class="pi pi-spin pi-spinner" aria-hidden="true"></i> دریافت اطلاعات منبع...</p>}
       @else if(detailError){<div class="detail-message" role="alert">{{detailError}} <button class="detail-retry" type="button" (click)="loadDetails()">تلاش مجدد</button></div>}
-      @else if(detail;as d){
-       <div class="detail-heading"><strong>{{d.name}}</strong><span>{{detailKind}} · {{d.fields.length}} فیلد</span></div>
-       @if(d.fields.length){
+      @else if(detail){
+       <div class="detail-heading"><strong>{{detail.name}}</strong><span>{{detailKind}} · {{detail.fields.length}} فیلد</span></div>
+       @if(detail.fields.length){
         <input pInputText class="detail-search" [(ngModel)]="detailSearch" placeholder="جستجوی فیلد" aria-label="جستجوی فیلدهای منبع"/>
         <div class="detail-fields">
          @for(field of visibleDetailFields;track field.guid){
