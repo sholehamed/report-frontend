@@ -163,7 +163,7 @@
          <div class="lookup-search">
           <label [attr.for]="'lookup-search-'+p.id">جستجوی گزینه‌ها</label>
           <div class="actions">
-           <input pInputText class="lookup-search-input" [id]="'lookup-search-'+p.id" [ngModel]="lookupState(p)?.search??''" (ngModelChange)="setLookupSearch(p,$event)" (keydown.enter)="$event.preventDefault();loadOptions(p)" [readonly]="busy||confirmDiscard||!canLoadOptions(p)" maxlength="128" [placeholder]="p.type==='date'&&!hasDisplay(p)?'جستجوی تاریخ میلادی (YYYY-MM-DD)':'بخشی از عنوان نمایشی'"/>
+           <input pInputText class="lookup-search-input" [id]="'lookup-search-'+p.id" [ngModel]="lookupState(p)?.search??''" (ngModelChange)="setLookupSearch(p,$event)" (keydown.enter)="$event.preventDefault();loadOptions(p)" [readonly]="busy||confirmDiscard||!canLoadOptions(p)" maxlength="128" [placeholder]="!hasDisplay(p)&&p.type==='datetime'?'تاریخ میلادی یا بخشی از ساعت':p.type==='date'&&!hasDisplay(p)?'جستجوی تاریخ میلادی (YYYY-MM-DD)':'بخشی از عنوان نمایشی'"/>
            <button pButton type="button" class="lookup-search-submit" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||!canLoadOptions(p)" (click)="loadOptions(p)">جستجو</button>
            <button type="button" class="lookup-search-clear" [disabled]="busy||confirmDiscard||!lookupState(p)?.search" (click)="clearLookupSearch(p)">پاک کردن</button>
           </div>
