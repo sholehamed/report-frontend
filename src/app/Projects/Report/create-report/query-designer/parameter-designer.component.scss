@@ -29,3 +29,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pd-primary);out
 .table-option-source .fields>div{min-width:0}
 .table-option-source .actions{align-items:center}
 .retained-value{display:block;overflow-wrap:anywhere;margin:.25rem 0;color:var(--pd-muted)}
+
+.display-field-select,.lookup-search{display:grid;gap:.45rem;min-width:0}
+.lookup-search .actions{align-items:center}
+.lookup-search-input{flex:1;min-width:10rem;max-width:100%}
+.display-field-select button,.lookup-search-clear{font:inherit;font-size:.82rem;color:inherit;background:var(--pd-surface);border:1px solid var(--pd-border);border-radius:.4rem;padding:.35rem .65rem;min-height:36px;cursor:pointer}

@@ -12,7 +12,7 @@ export interface ParameterTarget {binding:ParameterBinding;type:QueryParameterTy
 export interface TargetCatalog {designKind:ProfileDesignKind;designGuid:string;targets:ParameterTarget[];metadataVerified:false}
 export interface ParameterValue {mode:'value'|'null';values:string[]}
 export interface ParameterInput {parameterId:string;value:ParameterValue}
-export interface ParameterTableSource {tableGuid:string;fieldGuid:string;type:QueryParameterType}
+export interface ParameterTableSource {tableGuid:string;fieldGuid:string;type:QueryParameterType;displayFieldGuid?:string|null}
 export interface ParameterLookupPage {page:number;hasMore:boolean;options:ParameterOption[]}
 export interface ParameterOption {value:string;label:string}
 export interface ParameterPresentation {label:string;control:string;order:number;group:string|null;help:string|null;visibility:ParameterVisibility}
@@ -39,7 +39,8 @@ export function scalarControl(type:QueryParameterType,source:ParameterSource):st
 export function supportsTableOptions(type:QueryParameterType){return ['integer','identifier','date'].includes(type);}
 export function validTableSource(source:unknown,type:QueryParameterType):source is ParameterTableSource{
  const s=source as ParameterTableSource|null;
- return !!s&&typeof s.tableGuid==='string'&&!!s.tableGuid&&typeof s.fieldGuid==='string'&&!!s.fieldGuid&&s.type===type&&supportsTableOptions(type);
+ return !!s&&typeof s.tableGuid==='string'&&!!s.tableGuid&&typeof s.fieldGuid==='string'&&!!s.fieldGuid&&s.type===type&&supportsTableOptions(type)&&
+  (s.displayFieldGuid==null||typeof s.displayFieldGuid==='string'&&!!s.displayFieldGuid&&s.displayFieldGuid!==s.fieldGuid);
 }
 @Injectable({providedIn:'root'})
 export class ParameterProfileService{
@@ -50,7 +51,7 @@ export class ParameterProfileService{
  create(request:ProfileCreateRequest){return this.http.post<ParameterProfile>(this.url,request);}
  list(designKind:ProfileDesignKind,designGuid:string,page=1){return this.http.post<ProfilePage>(this.url+'/List',{designKind,designGuid,page});}
  open(profileGuid:string){return this.http.post<ParameterProfile>(this.url+'/Open',{profileGuid});}
- options(designKind:ProfileDesignKind,designGuid:string,source:ParameterTableSource,page=1){return this.http.post<ParameterLookupPage>(this.url+'/Options',{designKind,designGuid,source,page});}
- savedOptions(profileGuid:string,parameterId:string,page=1){return this.http.post<ParameterLookupPage>(this.url+'/SavedOptions',{profileGuid,parameterId,page});}
+ options(designKind:ProfileDesignKind,designGuid:string,source:ParameterTableSource,page=1,search?:string){return this.http.post<ParameterLookupPage>(this.url+'/Options',{designKind,designGuid,source,page,...(search?{search}:{})});}
+ savedOptions(profileGuid:string,parameterId:string,page=1,search?:string){return this.http.post<ParameterLookupPage>(this.url+'/SavedOptions',{profileGuid,parameterId,page,...(search?{search}:{})});}
  preview(profileGuid:string,inputs:ParameterInput[]){return this.http.post<ProfilePreview>(this.url+'/Preview',{profileGuid,inputs});}
 }
