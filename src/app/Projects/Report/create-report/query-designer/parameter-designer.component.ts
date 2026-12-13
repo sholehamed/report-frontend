@@ -453,6 +453,8 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
     p.default!=null&&(!['value','null'].includes(p.default.mode)||!Array.isArray(p.default.values)||
      p.default.values.some(v=>typeof v!=='string')||p.default.values.length!==(p.default.mode==='value'?1:0)))return false;
    if(p.valueSource==='table'?(!validTableSource(p.tableSource,p.type)||p.options.length!==0):p.tableSource!=null)return false;
+   // Bound query profiles remain unavailable until the capability-gated runtime and editor are connected.
+   if(p.queryBindings!=null&&(!Array.isArray(p.queryBindings)||p.queryBindings.length>0))return false;
    if(p.valueSource==='query'?(!validQuerySource(p.querySource,p.type)||p.options.length!==0||this.hasDependencies(p)):p.querySource!=null)return false;
    ids.add(p.id);
    for(const b of p.bindings){
