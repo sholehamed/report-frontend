@@ -154,13 +154,14 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
  }
 
  loadTables(){
+  if(this.confirmClose)return;
   this.run(this.sourceApi.sources(this.catalogGuid),data=>{
    if(!Array.isArray(data)||data.some(x=>!x||typeof x.guid!=='string'||typeof x.name!=='string')){this.error='فهرست منابع معتبر نیست.';return;}
    this.tables=data;this.loadQueries();
   },'دریافت منابع ناموفق بود.');
  }
  loadQueries(page=1){
-  if(page<1)return;
+  if(page<1||this.confirmClose)return;
   this.run(this.queryApi.list(this.catalogGuid,page),data=>{
    if(!data||data.page!==page||!Array.isArray(data.items)||typeof data.hasMore!=='boolean'||data.items.some(x=>!x||!x.queryGuid||!x.revisionGuid||typeof x.title!=='string')){
     this.error='فهرست کوئری‌ها معتبر نیست.';return;}
@@ -233,7 +234,7 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
  chooseHistory(s:Side,id:string){const item=this.side(s).history.find(i=>i.revisionGuid===id);if(item)this.openRevision(s,item);}
  setValue(s:Side,p:CustomQueryParameter,value:string|null){
   if(this.busy||this.confirmClose||p.source!=='user')return;
-  if(this.opened){this.side(s).columns=[];this.previewResult=null;this.pendingColumn=null;}
+  if(this.opened){this.side(s).columns=[];this.previewResult=null;this.saved=null;this.pendingColumn=null;}
   else this.invalidate(s);
   this.side(s).values[p.name]=value;
  }
@@ -251,7 +252,7 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
  }
  inspect(s:Side){
   if(!this.canInspect(s))return;
-  if(this.opened){this.side(s).columns=[];this.previewResult=null;this.pendingColumn=null;}
+  if(this.opened){this.side(s).columns=[];this.previewResult=null;this.saved=null;this.pendingColumn=null;}
   else this.invalidate(s);
   const a=this.side(s),source=this.source(s);
   this.run(this.api.inspect(source),d=>{
@@ -333,7 +334,7 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
    keys:this.keys.map(k=>({left:{...k.left},right:{...k.right}})),projection:this.projection.map(c=>({...c}))};
  }
  preview(){
-  if(!this.canPreview)return;this.previewResult=null;
+  if(!this.canPreview)return;this.previewResult=null;if(this.opened)this.saved=null;
   if(this.opened){
    const opened=this.opened,values={left:this.source('left').values,right:this.source('right').values};
    this.run(this.api.savedPreview(opened.guid,values),d=>{
