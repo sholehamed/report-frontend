@@ -446,6 +446,87 @@ describe('RPT-32C4B1 visual composition in Chrome',()=>{
  const column=(ordinal:number,label:string,sqlType=56)=>({ordinal,label,sqlType,sqlTypeName:sqlType===56?'int':'nvarchar(50)',maxLength:sqlType===56?4:100,precision:10,scale:0,nullable:false});
  const item={queryGuid:'q',revisionGuid:'v2',version:2,title:'آمار',created:'2026-12-13T00:00:00Z'};
  beforeEach(()=>TestBed.configureTestingModule({imports:[CompositionDesignerComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
+ it('reopens immutable designs atomically and previews the saved definition with new values and movable cards',async()=>{
+  const fixture=TestBed.createComponent(CompositionDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  fixture.componentRef.setInput('catalogGuid',catalog);fixture.componentRef.setInput('catalogName','مجموعه');
+  fixture.detectChanges(false);
+  http.expectOne(root+'/Sources/'+catalog).flush([{guid:'t',name:'پروژه‌ها'}]);
+  http.expectOne(root+'/CustomQueries/Catalog/'+catalog+'?page=1').flush({page:1,hasMore:false,items:[item]});
+  fixture.detectChanges(false);await fixture.whenStable();
+  const host=fixture.nativeElement as HTMLElement;
+  const definition={contractVersion:1,left:{instanceGuid:'left-id',kind:'table',tableGuid:'t',queryGuid:null,revisionGuid:null,fieldGuids:['id','title']},
+   right:{instanceGuid:'right-id',kind:'query',tableGuid:null,queryGuid:'q',revisionGuid:'v1',fieldGuids:[]},
+   joinKind:'left',keys:[{left:{instanceGuid:'left-id',ordinal:1},right:{instanceGuid:'right-id',ordinal:1}}],
+   projection:[{instanceGuid:'right-id',ordinal:2},{instanceGuid:'left-id',ordinal:2}]};
+  const draft={...newQueryDraft(catalog),title:'آمار قدیمی',sql:'SELECT HiddenPhysicalName FROM dbo.SecretPhysicalTable',
+   parameters:[{name:'@min',label:'حداقل',type:'integer',required:true,source:'user'}]};
+  const descriptor={contractVersion:1,guid:'t',name:'پروژه‌ها',kind:'table',fields:[
+   {guid:'id',name:'شناسه',fieldType:'number',available:true,nullable:false},{guid:'title',name:'عنوان',fieldType:'text',available:true,nullable:false}]};
+  editor.name='تغییر محلی';editor.nameChanged();
+  host.querySelector<HTMLButtonElement>('.list-composed-designs')!.click();
+  http.expectOne(url+'/List').flush({page:1,hasMore:false,items:[{guid:'d',name:'طرح ذخیره‌شده'},{guid:'other',name:'طرح دیگر'}]});
+  fixture.detectChanges(false);
+  host.querySelectorAll<HTMLButtonElement>('.open-composed-design')[0].click();
+  expect(editor.confirmClose).toBeTrue();http.expectNone(url+'/Open');
+  editor.cancelDiscard();expect(editor.name).toBe('تغییر محلی');
+  editor.openDesign(editor.designItems[0]);editor.discard();
+  const opened=http.expectOne(url+'/Open');expect(opened.request.body).toEqual({designGuid:'d'});
+  opened.flush({guid:'d',name:'طرح ذخیره‌شده',definition,metadataVerified:false});
+  http.expectOne(root+'/SourceDescriptor/t').flush(descriptor);
+  expect(editor.name).toBe('تغییر محلی');
+  http.expectOne(root+'/CustomQueries/q?revisionGuid=v1').flush({...item,revisionGuid:'v1',version:1,draft,executionAllowed:false});
+  fixture.detectChanges(false);await fixture.whenStable();
+  expect(editor.opened?.guid).toBe('d');expect(editor.dirty).toBeFalse();
+  expect(editor.keys).toEqual(definition.keys);expect(editor.projection).toEqual(definition.projection);
+  expect(editor.right.values).toEqual({});expect(editor.canInspect('right')).toBeFalse();
+  expect(host.querySelector('.composition-save')).toBeNull();
+  editor.changeKind('left','query');editor.removeKey(0);editor.clearOutputs();
+  expect(editor.left.kind).toBe('table');expect(editor.keys.length).toBe(1);expect(editor.projection.length).toBe(2);
+  editor.setValue('right',editor.right.parameters[0],'0');
+  editor.inspect('left');http.expectOne(url+'/Inspect').flush({instanceGuid:'left-id',metadataVerified:true,columns:[column(1,'شناسه'),column(2,'عنوان',231)]});
+  editor.inspect('right');const inspection=http.expectOne(url+'/Inspect');
+  expect(inspection.request.body.source.revisionGuid).toBe('v1');expect(inspection.request.body.source.values).toEqual({'@min':'0'});
+  inspection.flush({instanceGuid:'right-id',metadataVerified:true,columns:[column(1,'شناسه'),column(2,'تعداد')]});
+  fixture.detectChanges(false);
+  expect(editor.canPreview).toBeTrue();
+  const path=()=>host.querySelector('.graph-lines path')!.getAttribute('d');
+  const before=path(),header=host.querySelector<HTMLElement>('.left-node .drag-handle')!;
+  header.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));fixture.detectChanges(false);
+  expect(editor.positions.left.y).toBe(40);expect(path()).not.toBe(before);
+  const beforeDrag=path();
+  header.dispatchEvent(new PointerEvent('pointerdown',{button:0,pointerId:7,clientX:10,clientY:10,bubbles:true}));
+  header.dispatchEvent(new PointerEvent('pointermove',{pointerId:7,clientX:80,clientY:60,bubbles:true}));
+  header.dispatchEvent(new PointerEvent('pointerup',{pointerId:7,bubbles:true}));
+  fixture.detectChanges(false);
+  expect(editor.positions.left.x).toBe(94);expect(editor.positions.left.y).toBe(90);expect(path()).not.toBe(beforeDrag);
+  editor.moveCard('left',9999,-50);expect(editor.positions.left.x+editor.nodeWidth).toBeLessThan(editor.positions.right.x);
+  host.querySelector<HTMLButtonElement>('.reset-layout')!.click();fixture.detectChanges(false);
+  expect(path()).toBe(before);
+  const columns=[column(1,'تعداد'),column(2,'عنوان',231)];
+  const design={guid:'d',name:'طرح ذخیره‌شده',definition,columns,sourceKind:'composition',runtimeAvailable:false};
+  editor.preview();const preview=http.expectOne(url+'/SavedPreview');
+  expect(preview.request.body).toEqual({designGuid:'d',values:{left:{},right:{'@min':'0'}}});
+  preview.flush({design,rows:[[null,'پروژه']],previewLimit:100,hasMore:false});
+  fixture.detectChanges(false);expect(host.querySelector('.composition-result')?.textContent).toContain('NULL');
+  expect(host.textContent).not.toContain('SecretPhysicalTable');expect(host.textContent).not.toContain('HiddenPhysicalName');
+  editor.setValue('right',editor.right.parameters[0],'9');expect(editor.previewResult).toBeNull();
+  expect(editor.keys).toEqual(definition.keys);expect(editor.projection).toEqual(definition.projection);
+  expect(editor.canPreview).toBeFalse();expect(editor.dirty).toBeFalse();
+  editor.inspect('right');http.expectOne(url+'/Inspect').flush({instanceGuid:'right-id',metadataVerified:true,columns:[column(1,'شناسه'),column(2,'تعداد')]});
+  editor.preview();const denied=http.expectOne(url+'/SavedPreview');
+  expect(denied.request.body.values.right).toEqual({'@min':'9'});
+  denied.flush({message:'secret'}, {status:400,statusText:'Bad Request'});
+  expect(editor.previewResult).toBeNull();http.expectNone(url+'/Preview');
+  editor.openDesign(editor.designItems[1]);
+  http.expectOne(url+'/Open').flush({guid:'other',name:'طرح دیگر',metadataVerified:false,
+   definition:{...definition,left:{...definition.left,tableGuid:'outside-catalog'}}});
+  expect(editor.opened?.guid).toBe('d');expect(editor.error).toContain('بازکردن طرح ناموفق');
+  editor.openDesign(editor.designItems[0]);
+  const pending=http.expectOne(url+'/Open');editor.cancel();expect(pending.cancelled).toBeTrue();
+  expect(editor.opened?.guid).toBe('d');
+  editor.newDesign();expect(editor.opened).toBeNull();expect(editor.keys).toEqual([]);expect(editor.projection).toEqual([]);
+  fixture.destroy();http.verify();
+ });
  it('pins historical revision, connects semantic columns, projects in order and saves without runtime values in definition',async()=>{
   const fixture=TestBed.createComponent(CompositionDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
   fixture.componentRef.setInput('catalogGuid',catalog);fixture.componentRef.setInput('catalogName','مجموعه');
