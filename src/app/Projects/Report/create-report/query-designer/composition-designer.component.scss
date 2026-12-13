@@ -24,9 +24,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--compose-accent)
 .graph-node header{box-sizing:border-box;height:48px;display:flex;flex-direction:column;justify-content:center;gap:.15rem;padding:0 .6rem;border-bottom:1px solid var(--compose-border)}
 .graph-node header strong{font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .graph-node header small{font-size:.7rem;color:var(--compose-muted)}
-.graph-field{box-sizing:border-box;height:40px;display:flex;align-items:center;gap:.25rem;padding:0 .35rem;border-bottom:1px solid var(--compose-border)}
+.graph-field{direction:ltr;box-sizing:border-box;height:40px;display:flex;align-items:center;gap:.25rem;padding:0 .35rem;border-bottom:1px solid var(--compose-border)}
 .graph-field:last-child{border:0}
-.graph-field label{display:flex;align-items:center;gap:.35rem;flex:1;min-width:0;font-size:.8rem}
+.graph-field label{direction:rtl;display:flex;align-items:center;gap:.35rem;flex:1;min-width:0;font-size:.8rem}
 .graph-field label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .graph-field.pending{background:color-mix(in srgb,var(--compose-accent) 15%,transparent)}
 .connect-column{display:grid;place-items:center;flex:none;width:36px;height:36px;border:0;border-radius:.35rem;background:transparent;color:var(--compose-accent);cursor:pointer}
