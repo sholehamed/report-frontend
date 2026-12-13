@@ -1,0 +1,47 @@
+import {Injectable,Inject} from '@angular/core';
+import {HttpClient} from '@angular/common/http';
+import {Report_BASE_URL} from '../../../../Services/Report-client';
+import {CustomQueryVerifiedColumn} from './custom-query-author.service';
+import {QueryParameterType,queryParameterTypes} from './custom-query-draft';
+
+export type ProfileDesignKind='query'|'composition';
+export type ParameterVisibility='visible'|'hidden'|'readonly';
+export type ParameterSource='free'|'manual'|'organization';
+export interface ParameterBinding {datasetGuid:string;kind:'sql';revisionGuid:string;sqlParameter:string;filterGuid?:null;fieldGuid?:null}
+export interface ParameterTarget {binding:ParameterBinding;type:QueryParameterType;cardinality:'single';operator:'sql';required:boolean;system:boolean;label:string;sourceLabel:string;allowedValues?:null}
+export interface TargetCatalog {designKind:ProfileDesignKind;designGuid:string;targets:ParameterTarget[];metadataVerified:false}
+export interface ParameterValue {mode:'value'|'null';values:string[]}
+export interface ParameterInput {parameterId:string;value:ParameterValue}
+export interface ParameterOption {value:string;label:string}
+export interface ParameterPresentation {label:string;control:string;order:number;group:string|null;help:string|null;visibility:ParameterVisibility}
+export interface ParameterDefinition {id:string;key:string;type:QueryParameterType;cardinality:'single';required:boolean;presentation:ParameterPresentation;valueSource:ParameterSource;options:ParameterOption[];default:ParameterValue|null;bindings:ParameterBinding[]}
+export interface ParameterDocument {contractVersion:1;parameters:ParameterDefinition[]}
+export interface ParameterProfile {guid:string;name:string;designKind:ProfileDesignKind;designGuid:string;document:ParameterDocument;metadataVerified:false}
+export interface ProfilePage {page:number;hasMore:boolean;items:{guid:string;name:string}[]}
+export interface ProfileValidation {valid:true;metadataVerified:true}
+export interface ProfilePreview {profileGuid:string;columns:CustomQueryVerifiedColumn[];rows:(string|null)[][];hasMore:boolean;metadataVerified:true;previewLimit:100}
+export interface ProfileValidationRequest {designKind:ProfileDesignKind;designGuid:string;document:ParameterDocument;sampleInputs:ParameterInput[]}
+export interface ProfileCreateRequest extends ProfileValidationRequest {name:string}
+export const bindingKey=(b:ParameterBinding)=>[b.datasetGuid,b.revisionGuid,b.sqlParameter.toUpperCase()].join(':');
+export function validTargets(targets:unknown):targets is ParameterTarget[]{
+ return Array.isArray(targets)&&targets.length<=200&&targets.every(t=>t&&t.binding?.kind==='sql'&&
+  typeof t.binding.datasetGuid==='string'&&!!t.binding.datasetGuid&&typeof t.binding.revisionGuid==='string'&&!!t.binding.revisionGuid&&
+  typeof t.binding.sqlParameter==='string'&&/^@[a-z_][a-z_0-9]{0,63}$/i.test(t.binding.sqlParameter)&&t.binding.filterGuid==null&&t.binding.fieldGuid==null&&
+  queryParameterTypes.includes(t.type)&&t.cardinality==='single'&&t.operator==='sql'&&t.allowedValues==null&&
+  typeof t.required==='boolean'&&typeof t.system==='boolean'&&typeof t.label==='string'&&typeof t.sourceLabel==='string')&&
+  new Set(targets.map(t=>bindingKey(t.binding))).size===targets.length;
+}
+export function scalarControl(type:QueryParameterType,source:ParameterSource):string{
+ return source==='manual'?'select':type==='integer'||type==='decimal'?'number':type;
+}
+@Injectable({providedIn:'root'})
+export class ParameterProfileService{
+ constructor(private http:HttpClient,@Inject(Report_BASE_URL) private base:string){}
+ private get url(){return this.base.replace(/\/$/,'')+'/Report/Report/Designer/ParameterProfiles';}
+ targets(designKind:ProfileDesignKind,designGuid:string){return this.http.post<TargetCatalog>(this.url+'/Targets',{designKind,designGuid});}
+ validate(request:ProfileValidationRequest){return this.http.post<ProfileValidation>(this.url+'/Validate',request);}
+ create(request:ProfileCreateRequest){return this.http.post<ParameterProfile>(this.url,request);}
+ list(designKind:ProfileDesignKind,designGuid:string,page=1){return this.http.post<ProfilePage>(this.url+'/List',{designKind,designGuid,page});}
+ open(profileGuid:string){return this.http.post<ParameterProfile>(this.url+'/Open',{profileGuid});}
+ preview(profileGuid:string,inputs:ParameterInput[]){return this.http.post<ProfilePreview>(this.url+'/Preview',{profileGuid,inputs});}
+}
