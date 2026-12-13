@@ -1,3 +1,6 @@
+@if(parameterDesign;as target){
+ <app-parameter-designer designKind="composition" [designGuid]="target.guid" [designName]="target.name" (close)="closeParameters()"/>
+}@else{
 <div class="composition-workspace" dir="rtl">
  <header class="workspace-header">
   <div><h2>طراحی گزارش ترکیبی</h2><small>{{catalogName}} · طرح مستقل از گزارش فعلی</small></div>
@@ -132,6 +135,9 @@
   }
   <label for="composition-name">عنوان طرح گزارش</label><input pInputText id="composition-name" [(ngModel)]="name" (ngModelChange)="nameChanged()" [readonly]="busy||structureLocked" maxlength="256" placeholder="عنوان گزارش ترکیبی"/>
   @if(!opened){<button pButton type="button" class="composition-save" [disabled]="!canSave" (click)="save()">ذخیره طرح ترکیبی</button>}
+  @if(canOpenParameters){<button pButton type="button" class="composition-parameters-open" (click)="openParameters()">طراحی پارامترها</button>}
   @if(saved){<div role="status" class="notice">طرح «{{saved.name}}» ذخیره شد. اجرای نهایی گزارش هنوز فعال نیست.</div>}
  </p-panel>
 </div>
+
+}
