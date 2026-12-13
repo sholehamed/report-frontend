@@ -3,9 +3,13 @@ import {HttpClient,HttpParams} from '@angular/common/http';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {CustomQueryDraft,CustomQueryDraftSnapshot,QueryDraftAnalysis,SaveCustomQueryDraft} from './custom-query-draft';
 
-export interface CustomQueryAuthorAccess {canAuthor:boolean;executionAllowed:false}
+export interface CustomQueryAuthorAccess {canAuthor:boolean;executionAllowed:false;canPreview?:boolean}
 export interface CustomQueryDraftItem {queryGuid:string;revisionGuid:string;version:number;title:string;created:string}
 export interface CustomQueryDraftPage {page:number;hasMore:boolean;items:CustomQueryDraftItem[]}
+
+export interface CustomQueryVerifiedColumn {ordinal:number;label:string;sqlType:number;sqlTypeName:string;maxLength:number;precision:number;scale:number;nullable:boolean}
+export interface CustomQueryPreviewResult {queryGuid:string;revisionGuid:string;columns:CustomQueryVerifiedColumn[];rows:(string|null)[][];hasMore:boolean;metadataVerified:true;previewLimit:100}
+export interface CustomQueryPreviewRequest {queryGuid:string;revisionGuid:string;values:Record<string,string|null>}
 
 @Injectable({providedIn:'root'})
 export class CustomQueryAuthorService {
@@ -22,6 +26,7 @@ export class CustomQueryAuthorService {
   return this.http.get<CustomQueryDraftSnapshot>(this.url+'/'+encodeURIComponent(queryGuid),{params});
  }
  save(request:SaveCustomQueryDraft){return this.http.put<CustomQueryDraftSnapshot>(this.url,request);}
+ preview(request:CustomQueryPreviewRequest){return this.http.post<CustomQueryPreviewResult>(this.url+'/Preview',request);}
  history(queryGuid:string,page=1){
   return this.http.get<CustomQueryDraftPage>(this.url+'/'+encodeURIComponent(queryGuid)+'/History',{params:new HttpParams().set('page',page)});
  }
