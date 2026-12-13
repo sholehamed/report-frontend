@@ -131,7 +131,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   },'دریافت فهرست منابع مقادیر ناموفق بود.');
  }
  private matchesField(p:ParameterDefinition,f:SemanticSourceField){
-  return f.available===true&&((p.type==='integer'||p.type==='decimal')?f.fieldType==='number':p.type==='identifier'?f.fieldType==='identifier':p.type==='boolean'?f.fieldType==='boolean':p.type==='date'&&f.fieldType==='date');
+  return f.available===true&&((p.type==='integer'||p.type==='decimal')?f.fieldType==='number':p.type==='identifier'?f.fieldType==='identifier':p.type==='boolean'?f.fieldType==='boolean':(p.type==='date'||p.type==='datetime')&&f.fieldType==='date');
  }
  chooseLookupTable(p:ParameterDefinition,tableGuid:string|null){
   if(!this.canEdit||!this.tableOptionsEnabled||p.valueSource!=='table'||!this.lookupTablesReady)return;
@@ -291,7 +291,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  queryValueChoices(p:ParameterDefinition){
   return (this.queryLookups[p.id]?.columns??[]).filter(col=>p.type==='integer'?[48,52,56,127].includes(col.sqlType):
    p.type==='identifier'?col.sqlType===36:p.type==='boolean'?col.sqlType===104:p.type==='decimal'?
-   [106,108].includes(col.sqlType)&&col.precision>=1&&col.precision<=28&&col.scale>=0&&col.scale<=8&&col.scale<=col.precision&&col.precision-col.scale<=20:p.type==='date'&&col.sqlType===40);
+   [106,108].includes(col.sqlType)&&col.precision>=1&&col.precision<=28&&col.scale>=0&&col.scale<=8&&col.scale<=col.precision&&col.precision-col.scale<=20:p.type==='datetime'?col.sqlType===42&&col.scale>=0&&col.scale<=7:p.type==='date'&&col.sqlType===40);
  }
  queryDisplayChoices(p:ParameterDefinition){
   const state=this.queryLookups[p.id];
@@ -427,7 +427,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
    if(!d||d.page!==page||typeof d.hasMore!=='boolean'||!Array.isArray(d.options)||d.options.length>50||
     d.options.some(o=>!o||typeof o.value!=='string'||typeof o.label!=='string')||
     new Set(d.options.map(o=>o.value)).size!==d.options.length){this.error='ساختار گزینه‌ها معتبر نیست.';return;}
-   state.options=d.options.map(o=>({value:o.value,label:p.type==='date'&&!this.hasDisplay(p)?this.formatValue(p,o.value):o.label}));state.hasMore=d.hasMore;state.loaded=true;
+   state.options=d.options.map(o=>({value:o.value,label:(p.type==='date'||p.type==='datetime')&&!this.hasDisplay(p)?this.formatValue(p,o.value):o.label}));state.hasMore=d.hasMore;state.loaded=true;
    this.rememberSelectedLabels(p,state);
   },'دریافت مقادیر ناموفق بود؛ نوع ستون و دسترسی را بررسی کنید.');
  }
@@ -436,9 +436,12 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   return state?.options.find(o=>o.value===value)?.label??state?.selectedLabels.get(value)??this.formatValue(p,value);
  }
  private formatValue(p:ParameterDefinition,value:string){
-  if(p.type!=='date')return value;
-  const date=jalaliMoment(value,'YYYY-MM-DD',true);
-  return date.isValid()?date.format('jYYYY/jMM/jDD'):value;
+  if(p.type!=='date'&&p.type!=='datetime')return value;
+  // Format the calendar day only; never parse the timestamp through JS Date or lose fractional digits.
+  const parts=p.type==='datetime'?/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?)$/.exec(value):null;
+  if(p.type==='datetime'&&!parts)return value;
+  const date=jalaliMoment.utc(parts?.[1]??value,'YYYY-MM-DD',true);
+  return date.isValid()?date.format('jYYYY/jMM/jDD')+(parts?' '+parts[2]:''):value;
  }
  currentOptions(p:ParameterDefinition):ParameterOption[]{
   return this.lookups[p.id]?.options??[];

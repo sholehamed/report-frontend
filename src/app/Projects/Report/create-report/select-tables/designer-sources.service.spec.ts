@@ -1225,6 +1225,70 @@ describe('RPT-33C1 parameter designer in Chrome',()=>{
   expect(editor.parameters[0].querySource?.type).toBe('decimal');
   fixture.destroy();http.verify();
  });
+ it('keeps seven digit DateTime values intact with Jalali labels and exact query metadata',()=>{
+  const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  for(const key of ['tableOptionsEnabled','queryOptionsEnabled','cascadesEnabled'])fixture.componentRef.setInput(key,true);
+  fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');fixture.detectChanges(false);
+  const instant:ParameterTarget={...targets[0],type:'datetime',label:'زمان',binding:{...targets[0].binding,sqlParameter:'@instant'}};
+  http.expectOne(url+'/Targets').flush({designKind:'query',designGuid:'design',targets:[instant,targets[1]],metadataVerified:false});
+  editor.add(instant);editor.add(targets[1]);const [p,child]=editor.parameters;
+  const exact='2026-03-21T23:59:59.1234567',midnight='2026-03-21T00:00:00.0000000',designer=base+'/Report/Report/Designer';
+  expect(editor.sources(p).map(s=>s.value)).toEqual(['free','manual','table','query']);
+  editor.setSource(p,'table');expect(p.presentation.control).toBe('select');
+  editor.loadLookupTables();http.expectOne(designer+'/Sources/catalog').flush([{guid:'t',name:'منبع'}]);
+  const fields=[{guid:'instant',name:'زمان',fieldType:'date',available:true,nullable:true},
+   {guid:'id',name:'شناسه',fieldType:'number',available:true,nullable:false},
+   {guid:'title',name:'عنوان',fieldType:'text',available:true,nullable:false},
+   {guid:'denied',name:'غیرمجاز',fieldType:'date',available:false,nullable:false}];
+  editor.chooseLookupTable(p,'t');
+  http.expectOne(designer+'/SourceDescriptor/t').flush({contractVersion:1,guid:'t',name:'منبع',kind:'table',fields});
+  expect(editor.lookupState(p)?.fields.map(f=>f.guid)).toEqual(['instant']);
+  editor.chooseLookupField(p,'instant');editor.loadOptions(p);
+  const table=http.expectOne(url+'/Options');
+  expect(table.request.body.source).toEqual({tableGuid:'t',fieldGuid:'instant',type:'datetime'});
+  table.flush({page:1,hasMore:false,options:[{value:midnight,label:midnight},{value:exact,label:exact}]});
+  expect(editor.currentOptions(p)).toEqual([{value:midnight,label:'1405/01/01 00:00:00.0000000'},{value:exact,label:'1405/01/01 23:59:59.1234567'}]);
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,exact);
+  editor.setRuntime(p,'2026-03-21T23:59:59.1234568');expect(editor.inputs[p.id]?.value).toBe(exact);
+  editor.setSource(p,'query');expect(editor.inputs[p.id]).toBeUndefined();
+  const root=designer+'/CustomQueries',revision={queryGuid:'q',revisionGuid:'v1',version:1,title:'زمان',created:'2026-12-01'};
+  editor.loadQueries();http.expectOne(r=>r.url===root+'/Catalog/catalog').flush({page:1,hasMore:false,items:[revision]});
+  editor.chooseQuery(p,'q');http.expectOne(r=>r.url===root+'/q/History').flush({page:1,hasMore:false,items:[revision]});
+  editor.chooseRevision(p,'v1');
+  const column=(ordinal:number,sqlType:number,scale:number,maxLength=8)=>({ordinal,label:'ستون '+ordinal,sqlType,maxLength,sqlTypeName:'type',precision:27,scale,nullable:true});
+  http.expectOne(url+'/QuerySourceColumns').flush({queryGuid:'q',revisionGuid:'v1',metadataVerified:true,executionAllowed:false,columns:[
+   column(1,42,7),column(2,42,0),column(3,42,8),column(4,40,0),column(5,43,7),column(6,61,3),column(7,58,0),column(8,231,0,100)]});
+  expect(editor.queryValueChoices(p).map(c=>c.ordinal)).toEqual([1,2]);
+  editor.chooseQueryValue(p,5);expect(p.querySource).toBeUndefined();
+  editor.chooseQueryValue(p,1);editor.chooseQueryDisplay(p,8);editor.loadOptions(p);
+  const query=http.expectOne(url+'/QueryOptions');
+  expect(query.request.body.source).toEqual({queryGuid:'q',revisionGuid:'v1',valueOrdinal:1,type:'datetime',displayOrdinal:8});
+  query.flush({page:1,hasMore:false,options:[{value:exact,label:'زمان تحویل'}]});
+  expect(editor.currentOptions(p)).toEqual([{value:exact,label:'زمان تحویل'}]);
+  editor.chooseQueryDisplay(p,null);editor.setLookupSearch(p,'1234567');editor.loadOptions(p);
+  const search=http.expectOne(url+'/QueryOptions');expect(search.request.body.search).toBe('1234567');
+  search.flush({page:1,hasMore:false,options:[{value:exact,label:exact}]});
+  expect(editor.optionLabel(p,exact)).toBe('1405/01/01 23:59:59.1234567');
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,exact);
+  editor.setSource(child,'table');editor.chooseLookupTable(child,'t');
+  http.expectOne(designer+'/SourceDescriptor/t').flush({contractVersion:1,guid:'t',name:'منبع',kind:'table',fields});
+  editor.chooseLookupField(child,'id');
+  expect(editor.parentChoices(child).map(x=>x.value)).toEqual([p.id]);
+  expect(editor.matchChoices(child,p.id).map(x=>x.guid)).toEqual(['instant']);
+  editor.chooseDependencyParent(child,p.id);editor.chooseDependencyField(child,'instant');editor.addDependency(child);
+  editor.loadOptions(child);const dependent=http.expectOne(url+'/DependentOptions');
+  expect(dependent.request.body.inputs).toEqual([{parameterId:p.id,value:{mode:'value',values:[exact]}}]);
+  dependent.flush({page:1,hasMore:false,options:[{value:'105',label:'پروژه'}]});
+  editor.setRuntimeMode(child,'value');editor.setRuntime(child,'105');
+  editor.name='پروفایل زمان';editor.validate();const validation=http.expectOne(url+'/Validate');
+  expect(validation.request.body.sampleInputs).toContain({parameterId:p.id,value:{mode:'value',values:[exact]}});
+  validation.flush({valid:true,metadataVerified:true});editor.save();const create=http.expectOne(url);
+  expect(create.request.body.sampleInputs).toContain({parameterId:p.id,value:{mode:'value',values:[exact]}});
+  const document=create.request.body.document;
+  create.flush({guid:'datetime-profile',name:editor.name,designKind:'query',designGuid:'design',document,metadataVerified:false});
+  expect(editor.active?.guid).toBe('datetime-profile');expect(editor.parameters[0].querySource?.type).toBe('datetime');
+  fixture.destroy();http.verify();
+ });
  it('authors a pinned bound query using typed parent dropdowns and metadata-only samples',()=>{
   const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
   fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');
