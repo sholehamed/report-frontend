@@ -89,10 +89,57 @@
            @if(hasDependencies(p)){<small class="muted">همه شرط‌های والد هم‌زمان اعمال می‌شوند؛ مقدار پیش‌فرض غیر NULL برای فرزند مجاز نیست.</small>}
           </section>
          }
+
+        }
+       }
+      </div>
+     }
+     @if(p.valueSource==='query'){
+      <div class="table-option-source">
+       <strong>منبع مقادیر از کوئری</strong>
+       @if(!queryOptionsEnabled){<p class="error" role="alert">دریافت مقادیر از کوئری در دسترس نیست.</p>}
+       @else if(active){<small class="muted">نسخه و ستون‌های خروجی از تعریف ثابت پروفایل خوانده می‌شوند. {{hasDisplay(p)?'عنوان نمایشی مستقل است.':'عنوان و مقدار از یک ستون دریافت می‌شوند.'}}</small>}
+       @else{
+        <div class="actions">
+         <button pButton type="button" class="query-option-list" severity="secondary" [outlined]="true" [disabled]="locked" (click)="loadQueries()">دریافت کوئری‌های مجاز</button>
+         @if(queryListReady){
+          <button type="button" [disabled]="locked||queryPage<=1" (click)="loadQueries(queryPage-1)">قبلی</button><small>صفحه {{queryPage}}</small>
+          <button type="button" [disabled]="locked||!queryMore" (click)="loadQueries(queryPage+1)">بعدی</button>
+         }
+        </div>
+        @if(queryListReady){
+         <div><label>کوئری منبع</label><app-dropdown [ValueMode]="true" [Options]="queryItems" DataIdName="queryGuid" OptionName="title" [Data]="queryState(p)?.queryGuid??null" (DataValueChange)="chooseQuery(p,$event)" [ReadOnly]="locked" AriaLabel="کوئری منبع" Placeholder="انتخاب کوئری"/></div>
+        }
+        @if(queryState(p);as q){
+         <small class="muted">کوئری انتخاب‌شده: {{q.title}}</small>
+         <div class="actions">
+          <button type="button" [disabled]="locked" (click)="loadQueryHistory(p)">بازخوانی نسخه‌ها</button>
+          <button type="button" [disabled]="locked||q.page<=1" (click)="loadQueryHistory(p,q.page-1)">قبلی</button><small>صفحه نسخه‌ها {{q.page}}</small>
+          <button type="button" [disabled]="locked||!q.hasMore" (click)="loadQueryHistory(p,q.page+1)">بعدی</button>
+         </div>
+         <div><label>نسخه کوئری</label><app-dropdown [ValueMode]="true" [Options]="q.history" DataIdName="revisionGuid" OptionName="version" [Data]="q.revisionGuid" (DataValueChange)="chooseRevision(p,$event)" [ReadOnly]="locked" AriaLabel="نسخه کوئری" Placeholder="انتخاب نسخه"/></div>
+         @if(q.version!==null){<small class="muted">نسخه ثابت: {{q.version}}</small>}
+         @if(q.revisionGuid&&!q.columns.length&&!busy){<button type="button" [disabled]="locked" (click)="chooseRevision(p,q.revisionGuid)">بازخوانی خروجی نسخه</button>}
+         @if(q.columns.length){
+          <div class="fields">
+           <div><label>ستون مقدار واقعی</label><app-dropdown [ValueMode]="true" [Options]="queryValueChoices(p)" DataIdName="ordinal" OptionName="label" [Data]="q.valueOrdinal" (DataValueChange)="chooseQueryValue(p,$event)" [ReadOnly]="locked" AriaLabel="ستون مقدار خروجی" Placeholder="انتخاب ستون"/></div>
+           @if(p.querySource){<div><label>ستون عنوان نمایشی (اختیاری)</label><app-dropdown [ValueMode]="true" [Options]="queryDisplayChoices(p)" DataIdName="ordinal" OptionName="label" [Data]="q.displayOrdinal" (DataValueChange)="chooseQueryDisplay(p,$event)" [ReadOnly]="locked" AriaLabel="ستون عنوان خروجی" Placeholder="همان ستون مقدار"/>
+            @if(p.querySource.displayOrdinal!=null){<button type="button" [disabled]="locked" (click)="chooseQueryDisplay(p,null)">استفاده از همان ستون مقدار</button>}
+           </div>}
+          </div>
+          @if(!queryValueChoices(p).length){<small class="muted">ستون خروجی سازگار با نوع پارامتر یافت نشد.</small>}
+         }
+         <small class="muted">فقط نسخه‌های تأییدشده بدون ورودی کاربر یا دارای ورودی سیستمی پشتیبانی می‌شوند.</small>
+        }
+       }
+      </div>
+     }
+     @if(isDynamic(p)&&(p.tableSource||p.querySource)){
+      <div class="table-option-source" [class.query-option-values]="p.valueSource==='query'">
          <div class="lookup-search">
           <label [attr.for]="'lookup-search-'+p.id">جستجوی گزینه‌ها</label>
           <div class="actions">
-           <input pInputText class="lookup-search-input" [id]="'lookup-search-'+p.id" [ngModel]="lookupState(p)?.search??''" (ngModelChange)="setLookupSearch(p,$event)" (keydown.enter)="$event.preventDefault();loadOptions(p)" [readonly]="busy||confirmDiscard" maxlength="128" [placeholder]="p.type==='date'&&!p.tableSource.displayFieldGuid?'جستجوی تاریخ میلادی (YYYY-MM-DD)':'بخشی از عنوان نمایشی'"/>
+           <input pInputText class="lookup-search-input" [id]="'lookup-search-'+p.id" [ngModel]="lookupState(p)?.search??''" (ngModelChange)="setLookupSearch(p,$event)" (keydown.enter)="$event.preventDefault();loadOptions(p)" [readonly]="busy||confirmDiscard||!canLoadOptions(p)" maxlength="128" [placeholder]="p.type==='date'&&!hasDisplay(p)?'جستجوی تاریخ میلادی (YYYY-MM-DD)':'بخشی از عنوان نمایشی'"/>
            <button pButton type="button" class="lookup-search-submit" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||!canLoadOptions(p)" (click)="loadOptions(p)">جستجو</button>
            <button type="button" class="lookup-search-clear" [disabled]="busy||confirmDiscard||!lookupState(p)?.search" (click)="clearLookupSearch(p)">پاک کردن</button>
           </div>
@@ -109,8 +156,6 @@
          </div>
          @if(lookupState(p)?.loaded&&!lookupState(p)?.options?.length){<small class="muted">در این صفحه گزینه‌ای وجود ندارد.</small>}
          <small class="muted">گزینه‌ها از داده‌های جاری دریافت می‌شوند؛ مقدار انتخاب‌شده هنگام اعتبارسنجی و اجرا مجدداً بررسی می‌شود.</small>
-        }
-       }
       </div>
      }
      @if(p.valueSource==='manual'){
@@ -122,8 +167,8 @@
      @if(p.valueSource!=='organization'){
       <div class="fields"><div><label>مقدار پیش‌فرض</label><app-dropdown [ValueMode]="true" [Options]="modes(p,true)" DataIdName="value" OptionName="label" [Data]="defaultMode(p)" (DataValueChange)="setDefaultMode(p,$event)" [ReadOnly]="locked" AriaLabel="حالت پیش‌فرض"/></div>
        @if(defaultMode(p)==='value'){<div><label>مقدار پیش‌فرض</label>
-        @if(p.valueSource==='table'&&selectedOutsidePage(p,p.default?.values?.[0])){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,p.default!.values[0])}}</bdi> (خارج از صفحه جاری؛ آخرین عنوان دریافتی یا مقدار ذخیره‌شده)</small>}
-        <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="p.valueSource==='table'&&selectedOutsidePage(p,p.default?.values?.[0])?null:p.default?.values?.[0]??null" [disabled]="locked||(p.valueSource==='table'&&(!canLoadOptions(p)||!lookupState(p)?.loaded))" (valueChange)="setDefault(p,$event)"/></div>}
+        @if(isDynamic(p)&&selectedOutsidePage(p,p.default?.values?.[0])){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,p.default!.values[0])}}</bdi> (خارج از صفحه جاری؛ آخرین عنوان دریافتی یا مقدار ذخیره‌شده)</small>}
+        <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="isDynamic(p)&&selectedOutsidePage(p,p.default?.values?.[0])?null:p.default?.values?.[0]??null" [disabled]="locked||(isDynamic(p)&&(!canLoadOptions(p)||!lookupState(p)?.loaded))" (valueChange)="setDefault(p,$event)"/></div>}
       </div>
      }@else{<small class="muted">شناسه سازمان از سمت سرور تأمین می‌شود.</small>}
     </section>
@@ -137,8 +182,8 @@
       @if(p.presentation.visibility==='visible'&&p.valueSource!=='organization'){
        <app-dropdown [ValueMode]="true" [Options]="modes(p)" DataIdName="value" OptionName="label" [Data]="runtimeMode(p)" (DataValueChange)="setRuntimeMode(p,$event)" [ReadOnly]="busy||confirmDiscard" [AriaLabel]="p.presentation.label+' حالت مقدار'"/>
        @if(runtimeMode(p)==='value'){<div>
-        @if(p.valueSource==='table'&&selectedOutsidePage(p,inputs[p.id]?.value)){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,inputs[p.id]!.value!)}}</bdi> (خارج از صفحه جاری؛ آخرین عنوان دریافتی یا مقدار ذخیره‌شده)</small>}
-        <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="p.valueSource==='table'&&selectedOutsidePage(p,inputs[p.id]?.value)?null:inputs[p.id]?.value??null" [disabled]="busy||confirmDiscard||(p.valueSource==='table'&&(!tableOptionsEnabled||!lookupState(p)?.loaded))" [label]="p.presentation.label" (valueChange)="setRuntime(p,$event)"/></div>}
+        @if(isDynamic(p)&&selectedOutsidePage(p,inputs[p.id]?.value)){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,inputs[p.id]!.value!)}}</bdi> (خارج از صفحه جاری؛ آخرین عنوان دریافتی یا مقدار ذخیره‌شده)</small>}
+        <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="isDynamic(p)&&selectedOutsidePage(p,inputs[p.id]?.value)?null:inputs[p.id]?.value??null" [disabled]="busy||confirmDiscard||(isDynamic(p)&&(!canLoadOptions(p)||!lookupState(p)?.loaded))" [label]="p.presentation.label" (valueChange)="setRuntime(p,$event)"/></div>}
       }@else{<small class="muted">مقدار ثابت یا سیستمی</small>}
      </div>
     }
