@@ -9,6 +9,8 @@ import jalaliMoment from 'moment-jalaali';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
+import {IndependentRenderedTableComponent} from './independent-rendered-table.component';
+import {IndependentLayoutPreview,freezeLayoutPreview,validIndependentPreview} from './independent-layout-preview';
 import {ProfileScalarInputComponent} from './profile-scalar-input.component';
 import {ParameterProfileService,ProfileDesignKind,ParameterTarget,ParameterDefinition,ParameterDocument,ParameterInput,
  ParameterSource,ParameterVisibility,ParameterProfile,ProfilePreview,ProfileValidationRequest,bindingKey,validTargets,scalarControl,ParameterOption,supportsTableOptions,validTableSource,validQuerySource,QueryLookupInputDeclaration,QueryLookupInput,ParameterQueryBinding,ParameterLookupSuggestion} from './parameter-profile.service';
@@ -28,7 +30,7 @@ function newId(){
  if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();
  return '00000000-0000-4000-8000-'+(Date.now().toString(16)+(++nextId).toString(16).padStart(4,'0')).slice(-12).padStart(12,'0');
 }
-@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent],
+@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent],
  templateUrl:'./parameter-designer.component.html',styleUrl:'./parameter-designer.component.scss'})
 export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input({required:true}) designKind:ProfileDesignKind='query';
@@ -37,14 +39,15 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input() independentDraft:IndependentDraft|null=null;
  @Input() independentDefinition:IndependentSavedDefinition|null=null;
  independentResult:IndependentReportPreview|null=null;
+ renderedLayout:IndependentLayoutPreview|null=null;
  get independentMode(){return !!(this.independentDraft||this.independentDefinition);}
  @Input() independentLookupsEnabled=false;
  @Input() independentTableLayoutsEnabled=false;
  layoutSessionOpen=false;
  layoutInputs:ParameterInput[]=[];
  get canOpenLayout(){return this.independentTableLayoutsEnabled&&!!this.independentDefinition&&!!this.independentResult&&!this.busy&&!this.confirmDiscard&&!this.layoutSessionOpen;}
- openLayout(){if(!this.canOpenLayout)return;this.layoutInputs=clone(this.sampleInputs());this.layoutSessionOpen=true;}
- closeLayout(){this.layoutSessionOpen=false;this.layoutInputs=[];}
+ openLayout(){if(!this.canOpenLayout)return;this.renderedLayout=null;this.layoutInputs=clone(this.sampleInputs());this.layoutSessionOpen=true;}
+ closeLayout(){this.layoutSessionOpen=false;this.layoutInputs=[];this.renderedLayout=null;}
  @Output() independentSaved=new EventEmitter<IndependentSaved>();
  @Output() independentSaveStarted=new EventEmitter<void>();
  independentSaveUncertain=false;
@@ -80,6 +83,9 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  constructor(private api:ParameterProfileService,private sourcesApi:SemanticSourceService,private queryApi:CustomQueryAuthorService,private independentApi:IndependentReportService){}
  ngOnInit(){this.loadTargets();}
  ngOnChanges(changes:SimpleChanges){
+  if(changes['independentTableLayoutsEnabled']||changes['independentDefinition']||changes['catalogGuid']||changes['designGuid']){
+   this.renderedLayout=null;this.lookupEpoch++;
+  }
   if(this.layoutSessionOpen&&(!this.independentTableLayoutsEnabled||changes['independentDefinition']||changes['catalogGuid']||changes['designGuid'])){this.closeLayout();this.independentResult=null;}
   if(!this.independentMode||!['independentLookupsEnabled','tableOptionsEnabled','viewOptionsEnabled','cascadesEnabled','queryOptionsEnabled','queryInputBindingsEnabled'].some(k=>!!changes[k]))return;
   this.lookupEpoch++;
@@ -152,7 +158,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  mustRequire(p:ParameterDefinition){return p.valueSource==='organization'||this.boundTargets(p).some(t=>t.required);}
  get canEdit(){return !this.locked&&this.targetsReady;}
  changed(){this.dirty=true;this.verified='';this.result=null;}
- private runtimeChanged(){this.verified='';this.result=null;this.independentResult=null;}
+ private runtimeChanged(){this.verified='';this.result=null;this.independentResult=null;this.renderedLayout=null;}
  add(t:ParameterTarget){
   if(!this.canEdit||this.parameters.length>=100||!this.unbound.some(u=>bindingKey(u.binding)===bindingKey(t.binding)))return;
   let index=this.parameters.length+1;while(this.parameters.some(p=>p.key.toLowerCase()===('parameter'+index).toLowerCase()))index++;
@@ -769,20 +775,27 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  private previewIndependent(){
   const definition=this.independentDefinition;
   if(!definition||!this.canPreview)return;
-  this.independentResult=null;
+  this.independentResult=null;this.renderedLayout=null;
   const epoch=this.lookupEpoch;
   this.run(this.independentApi.preview(definition.guid,this.sampleInputs()),d=>{
    if(epoch!==this.lookupEpoch||this.independentDefinition!==definition)return;
-   if(!d||d.guid!==definition.guid||d.name!==definition.name||d.metadataVerified!==true||d.previewLimitPerDataset!==100||d.totalPreviewLimit!==800||
-    !Array.isArray(d.datasets)||d.datasets.length!==definition.manifest.datasets.length||
-    !d.datasets.every((s,i)=>s&&s.datasetGuid===definition.manifest.datasets[i].datasetGuid&&s.label===definition.manifest.datasets[i].label&&
-      s.previewLimit===100&&typeof s.hasMore==='boolean'&&validCompositionColumns(s.columns)&&s.columns.length<=64&&
-      Array.isArray(s.rows)&&s.rows.length<=100&&s.rows.every(row=>Array.isArray(row)&&row.length===s.columns.length&&row.every(v=>v===null||typeof v==='string')))){
-    this.error='ساختار پیش‌نمایش مجموعه‌ها معتبر نیست.';return;
-   }
-   if(d.datasets.reduce((sum,s)=>sum+s.rows.length,0)>800){this.error='تعداد ردیف‌های پیش‌نمایش معتبر نیست.';return;}
+   if(!validIndependentPreview(definition,d)){this.error='ساختار پیش‌نمایش مجموعه‌ها معتبر نیست.';return;}
    this.independentResult=d;
   },'پیش‌نمایش ناموفق بود؛ مقادیر، دسترسی‌ها و ساختار منابع را بررسی کنید.');
+ }
+
+ get canPreviewLayout(){return this.independentTableLayoutsEnabled&&!!this.independentDefinition&&this.canPreview;}
+ renderedTable(datasetGuid:string){return this.renderedLayout?.tables.find(t=>t.header.layout.datasetGuid===datasetGuid);}
+ previewLayout(){
+  const definition=this.independentDefinition;
+  if(!definition||!this.canPreviewLayout)return;
+  this.independentResult=null;this.renderedLayout=null;
+  const epoch=this.lookupEpoch;
+  this.run(this.independentApi.layoutPreview(definition.guid,this.sampleInputs()),d=>{
+   if(epoch!==this.lookupEpoch||this.independentDefinition!==definition||!this.independentTableLayoutsEnabled)return;
+   try{const result=freezeLayoutPreview(definition,d);this.renderedLayout=result;this.independentResult=result.preview;}
+   catch{this.error='ساختار پیش‌نمایش طرح گزارش معتبر نیست.';}
+  },'اجرای طرح ذخیره‌شده ناموفق بود؛ نسخه، مقادیر، دسترسی‌ها و قابلیت محاسبات را بررسی کنید.');
  }
 
 }
