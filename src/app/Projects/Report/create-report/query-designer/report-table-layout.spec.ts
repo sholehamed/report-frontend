@@ -488,19 +488,20 @@ describe('RPT-36D.5 saved layout preview',()=>{
   expect(host.querySelectorAll('.group-heading')[1].textContent).toContain('103');
  });
  it('uses the dedicated API only with capability, discards malformed and late responses',()=>{
-  const {response,definition}=sample(),pending=new Subject<IndependentLayoutPreview>();
+  const {response,definition}=sample();
+  const pending=new Subject<IndependentLayoutPreview>(),malformed=new Subject<IndependentLayoutPreview>(),late=new Subject<IndependentLayoutPreview>();
   const api=jasmine.createSpyObj<IndependentReportService>('api',['layoutPreview','preview']);
-  api.layoutPreview.and.returnValue(pending);
+  api.layoutPreview.and.returnValues(pending,malformed,late);
   const parent=new ParameterDesignerComponent(null!,null!,null!,api);
   parent.independentDefinition=definition;parent.targetsReady=true;
   parent.previewLayout();expect(api.layoutPreview).not.toHaveBeenCalled();
   parent.independentTableLayoutsEnabled=true;parent.previewLayout();
   expect(api.layoutPreview).toHaveBeenCalledOnceWith(definition.guid,[]);
-  pending.next(response);expect(parent.renderedLayout?.tables.length).toBe(1);expect(parent.independentResult?.guid).toBe(definition.guid);
-  parent.previewLayout();pending.next({...response,reportGuid:revision});expect(parent.renderedLayout).toBeNull();expect(parent.independentResult).toBeNull();expect(parent.error).toBeTruthy();
+  pending.next(response);pending.complete();expect(parent.renderedLayout?.tables.length).toBe(1);expect(parent.independentResult?.guid).toBe(definition.guid);
+  parent.previewLayout();malformed.next({...response,reportGuid:revision});malformed.complete();expect(parent.renderedLayout).toBeNull();expect(parent.independentResult).toBeNull();expect(parent.error).toBeTruthy();
   parent.previewLayout();parent.independentTableLayoutsEnabled=false;
   parent.ngOnChanges({independentTableLayoutsEnabled:new SimpleChange(true,false,false)});
-  pending.next(response);expect(parent.renderedLayout).toBeNull();expect(api.preview).not.toHaveBeenCalled();
-  pending.complete();parent.ngOnDestroy();
+  late.next(response);expect(parent.renderedLayout).toBeNull();expect(api.preview).not.toHaveBeenCalled();
+  late.complete();parent.ngOnDestroy();
  });
 });
