@@ -31,7 +31,7 @@ describe('RPT-35F.6 independent report HTTP contract',()=>{
   expect(pending.request.method).toBe('POST');
   expect(pending.request.body).toEqual(body);
   pending.flush(result as any);
-  expect(await value).toEqual(result);
+  expect<unknown>(await value).toEqual(result);
  }
  it('captures, reads and discards a server-owned draft',async()=>{
   const api=TestBed.inject(IndependentReportService);
