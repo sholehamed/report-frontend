@@ -11,7 +11,7 @@ import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown
 import {IndependentDraftWorkspaceComponent} from './independent-draft-workspace.component';
 import {ParameterDesignerComponent} from './parameter-designer.component';
 import {CustomQueryAuthorService} from './custom-query-author.service';
-import type {IndependentSavedDefinition} from './independent-report.service';
+import {IndependentReportService,type IndependentSavedDefinition} from './independent-report.service';
 import type {ParameterDefinition} from './parameter-profile.service';
 import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
@@ -207,7 +207,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    await assertPreview(e,labels,'1');assertIsolatedRoutes();
   }finally{fixture.destroy();}
  },120000);
- it('authors and persists two real layouts, reopens nested headers, executes complete and visible totals and denies the wrong role',async()=>{
+ it('persists real layouts, renders scoped totals, denies wrong roles and reconciles stale revisions with grouped results',async()=>{
   const {fixture,host,requests,setRole,settled,click,requireEditor,openSaved,assertIsolatedRoutes}=await setup();
   const workspace=()=>{
    const c=fixture.debugElement.query(By.directive(IndependentLayoutWorkspaceComponent))?.componentInstance as IndependentLayoutWorkspaceComponent|undefined;
@@ -281,9 +281,73 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    click('.profile-layout-preview');await settled('empty layout result');
    expect(e.independentResult?.datasets.map(d=>d.rows.length)).toEqual([0,0]);
    expect(e.renderedLayout?.tables.map(t=>t.cells.map(c=>c.value))).toEqual([[null,'0'],[null,'0']]);
+   // Return to the default data before editing, with a stale revision held by the UI.
+   e.setRuntimeMode(shared,'omit');e.setRuntimeMode(right,'omit');
+   click('.profile-layout-preview');await settled('default layout before concurrent edit');
+   click('.open-persistent-layout');await settled('open layout for grouping');
+   const local=workspace();
+   expect(local.baseline?.revisionGuid).toBe(revision);
+   const button=host.querySelectorAll<HTMLButtonElement>('.layout-edit-table')[1];
+   if(!button||button.disabled)throw new Error('Missing composition editor');
+   button.click();fixture.detectChanges();
+   const designer=fixture.debugElement.query(By.directive(ReportTableDesignerComponent))?.componentInstance as ReportTableDesignerComponent|undefined;
+   if(!designer?.layout||!designer.footerDesign)throw new Error('Missing persisted footer');
+   const [firstKey,secondKey]=designer.layout.columns.map(c=>c.columnGuid);
+   designer.chooseFooterScope('group');
+   designer.toggleGroupKey(secondKey);designer.toggleGroupKey(firstKey);
+   fixture.detectChanges();
+   expect(designer.footerDesign.grouping?.keyColumnGuids).toEqual([secondKey]);
+   expect(designer.footerError).toBe('');
+   click('.layout-apply-table');
+   const localDocument=clone(local.draft);expect(local.dirty).toBeTrue();
+   const api=TestBed.inject(IndependentReportService);
+   // A second client saves a different document after the editor has loaded its baseline.
+   const remoteDocument=clone(saved);remoteDocument.tables[0].table.repeatHeader=false;
+   const remote=await firstValueFrom(api.layoutSave(layout.reportGuid,revision,remoteDocument,[]));
+   if(!remote.revisionGuid||remote.revisionGuid===revision)throw new Error('Second client did not advance revision');
+   expect(remote.document).toEqual(remoteDocument);
+   const saveCount=()=>requests.filter(r=>r.route.endsWith('/IndependentReports/Layout/Save')).length;
+   const before=saveCount();
+   click('.layout-save');await settled('actual stale layout conflict',true);
+   expect(local.uncertain).toBeTrue();expect(local.canSave).toBeFalse();
+   expect(local.draft).toEqual(localDocument);
+   expect(saveCount()).toBe(before+1);
+   expect(requests.some(r=>r.route.endsWith('/IndependentReports/Layout/Save')&&r.status===400)).toBeTrue();
+   local.save();expect(saveCount()).toBe(before+1);
+   click('.layout-reload');await settled('reconcile actual server revision',true);
+   expect(local.remote?.revisionGuid).toBe(remote.revisionGuid);
+   expect(local.remote?.document).toEqual(remoteDocument);expect(local.draft).toEqual(localDocument);
+   click('.layout-keep-local');expect(local.canSave).toBeTrue();
+   click('.layout-save');await settled('explicit replacement against current revision');
+   const groupedRevision=local.baseline?.revisionGuid;
+   if(!groupedRevision||groupedRevision===remote.revisionGuid||groupedRevision===revision)throw new Error('Missing new grouped revision');
+   expect(local.baseline?.document).toEqual(localDocument);expect(local.dirty).toBeFalse();
+   click('.layout-close');click('.profile-layout-preview');await settled('render full group totals');
+   expect(e.renderedLayout?.revisionGuid).toBe(groupedRevision);
+   const assertGroup=(key:string|null)=>{
+    const groups=e.renderedLayout?.tables[1].groups;
+    expect(groups?.map(g=>({key:g.key,rowCount:g.rowCount,values:g.cells.map(c=>c.value)}))).toEqual([
+     {key:[key],rowCount:layout.completeRowCount,values:[layout.completeSum,String(layout.completeRowCount)]}]);
+    expect(e.renderedLayout?.tables[1].cells).toEqual([]);
+    const table=host.querySelectorAll('.rendered-layout')[1];
+    expect(table?.querySelectorAll('table.rendered-table:not(.group-footer) tbody tr').length).toBe(layout.sampleLimit);
+    expect(table?.querySelector('tfoot')).toBeNull();
+    expect(table?.querySelectorAll('.group-result').length).toBe(1);
+    expect(table?.querySelector('.group-heading')?.textContent).toContain(key??'NULL');
+    expect(table?.querySelector('.group-heading')?.textContent).toContain(String(layout.completeRowCount));
+    expect(table?.querySelector('.group-result')?.textContent).toContain(layout.completeSum);
+   };
+   assertGroup(null);
+   e.setRuntimeMode(right,'value');e.setRuntime(right,layout.alternateRight);
+   click('.profile-layout-preview');await settled('group key changes with parameters');assertGroup(layout.decimalValue);
+   e.setRuntimeMode(shared,'value');e.setRuntime(shared,layout.emptyShared);
+   click('.profile-layout-preview');await settled('empty groups');
+   expect(e.renderedLayout?.tables[1].groups).toEqual([]);
+   expect(host.querySelectorAll('.group-result').length).toBe(0);
+   expect(host.querySelector('.group-results')?.textContent).toContain('گروهی برای این مجموعه داده وجود ندارد');
    for(const suffix of ['Layout/Open','Layout/Save','Layout/Preview'])
     expect(requests.some(r=>r.route.endsWith('/IndependentReports/'+suffix))).withContext(suffix).toBeTrue();
    assertIsolatedRoutes();
   }finally{fixture.destroy();}
- },180000);
+ },240000);
 });
