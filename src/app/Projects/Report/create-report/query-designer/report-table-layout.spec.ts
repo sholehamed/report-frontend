@@ -1,6 +1,14 @@
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
+import {SimpleChange} from '@angular/core';
+import {ParameterDesignerComponent} from './parameter-designer.component';
 import {provideHttpClient} from '@angular/common/http';
+import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
+import {Report_BASE_URL} from '../../../../Services/Report-client';
+import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
+import {IndependentLayoutDocument,IndependentLayoutState,freezeLayoutState,freezeLayoutDocument} from './independent-layout';
+import type {IndependentReportPreview} from './independent-report.service';
+import type {ParameterInput} from './parameter-profile.service';
 import {provideNoopAnimations} from '@angular/platform-browser/animations';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 import type {IndependentDatasetPreview} from './independent-report.service';
@@ -277,5 +285,117 @@ describe('RPT-36C.3 actual table pointer controls',()=>{
   fixture.componentRef.setInput('dataset',{...dataset(),label:'جدید'});fixture.detectChanges();
   expect(component.layout).toBeUndefined();expect(component.footerDesign).toBeNull();
   expect(host.querySelector('.column-resize-handle')).toBeNull();
+ });
+});
+
+
+describe('RPT-36D.3 persisted layout workspace',()=>{
+ const reportGuid='ea072bd7-9fc8-46ae-bbef-a6df7290898a';
+ const revision='8cdb21e1-138f-484d-b889-033c71df5311',newRevision='ca998d9d-77a4-4a2e-b6e8-b03a4649e123';
+ const root='http://localhost:1006/Report/Report/Designer/IndependentReports';
+ const preview=():IndependentReportPreview=>({guid:reportGuid,name:'گزارش',metadataVerified:true,previewLimitPerDataset:100,totalPreviewLimit:800,datasets:[
+  dataset(),{...dataset(),datasetGuid:'84310ba2-45f1-4268-b74c-199ce8e83753',label:'دوم'}
+ ]});
+ const inputs:ParameterInput[]=[{parameterId:'2f4d0d83-abf0-49db-a438-f9aa090c9fa1',value:{mode:'value',values:['1']}}];
+ function state(document:IndependentLayoutDocument|null,rev:string|null):IndependentLayoutState{return {reportGuid,revisionGuid:rev,document};}
+ function design(p:IndependentReportPreview,index:number){
+  const d=p.datasets[index],table=createTable(d),f=createFooter(table,d);
+  return {table,footer:f.footer,grouping:f.grouping};
+ }
+ function setup(p=preview()){
+  TestBed.configureTestingModule({imports:[IndependentLayoutWorkspaceComponent],
+   providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:'http://localhost:1006'}]});
+  const fixture=TestBed.createComponent(IndependentLayoutWorkspaceComponent);
+  fixture.componentRef.setInput('preview',p);fixture.componentRef.setInput('inputs',inputs);fixture.detectChanges();
+  const http=TestBed.inject(HttpTestingController),host=fixture.nativeElement as HTMLElement,component=fixture.componentInstance;
+  const click=(selector:string)=>{const el=host.querySelector<HTMLButtonElement>(selector);if(!el)throw new Error(selector);el.click();fixture.detectChanges();};
+  const open=(s:IndependentLayoutState)=>{
+   const request=http.expectOne(root+'/Layout/Open');expect(request.request.method).toBe('POST');
+   expect(request.request.body).toEqual({reportGuid,inputs});request.flush(s);fixture.detectChanges();
+  };
+  return {fixture,http,host,component,click,open,p};
+ }
+ it('requires explicit layout capability and closes the isolated session on revocation',()=>{
+  const p=preview(),parent=new ParameterDesignerComponent(null!,null!,null!,null!);
+  parent.independentDefinition={guid:p.guid,name:p.name,catalogGuid:revision,
+   manifest:{contractVersion:1,datasets:p.datasets.map(d=>({datasetGuid:d.datasetGuid,label:d.label,sourceKind:'query',designGuid:newRevision}))},
+   targets:[],parameters:{contractVersion:1,parameters:[]},metadataVerified:false,executionAllowed:false};
+  parent.independentResult=p;
+  parent.openLayout();expect(parent.layoutSessionOpen).toBeFalse();
+  parent.independentTableLayoutsEnabled=true;parent.openLayout();expect(parent.layoutSessionOpen).toBeTrue();
+  expect(parent.canPreview).toBeFalse();
+  let closed=false;parent.close.subscribe(()=>closed=true);parent.requestClose();expect(closed).toBeFalse();
+  parent.independentTableLayoutsEnabled=false;
+  parent.ngOnChanges({independentTableLayoutsEnabled:new SimpleChange(true,false,false)});
+  expect(parent.layoutSessionOpen).toBeFalse();expect(parent.independentResult).toBeNull();
+  expect(parent.layoutInputs).toEqual([]);parent.requestClose();expect(closed).toBeTrue();
+ });
+ it('validates exact report, revision pair, dataset uniqueness and schema drift',()=>{
+  const p=preview(),d=design(p,0),document:IndependentLayoutDocument={contractVersion:1,tables:[d]};
+  expect(freezeLayoutState(p,state(null,null)).document).toBeNull();
+  expect(freezeLayoutState(p,state({contractVersion:1,tables:[]},revision)).document?.tables).toEqual([]);
+  expect(freezeLayoutDocument(p,document)).toEqual(document);
+  expect(()=>freezeLayoutState(p,state(document,null))).toThrow();
+  expect(()=>freezeLayoutState(p,{...state(document,revision),reportGuid:newRevision})).toThrow();
+  expect(()=>freezeLayoutDocument(p,{contractVersion:1,tables:[d,d]})).toThrow();
+  expect(()=>freezeLayoutDocument(p,{contractVersion:1,tables:[{...d,table:{...d.table,datasetGuid:newRevision}}]})).toThrow();
+  expect(()=>freezeLayoutDocument({...p,datasets:[{...p.datasets[0],columns:p.datasets[0].columns.map(c=>({...c,nullable:false}))},p.datasets[1]]},document)).toThrow();
+ });
+ it('opens unconfigured report and explicitly applies two dataset designs in one save, then reopens',()=>{
+  const {fixture,http,host,component,click,open,p}=setup();open(state(null,null));
+  expect(component.canSave).toBeFalse();
+  click('.layout-edit-table');click('.open-table-designer');click('.footer-create');click('.layout-apply-table');
+  expect(component.draft.tables.length).toBe(1);
+  host.querySelectorAll<HTMLButtonElement>('.layout-edit-table')[1].click();fixture.detectChanges();
+  click('.open-table-designer');click('.layout-apply-table');
+  expect(component.draft.tables.map(t=>t.table.datasetGuid)).toEqual(p.datasets.map(d=>d.datasetGuid));
+  const sent=component.draft;click('.layout-save');
+  const req=http.expectOne(root+'/Layout/Save');
+  expect(req.request.method).toBe('POST');expect(req.request.body).toEqual({reportGuid,expectedRevisionGuid:null,document:sent,inputs});
+  expect(req.request.body.document.tables[0].table.columns.length).toBe(4);
+  expect(JSON.stringify(req.request.body.document)).not.toContain('"rows":[["10"');
+  expect(component.busy).toBeTrue();
+  req.flush(state(sent,revision));fixture.detectChanges();
+  expect(component.dirty).toBeFalse();expect(component.baseline?.revisionGuid).toBe(revision);
+  click('.layout-reload');open(state(sent,revision));
+  click('.layout-edit-table');
+  expect(host.querySelectorAll('.designed-table thead th').length).toBe(4);
+  expect(host.querySelector('tfoot')).not.toBeNull();
+  click('.layout-cancel-table');expect(component.draft).toEqual(sent);http.verify();
+ });
+ it('keeps unsaved draft on conflict and only retries after explicit reconciliation',()=>{
+  const {fixture,http,component,click,open,p}=setup();
+  const original:IndependentLayoutDocument={contractVersion:1,tables:[design(p,0),design(p,1)]};
+  open(state(original,revision));component.remove(p.datasets[0].datasetGuid);fixture.detectChanges();
+  const local=component.draft;click('.layout-save');
+  const req=http.expectOne(root+'/Layout/Save');expect(req.request.body.expectedRevisionGuid).toBe(revision);
+  req.flush({message:'conflict'},{status:400,statusText:'Bad Request'});fixture.detectChanges();
+  expect(component.uncertain).toBeTrue();expect(component.draft).toEqual(local);expect(component.canSave).toBeFalse();
+  component.save();http.expectNone(root+'/Layout/Save');
+  click('.layout-reload');open(state(original,newRevision));
+  expect(component.remote?.revisionGuid).toBe(newRevision);expect(component.draft).toEqual(local);
+  click('.layout-keep-local');expect(component.canSave).toBeTrue();
+  click('.layout-save');
+  const retry=http.expectOne(root+'/Layout/Save');expect(retry.request.body.expectedRevisionGuid).toBe(newRevision);
+  retry.flush(state(local,'4afdad09-8140-4309-9dba-52c5126eb139'));fixture.detectChanges();
+  expect(component.dirty).toBeFalse();http.verify();
+ });
+ it('reconciles an ambiguous save as committed and rejects malformed response without losing local edits',()=>{
+  const {fixture,http,component,click,open,p}=setup();
+  open(state(null,null));component.edit(p.datasets[0].datasetGuid);component.apply(design(p,0));fixture.detectChanges();
+  const local=component.draft;click('.layout-save');
+  http.expectOne(root+'/Layout/Save').flush({...state(local,revision),reportGuid:newRevision});fixture.detectChanges();
+  expect(component.uncertain).toBeTrue();expect(component.draft).toEqual(local);
+  click('.layout-reload');open(state(local,revision));
+  expect(component.uncertain).toBeFalse();expect(component.dirty).toBeFalse();
+  component.remove(p.datasets[0].datasetGuid);fixture.detectChanges();
+  click('.layout-close');expect(component.confirmClose).toBeTrue();expect(component.dirty).toBeTrue();http.verify();
+ });
+ it('does not expose editor or save when initial load is denied or malformed',()=>{
+  const {fixture,http,host,component,open}=setup();open(state({contractVersion:1,tables:[]},null));
+  expect(component.baseline).toBeNull();expect(component.error).toBeTruthy();
+  expect(host.querySelector('.layout-edit-table')).toBeNull();expect(component.canSave).toBeFalse();
+  component.reload();http.expectOne(root+'/Layout/Open').flush({message:'denied'},{status:400,statusText:'Bad Request'});fixture.detectChanges();
+  expect(component.baseline).toBeNull();http.verify();
  });
 });

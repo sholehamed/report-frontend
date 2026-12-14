@@ -2,7 +2,7 @@
  <header class="workspace-header"><div><h2>{{independentDefinition?'پیش‌نمایش گزارش':'طراحی پارامترها'}}</h2><small>{{designName}}</small></div><div class="actions">
   @if(busy&&!independentSaveUncertain){<button pButton type="button" severity="secondary" (click)="cancel()">لغو درخواست</button>}
   @if(!independentDefinition){<button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||independentSaveUncertain" (click)="newProfile()">{{independentDraft?'بازنشانی پارامترها':'پروفایل جدید'}}</button>}
-  <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard" (click)="requestClose()">بازگشت</button>
+  <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||layoutSessionOpen" (click)="requestClose()">بازگشت</button>
  </div></header>
  @if(confirmDiscard){<div class="actions" role="alert">از تغییرات ذخیره‌نشده صرف‌نظر می‌کنید؟ <button pButton type="button" severity="danger" (click)="discard()">صرف‌نظر و ادامه</button><button pButton type="button" severity="secondary" (click)="keepEditing()">ادامه طراحی</button></div>}
  @if(error){<p class="error" role="alert">{{error}}</p>}
@@ -221,6 +221,7 @@
   }
   @if(parameters.length||independentMode){
    <p-panel [header]="independentDefinition?'پارامترهای اجرایی':independentDraft?'مقادیر نمونه و اعتبارسنجی':'مقادیر نمونه و پیش‌نمایش'">
+    @if(!layoutSessionOpen){
     <small class="muted">این مقادیر اجرایی ذخیره نمی‌شوند. پیش‌فرض‌ها فقط در تعریف {{independentMode?'گزارش':'پروفایل'}} ثبت می‌شوند.</small>
     @for(p of runtimeParameters;track p.id){
      <div class="runtime-row"><div><strong>{{p.presentation.label}}</strong><small>{{p.presentation.help}}</small>@if(hasDependencies(p)){<small class="muted">ابتدا والدها را انتخاب کنید و گزینه‌ها را دریافت کنید.</small>}</div>
@@ -264,7 +265,12 @@
      }@else{<button pButton type="button" class="profile-preview" [disabled]="!canPreview" (click)="preview()">پیش‌نمایش گزارش</button>}
      @if(validated){<small class="notice">متادیتا تأیید شد.</small>}
     </div>
+    }
     @if(independentResult;as sample){
+     @if(layoutSessionOpen&&independentTableLayoutsEnabled){
+      <app-independent-layout-workspace [preview]="sample" [inputs]="layoutInputs" (close)="closeLayout()"/>
+     }@else{
+     @if(canOpenLayout){<button pButton type="button" class="open-persistent-layout" (click)="openLayout()">طراحی و ذخیره ساختار گزارش</button>}
      <section class="independent-preview-results" aria-label="خروجی مجموعه‌های داده">
       @for(dataset of sample.datasets;track dataset.datasetGuid){
        <section class="independent-preview-dataset">
@@ -275,10 +281,11 @@
          <thead><tr>@for(col of dataset.columns;track col.ordinal){<th scope="col">{{col.label}}</th>}</tr></thead>
          <tbody>@for(row of dataset.rows;track $index){<tr>@for(cell of row;track $index){<td>@if(cell===null){<span class="muted">NULL</span>}@else if(cell===''){<span class="muted">متن خالی</span>}@else{<bdi>{{cell}}</bdi>}</td>}</tr>}</tbody>
         </table></div>
-        <app-report-table-designer [dataset]="dataset"/>
+        @if(!independentTableLayoutsEnabled){<app-report-table-designer [dataset]="dataset"/>}
        </section>
       }
      </section>
+     }
     }
     @if(result;as sample){
      <p role="status">{{sample.rows.length}} ردیف نمونه @if(sample.hasMore){ · ردیف‌های بیشتری وجود دارد}</p>

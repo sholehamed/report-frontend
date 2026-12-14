@@ -1,0 +1,40 @@
+<section class="layout-workspace" dir="rtl" aria-label="طرح ذخیره‌شدنی گزارش">
+ <header><div><h3>طراحی ساختار گزارش · {{preview.name}}</h3><small>ابتدا تغییرات هر جدول را اعمال کنید، سپس کل طرح را ذخیره کنید. مقادیر نمونه ذخیره نمی‌شوند.</small></div>
+  <button type="button" class="layout-close" [disabled]="busy" (click)="requestClose()">خروج از طراح</button></header>
+ @if(error){<p role="alert" class="layout-error">{{error}}</p>}
+ @if(notice){<p role="status">{{notice}}</p>}
+ @if(busy){<p role="status">در حال ارتباط با سرور…</p>}
+ @if(confirmClose){
+  <div class="layout-confirm" role="alert">از تغییرات اعمال‌نشده یا ذخیره‌نشده صرف‌نظر می‌کنید؟
+   <button type="button" class="layout-confirm-exit" (click)="confirmExit()">صرف‌نظر و خروج</button>
+   <button type="button" (click)="confirmClose=false">ادامه طراحی</button>
+  </div>
+ }@else{
+  <div class="layout-actions">
+   <button type="button" class="layout-reload" [disabled]="busy||!!editing||!!remote||(!uncertain&&dirty)" (click)="reload()">{{uncertain?'بازخوانی و بررسی نتیجه':'بازخوانی طرح'}}</button>
+   <button type="button" class="layout-save" [disabled]="!canSave" (click)="save()">ذخیره کل طرح</button>
+   @if(baseline){<small>{{dirty?'تغییرات ذخیره‌نشده':baseline.revisionGuid?'نسخه ذخیره‌شده':'هنوز طرحی ذخیره نشده است'}}</small>}
+  </div>
+  @if(remote){
+   <div class="layout-confirm"><p>طرح سرور با پیش‌نویس محلی متفاوت است. پذیرش نسخه سرور، تغییرات محلی را کنار می‌گذارد؛ حفظ طرح محلی به معنی جایگزینی کل طرح سرور در ذخیره بعدی است.</p>
+    <button type="button" class="layout-use-server" (click)="acceptRemote()">صرف‌نظر از طرح محلی و پذیرش سرور</button>
+    <button type="button" class="layout-keep-local" (click)="retainLocal()">حفظ طرح محلی برای جایگزینی نسخه جدید</button>
+   </div>
+  }
+  @if(baseline){
+   @for(dataset of preview.datasets;track dataset.datasetGuid){
+    <div class="layout-dataset"><strong>{{dataset.label}}</strong><small>{{hasDesign(dataset.datasetGuid)?'طرح تعریف شده':'بدون طرح اختصاصی'}}</small>
+     <button type="button" class="layout-edit-table" [disabled]="!editable||!!editing" (click)="edit(dataset.datasetGuid)">طراحی جدول</button>
+     <button type="button" class="layout-remove-table" [disabled]="!editable||!!editing||!hasDesign(dataset.datasetGuid)" (click)="remove(dataset.datasetGuid)">حذف طرح جدول</button>
+    </div>
+   }
+   @if(editingDataset;as dataset){
+    <app-report-table-designer #editor [dataset]="dataset" [initialDesign]="initialDesign"/>
+    <div class="layout-actions">
+     <button type="button" class="layout-apply-table" [disabled]="!editable||!editor.designSnapshot" (click)="apply(editor.designSnapshot)">اعمال طرح این جدول</button>
+     <button type="button" class="layout-cancel-table" (click)="cancelEdit()">لغو تغییرات این جدول</button>
+    </div>
+   }
+  }
+ }
+</section>

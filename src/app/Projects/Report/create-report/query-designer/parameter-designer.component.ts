@@ -8,6 +8,7 @@ import {SemanticSourceService,SemanticItem,SemanticSourceField} from './semantic
 import jalaliMoment from 'moment-jalaali';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
+import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
 import {ProfileScalarInputComponent} from './profile-scalar-input.component';
 import {ParameterProfileService,ProfileDesignKind,ParameterTarget,ParameterDefinition,ParameterDocument,ParameterInput,
  ParameterSource,ParameterVisibility,ParameterProfile,ProfilePreview,ProfileValidationRequest,bindingKey,validTargets,scalarControl,ParameterOption,supportsTableOptions,validTableSource,validQuerySource,QueryLookupInputDeclaration,QueryLookupInput,ParameterQueryBinding,ParameterLookupSuggestion} from './parameter-profile.service';
@@ -27,7 +28,7 @@ function newId(){
  if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();
  return '00000000-0000-4000-8000-'+(Date.now().toString(16)+(++nextId).toString(16).padStart(4,'0')).slice(-12).padStart(12,'0');
 }
-@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent],
+@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent],
  templateUrl:'./parameter-designer.component.html',styleUrl:'./parameter-designer.component.scss'})
 export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input({required:true}) designKind:ProfileDesignKind='query';
@@ -38,6 +39,12 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  independentResult:IndependentReportPreview|null=null;
  get independentMode(){return !!(this.independentDraft||this.independentDefinition);}
  @Input() independentLookupsEnabled=false;
+ @Input() independentTableLayoutsEnabled=false;
+ layoutSessionOpen=false;
+ layoutInputs:ParameterInput[]=[];
+ get canOpenLayout(){return this.independentTableLayoutsEnabled&&!!this.independentDefinition&&!!this.independentResult&&!this.busy&&!this.confirmDiscard&&!this.layoutSessionOpen;}
+ openLayout(){if(!this.canOpenLayout)return;this.layoutInputs=clone(this.sampleInputs());this.layoutSessionOpen=true;}
+ closeLayout(){this.layoutSessionOpen=false;this.layoutInputs=[];}
  @Output() independentSaved=new EventEmitter<IndependentSaved>();
  @Output() independentSaveStarted=new EventEmitter<void>();
  independentSaveUncertain=false;
@@ -73,9 +80,10 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  constructor(private api:ParameterProfileService,private sourcesApi:SemanticSourceService,private queryApi:CustomQueryAuthorService,private independentApi:IndependentReportService){}
  ngOnInit(){this.loadTargets();}
  ngOnChanges(changes:SimpleChanges){
+  if(this.layoutSessionOpen&&(!this.independentTableLayoutsEnabled||changes['independentDefinition']||changes['catalogGuid']||changes['designGuid'])){this.closeLayout();this.independentResult=null;}
   if(!this.independentMode||!['independentLookupsEnabled','tableOptionsEnabled','viewOptionsEnabled','cascadesEnabled','queryOptionsEnabled','queryInputBindingsEnabled'].some(k=>!!changes[k]))return;
   this.lookupEpoch++;
-  if(this.independentDefinition){this.inputs={};this.lookups={};this.independentResult=null;return;}
+  if(this.independentDefinition){this.closeLayout();this.inputs={};this.lookups={};this.independentResult=null;return;}
   if(!this.queryLookupAvailable){this.queryItems=[];this.queryListReady=false;}
   for(const p of this.parameters){
    if(p.valueSource==='query'){
@@ -103,7 +111,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
   if(this.busy||this.confirmDiscard)return;
   if(this.dirty){this.action=action;this.confirmDiscard=true;return;}action();
  }
- requestClose(){this.protect(()=>this.close.emit());}
+ requestClose(){if(this.layoutSessionOpen)return;this.protect(()=>this.close.emit());}
  discard(){const action=this.action;this.action=null;this.confirmDiscard=false;action?.();}
  keepEditing(){this.action=null;this.confirmDiscard=false;}
  newProfile(){if(this.independentDefinition||this.independentSaveUncertain)return;this.protect(()=>{this.parameters=[];this.fkResults={};this.inputs={};this.lookups={};this.queryLookups={};this.dependencyParent={};this.dependencyField={};this.name='';this.active=null;this.result=null;this.verified='';this.dirty=false;this.error='';this.notice='';});}
@@ -519,7 +527,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
   return this.sampleInputs().filter(i=>ancestors.has(i.parameterId)&&(i.value.mode==='null'||i.value.values.length===1));
  }
  canLoadOptions(p:ParameterDefinition){
-  if(!this.isDynamic(p)||!this.tableReady(p)||this.independentSaveUncertain)return false;
+  if(this.layoutSessionOpen||!this.isDynamic(p)||!this.tableReady(p)||this.independentSaveUncertain)return false;
   if(this.independentMode&&(!this.independentLookupsEnabled||!this.parameters.includes(p)||p.presentation.visibility!=='visible'||p.bindings.length===0||!cascadeOrder(this.parameters)))return false;
   if(!this.hasDependencies(p))return true;
   if(!cascadeOrder(this.parameters))return false;
@@ -618,13 +626,13 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  setDefault(p:ParameterDefinition,value:string|null){if(!this.canEdit||p.default?.mode!=='value'||this.isDynamic(p)&&(!this.canLoadOptions(p)||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;p.default={mode:'value',values:value===null?[]:[value]};this.resetDescendants(p.id);this.changed();}
  runtimeMode(p:ParameterDefinition):ValueMode{return this.inputs[p.id]?.mode??'omit';}
  setRuntimeMode(p:ParameterDefinition,mode:ValueMode){
-  if(this.busy||this.confirmDiscard||this.independentSaveUncertain||this.independentDefinition&&!this.parameters.includes(p)||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode)||this.hasDependencies(p)&&!this.tableReady(p))return;
+  if(this.layoutSessionOpen||this.busy||this.confirmDiscard||this.independentSaveUncertain||this.independentDefinition&&!this.parameters.includes(p)||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode)||this.hasDependencies(p)&&!this.tableReady(p))return;
   if(this.runtimeMode(p)===mode)return;
   if(mode==='omit')delete this.inputs[p.id];else this.inputs[p.id]={mode,value:mode==='value'&&p.type==='text'&&p.valueSource==='free'?'':null};
   this.resetDescendants(p.id);
  }
  setRuntime(p:ParameterDefinition,value:string|null){
-  if(this.busy||this.confirmDiscard||this.independentSaveUncertain||this.independentDefinition&&!this.parameters.includes(p)||this.runtimeMode(p)!=='value'||p.presentation.visibility!=='visible'||this.isDynamic(p)&&(!this.canLoadOptions(p)||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;
+  if(this.layoutSessionOpen||this.busy||this.confirmDiscard||this.independentSaveUncertain||this.independentDefinition&&!this.parameters.includes(p)||this.runtimeMode(p)!=='value'||p.presentation.visibility!=='visible'||this.isDynamic(p)&&(!this.canLoadOptions(p)||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;
   if(this.inputs[p.id]?.value===value)return;
   this.inputs[p.id]={mode:'value',value};this.resetDescendants(p.id);
  }
@@ -744,7 +752,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
    if(this.acceptProfile(d,id))this.notice='پروفایل باز شد؛ تعریف ثابت است و مقادیر اجرا قابل تغییرند.';
   },'بازکردن پروفایل ناموفق بود.'));
  }
- get canPreview(){return !this.independentDraft&&!!(this.active||this.independentDefinition)&&this.targetsReady&&!this.busy&&!this.confirmDiscard&&this.runtimeReady();}
+ get canPreview(){return !this.layoutSessionOpen&&!this.independentDraft&&!!(this.active||this.independentDefinition)&&this.targetsReady&&!this.busy&&!this.confirmDiscard&&this.runtimeReady();}
  preview(){
   if(this.independentDefinition){this.previewIndependent();return;}
   const profile=this.active;if(!profile||!this.canPreview)return;
