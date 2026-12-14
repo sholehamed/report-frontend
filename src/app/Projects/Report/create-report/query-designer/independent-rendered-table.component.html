@@ -1,0 +1,34 @@
+<div dir="rtl" class="rendered-layout">
+ <div class="rendered-scroll" tabindex="0" [attr.aria-label]="'جدول طراحی‌شده '+dataset.label">
+  <table class="rendered-table" [style.width.px]="width">
+   <colgroup>@for(col of columns;track col.columnGuid){<col [style.width.px]="col.width"/>}</colgroup>
+   <thead>@for(row of headerRows;track $index){<tr>@for(cell of row;track cell.headerGuid){
+    <th [attr.rowspan]="cell.rowSpan" [attr.colspan]="cell.colSpan" [attr.scope]="cell.columnGuid?'col':'colgroup'">{{cell.label}}</th>
+   }</tr>}</thead>
+   <tbody>@for(row of dataset.rows;track $index){<tr>@for(col of columns;track col.columnGuid){
+    <td [style.text-align]="col.alignment">@if(row[col.field.ordinal-1]===null){<span class="muted">NULL</span>}@else if(row[col.field.ordinal-1]===''){<span class="muted">متن خالی</span>}@else{<bdi>{{row[col.field.ordinal-1]}}</bdi>}</td>
+   }</tr>}</tbody>
+   @if(table.footer&&table.footer.scope!=='group'){
+    <tfoot [attr.aria-label]="scopeLabel">@for(row of footerRows(table.cells);track $index){<tr>@for(cell of row;track cell.cellGuid){
+     <td [attr.colspan]="cell.colSpan">@if(cell.kind==='aggregate'&&cell.value===null){<span class="muted">NULL</span>}@else{<bdi>{{cell.value}}</bdi>}</td>
+    }</tr>}</tfoot>
+   }
+  </table>
+ </div>
+ @if(table.footer){<p class="scope-label">{{scopeLabel}} · @if(table.footer.scope==='visibleRows'){فقط ردیف‌های نمایش‌داده‌شده}@else{محاسبه براساس کل داده مجاز، مستقل از سقف پیش‌نمایش}</p>}
+ @if(table.footer?.scope==='group'){
+  <section class="group-results" aria-label="خلاصه گروه‌ها">
+   <small>خلاصه گروه‌ها مستقل از ترتیب و تعداد ردیف‌های نمونه بالاست.</small>
+   @for(group of table.groups;track $index){
+    <div class="group-result">
+     <div class="group-heading">@for(key of group.key;track $index){<span>{{keyLabels[$index]}}: @if(key===null){<bdi>NULL</bdi>}@else if(key===''){متن خالی}@else{<bdi>{{key}}</bdi>}</span>}<strong>{{group.rowCount}} ردیف</strong></div>
+     <div class="rendered-scroll"><table class="rendered-table group-footer" [style.width.px]="width" aria-label="محاسبات گروه">
+      <colgroup>@for(col of columns;track col.columnGuid){<col [style.width.px]="col.width"/>}</colgroup>
+      <thead>@for(row of headerRows;track $index){<tr>@for(cell of row;track cell.headerGuid){<th [attr.rowspan]="cell.rowSpan" [attr.colspan]="cell.colSpan" [attr.scope]="cell.columnGuid?'col':'colgroup'">{{cell.label}}</th>}</tr>}</thead>
+      <tbody>@for(row of footerRows(group.cells);track $index){<tr>@for(cell of row;track cell.cellGuid){<td [attr.colspan]="cell.colSpan">@if(cell.kind==='aggregate'&&cell.value===null){<span class="muted">NULL</span>}@else{<bdi>{{cell.value}}</bdi>}</td>}</tr>}</tbody>
+     </table></div>
+    </div>
+   }@empty{<p class="muted">گروهی برای این مجموعه داده وجود ندارد.</p>}
+  </section>
+ }
+</div>

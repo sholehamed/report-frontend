@@ -263,6 +263,7 @@
       <button pButton type="button" class="profile-validate" [disabled]="!canValidate" (click)="validate()">اعتبارسنجی تعریف</button>
       <button pButton type="button" class="profile-save" [disabled]="!canSave" (click)="save()">{{independentDraft?'ذخیره گزارش':'ذخیره پروفایل'}}</button>
      }@else{<button pButton type="button" class="profile-preview" [disabled]="!canPreview" (click)="preview()">پیش‌نمایش گزارش</button>}
+     @if(independentDefinition&&independentTableLayoutsEnabled){<button pButton type="button" class="profile-layout-preview" [disabled]="!canPreviewLayout" (click)="previewLayout()">پیش‌نمایش طرح ذخیره‌شده</button>}
      @if(validated){<small class="notice">متادیتا تأیید شد.</small>}
     </div>
     }
@@ -271,16 +272,23 @@
       <app-independent-layout-workspace [preview]="sample" [inputs]="layoutInputs" (close)="closeLayout()"/>
      }@else{
      @if(canOpenLayout){<button pButton type="button" class="open-persistent-layout" (click)="openLayout()">طراحی و ذخیره ساختار گزارش</button>}
+     @if(renderedLayout;as layoutResult){
+      <p class="notice" role="status">@if(layoutResult.revisionGuid){پیش‌نمایش نسخه ذخیره‌شده طرح}@else{هنوز طرحی ذخیره نشده است. خروجی عادی نمایش داده می‌شود.}</p>
+     }
      <section class="independent-preview-results" aria-label="خروجی مجموعه‌های داده">
       @for(dataset of sample.datasets;track dataset.datasetGuid){
        <section class="independent-preview-dataset">
         <h3>{{dataset.label}}</h3>
         <p role="status">{{dataset.rows.length}} ردیف نمونه @if(dataset.hasMore){ · ردیف‌های بیشتری وجود دارد؛ سقف پیش‌نمایش ۱۰۰ ردیف است.}</p>
         @if(!dataset.rows.length){<p class="muted">داده‌ای برای این مجموعه یافت نشد.</p>}
+        @if(renderedTable(dataset.datasetGuid);as table){
+         <app-independent-rendered-table [dataset]="dataset" [table]="table"/>
+        }@else{
         <div class="result-scroll" tabindex="0" [attr.aria-label]="'پیش‌نمایش '+dataset.label"><table class="profile-result">
          <thead><tr>@for(col of dataset.columns;track col.ordinal){<th scope="col">{{col.label}}</th>}</tr></thead>
          <tbody>@for(row of dataset.rows;track $index){<tr>@for(cell of row;track $index){<td>@if(cell===null){<span class="muted">NULL</span>}@else if(cell===''){<span class="muted">متن خالی</span>}@else{<bdi>{{cell}}</bdi>}</td>}</tr>}</tbody>
         </table></div>
+        }
         @if(!independentTableLayoutsEnabled){<app-report-table-designer [dataset]="dataset"/>}
        </section>
       }

@@ -58,6 +58,11 @@ describe('RPT-35F.6 independent report HTTP contract',()=>{
   await check(api.preview('report',null),'Preview',{reportGuid:'report',inputs:null},preview);
   await check(api.preview('report',inputs),'Preview',{reportGuid:'report',inputs},preview);
  });
+ it('requests saved layout preview using only report identity and typed inputs',async()=>{
+  const api=TestBed.inject(IndependentReportService);
+  await check(api.layoutPreview('report',inputs),'Layout/Preview',{reportGuid:'report',inputs},
+   {reportGuid:'report',revisionGuid:null,preview,tables:[]});
+ });
  it('propagates denied writes without retry or fallback',async()=>{
   const api=TestBed.inject(IndependentReportService),http=TestBed.inject(HttpTestingController);
   const result=firstValueFrom(api.create('draft','گزارش',document));

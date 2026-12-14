@@ -1,6 +1,10 @@
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
 import {SimpleChange} from '@angular/core';
+import {Subject} from 'rxjs';
+import {IndependentRenderedTableComponent} from './independent-rendered-table.component';
+import {IndependentLayoutPreview,IndependentRenderedTable,TableFooterValue,freezeLayoutPreview} from './independent-layout-preview';
+import {IndependentReportService,IndependentSavedDefinition} from './independent-report.service';
 import {ParameterDesignerComponent} from './parameter-designer.component';
 import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
@@ -397,5 +401,107 @@ describe('RPT-36D.3 persisted layout workspace',()=>{
   expect(host.querySelector('.layout-edit-table')).toBeNull();expect(component.canSave).toBeFalse();
   component.reload();http.expectOne(root+'/Layout/Open').flush({message:'denied'},{status:400,statusText:'Bad Request'});fixture.detectChanges();
   expect(component.baseline).toBeNull();http.verify();
+ });
+});
+
+
+describe('RPT-36D.5 saved layout preview',()=>{
+ const reportGuid='ea072bd7-9fc8-46ae-bbef-a6df7290898a',revision='8cdb21e1-138f-484d-b889-033c71df5311';
+ function sample(){
+  const d=dataset(),flat=createTable(d);
+  const moved=moveHeader(flat,d,flat.headers[0].headerGuid,1);
+  const t=groupHeaders(moved,d,[moved.headers[0].headerGuid,moved.headers[1].headerGuid],'نتیجه');
+  let f=createFooter(t,d);
+  f=mergeFooterCells(t,d,f,f.footer.rows[0].cells.slice(0,2).map(c=>c.cellGuid));
+  const [a,b,c]=f.footer.rows[0].cells;
+  f=updateFooterCell(t,d,f,{...a,kind:'label',label:'جمع'});
+  f=updateFooterCell(t,d,f,{...b,kind:'aggregate',operation:'sum',valueColumnGuid:t.columns[1].columnGuid});
+  f=updateFooterCell(t,d,f,{...c,kind:'aggregate',operation:'countRows'});
+  const header=compileTable(t,d);
+  const cells:TableFooterValue[]=f.footer.rows[0].cells.map((cell,i)=>({cellGuid:cell.cellGuid,row:0,column:i===0?0:i+1,colSpan:cell.colSpan,kind:cell.kind,value:['جمع','9007199254740993','104'][i]}));
+  const table:IndependentRenderedTable={header,footer:f.footer,grouping:null,cells,groups:[]};
+  const preview:IndependentReportPreview={guid:reportGuid,name:'گزارش',datasets:[d],metadataVerified:true,previewLimitPerDataset:100,totalPreviewLimit:800};
+  const definition:IndependentSavedDefinition={guid:reportGuid,name:preview.name,catalogGuid:revision,
+   manifest:{contractVersion:1,datasets:[{datasetGuid:d.datasetGuid,label:d.label,sourceKind:'query',designGuid:revision}]},
+   targets:[],parameters:{contractVersion:1,parameters:[]},metadataVerified:false,executionAllowed:false};
+  const response:IndependentLayoutPreview={reportGuid,revisionGuid:revision,preview,tables:[table]};
+  return {d,table,response,definition};
+ }
+ function grouped(){
+  const x=sample(),t=x.table.header.layout;
+  const design=setFooterScope(t,x.d,{footer:x.table.footer!,grouping:null},'group',[t.columns[1].columnGuid]);
+  const cells=(sum:string|null,count:string)=>x.table.cells.map((c,i)=>({...c,value:i===1?sum:i===2?count:c.value}));
+  const table:IndependentRenderedTable={...x.table,footer:design.footer,grouping:design.grouping,cells:[],groups:[
+   {key:['1'],rowCount:1,cells:cells(null,'1')},{key:['10'],rowCount:103,cells:cells('1234.56','103')}
+  ]};
+  return {...x,table,response:{...x.response,tables:[table]}};
+ }
+ it('validates canonical geometry, exact cell bindings, count limits and nullable revision',()=>{
+  const {response,definition,table}=sample();
+  expect(freezeLayoutPreview(definition,response).tables[0]).toEqual(table);
+  expect(freezeLayoutPreview(definition,{...response,revisionGuid:null,tables:[]}).tables).toEqual([]);
+  expect(()=>freezeLayoutPreview(definition,{...response,revisionGuid:null})).toThrow();
+  expect(()=>freezeLayoutPreview(definition,{...response,reportGuid:revision})).toThrow();
+  expect(()=>freezeLayoutPreview(definition,{...response,tables:[table,table]})).toThrow();
+  const bad=(t:IndependentRenderedTable)=>({...response,tables:[t]});
+  expect(()=>freezeLayoutPreview(definition,bad({...table,header:{...table.header,headerCells:table.header.headerCells.map((h,i)=>i===0?{...h,colSpan:3}:h)}}))).toThrow();
+  expect(()=>freezeLayoutPreview(definition,bad({...table,cells:table.cells.map((c,i)=>i===1?{...c,cellGuid:revision}:c)}))).toThrow();
+  expect(()=>freezeLayoutPreview(definition,bad({...table,cells:table.cells.map((c,i)=>i===1?{...c,value:'1e9'}:c)}))).toThrow();
+  expect(()=>freezeLayoutPreview(definition,bad({...table,cells:table.cells.map((c,i)=>i===2?{...c,value:'2'}:c)}))).toThrow();
+  const visible={...table,footer:{...table.footer!,scope:'visibleRows' as const}};
+  expect(()=>freezeLayoutPreview(definition,bad(visible))).toThrow();
+  expect(freezeLayoutPreview(definition,bad({...visible,cells:visible.cells.map((c,i)=>i===2?{...c,value:'2'}:c)})).tables[0].cells[2].value).toBe('2');
+ });
+ it('validates group membership bounds, key ordering and sample consistency',()=>{
+  const {response,definition,table}=grouped();
+  expect(freezeLayoutPreview(definition,response).tables[0].groups).toEqual(table.groups);
+  const bad=(groups:IndependentRenderedTable['groups'])=>({...response,tables:[{...table,groups}]});
+  expect(()=>freezeLayoutPreview(definition,bad([...table.groups].reverse()))).toThrow();
+  expect(()=>freezeLayoutPreview(definition,bad([table.groups[0],{...table.groups[1],key:['11']}]))).toThrow();
+  expect(()=>freezeLayoutPreview(definition,bad([table.groups[0],{...table.groups[1],rowCount:2}]))).toThrow();
+  expect(()=>freezeLayoutPreview(definition,bad([table.groups[0],{...table.groups[1],rowCount:10001}]))).toThrow();
+ });
+ it('renders actual nested spans, reordered data, exact numeric strings and scoped totals',()=>{
+  const {response,definition,d}=sample();
+  TestBed.configureTestingModule({imports:[IndependentRenderedTableComponent]});
+  const fixture=TestBed.createComponent(IndependentRenderedTableComponent);
+  fixture.componentRef.setInput('dataset',d);fixture.componentRef.setInput('table',freezeLayoutPreview(definition,response).tables[0]);fixture.detectChanges();
+  const host=fixture.nativeElement as HTMLElement;
+  expect(host.querySelector('thead th[colspan="2"]')?.textContent).toContain('نتیجه');
+  expect(host.querySelector('thead th[rowspan="2"]')).not.toBeNull();
+  expect(Array.from(host.querySelectorAll('tbody tr:first-child td')).map(c=>c.textContent?.trim())).toEqual(['20','10','NULL','40']);
+  expect(host.querySelector('tfoot td[colspan="2"]')?.textContent).toContain('جمع');
+  expect(host.querySelector('tfoot')?.textContent).toContain('9007199254740993');
+  expect(host.querySelector('tfoot')?.textContent).toContain('104');
+  expect(host.querySelector('.scope-label')?.textContent).toContain('کل داده مجاز');
+ });
+ it('renders complete group summaries separately and preserves null values',()=>{
+  const {response,definition,d}=grouped();
+  TestBed.configureTestingModule({imports:[IndependentRenderedTableComponent]});
+  const fixture=TestBed.createComponent(IndependentRenderedTableComponent);
+  fixture.componentRef.setInput('dataset',d);fixture.componentRef.setInput('table',freezeLayoutPreview(definition,response).tables[0]);fixture.detectChanges();
+  const host=fixture.nativeElement as HTMLElement;
+  expect(host.querySelector('tfoot')).toBeNull();
+  expect(host.querySelectorAll('.group-result').length).toBe(2);
+  expect(host.querySelector('.group-result')?.textContent).toContain('NULL');
+  expect(host.querySelectorAll('.group-result')[1].textContent).toContain('1234.56');
+  expect(host.querySelectorAll('.group-heading')[1].textContent).toContain('103');
+ });
+ it('uses the dedicated API only with capability, discards malformed and late responses',()=>{
+  const {response,definition}=sample();
+  const pending=new Subject<IndependentLayoutPreview>(),malformed=new Subject<IndependentLayoutPreview>(),late=new Subject<IndependentLayoutPreview>();
+  const api=jasmine.createSpyObj<IndependentReportService>('api',['layoutPreview','preview']);
+  api.layoutPreview.and.returnValues(pending,malformed,late);
+  const parent=new ParameterDesignerComponent(null!,null!,null!,api);
+  parent.independentDefinition=definition;parent.targetsReady=true;
+  parent.previewLayout();expect(api.layoutPreview).not.toHaveBeenCalled();
+  parent.independentTableLayoutsEnabled=true;parent.previewLayout();
+  expect(api.layoutPreview).toHaveBeenCalledOnceWith(definition.guid,[]);
+  pending.next(response);pending.complete();expect(parent.renderedLayout?.tables.length).toBe(1);expect(parent.independentResult?.guid).toBe(definition.guid);
+  parent.previewLayout();malformed.next({...response,reportGuid:revision});malformed.complete();expect(parent.renderedLayout).toBeNull();expect(parent.independentResult).toBeNull();expect(parent.error).toBeTruthy();
+  parent.previewLayout();parent.independentTableLayoutsEnabled=false;
+  parent.ngOnChanges({independentTableLayoutsEnabled:new SimpleChange(true,false,false)});
+  late.next(response);expect(parent.renderedLayout).toBeNull();expect(api.preview).not.toHaveBeenCalled();
+  late.complete();parent.ngOnDestroy();
  });
 });
