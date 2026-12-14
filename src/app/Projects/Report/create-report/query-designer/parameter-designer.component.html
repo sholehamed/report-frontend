@@ -18,7 +18,7 @@
    }
    @if(active){<p class="notice">پروفایل «{{active.name}}» باز است؛ تعریف ذخیره‌شده ثابت است.</p>}
   </p-panel>}
-  @if(independentDraft){<p class="muted">پارامتر مشترک را به ورودی‌های هم‌نوع در چند مجموعه متصل کنید. منابع داینامیک مقادیر در این مرحله در دسترس نیستند.</p>}
+  @if(independentDraft){<p class="muted">پارامتر مشترک را به ورودی‌های هم‌نوع در چند مجموعه متصل کنید. {{tableLookupAvailable?'مقادیر از جدول یا نمای مجاز قابل دریافت هستند.':'دریافت مقادیر از منابع اطلاعاتی در دسترس نیست.'}}</p>}
   <p-panel header="پارامترهای منابع">
    <small class="muted">از یک پارامتر منبع شروع کنید و سایر ورودی‌های هم‌نوع را به آن متصل کنید.</small>
    <div class="target-list">@for(t of unbound;track targetKey(t)){
@@ -63,7 +63,7 @@
      @if(p.valueSource==='table'){
       <div class="table-option-source">
        <strong>منبع داینامیک مقادیر</strong>
-       @if(!tableOptionsEnabled){<p class="error" role="alert">دریافت مقادیر از منبع ثبت‌شده در دسترس نیست.</p>}
+       @if(!tableLookupAvailable){<p class="error" role="alert">دریافت مقادیر از منبع ثبت‌شده در دسترس نیست.</p>}
        @else{
         @if(!active){
          @if(!lookupTablesReady){<button pButton type="button" class="lookup-tables" severity="secondary" [outlined]="true" [disabled]="locked" (click)="loadLookupTables()">{{viewOptionsEnabled?'دریافت منابع مجاز':'دریافت جدول‌های مجاز'}}</button>}
