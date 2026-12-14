@@ -1,0 +1,199 @@
+/// <reference types="jasmine" />
+import {TestBed} from '@angular/core/testing';
+import {By} from '@angular/platform-browser';
+import {provideHttpClient,withInterceptors,HttpInterceptorFn,HttpErrorResponse} from '@angular/common/http';
+import {provideNoopAnimations} from '@angular/platform-browser/animations';
+import {DateAdapter,MAT_DATE_FORMATS} from '@angular/material/core';
+import {catchError,throwError,firstValueFrom} from 'rxjs';
+import {MaterialPersianDateAdapter,PERSIAN_DATE_FORMATS} from '../../../../../tools/material.persian-date.adapter';
+import {Report_BASE_URL} from '../../../../Services/Report-client';
+import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
+import {IndependentDraftWorkspaceComponent} from './independent-draft-workspace.component';
+import {ParameterDesignerComponent} from './parameter-designer.component';
+import {CustomQueryAuthorService} from './custom-query-author.service';
+import type {IndependentSavedDefinition} from './independent-report.service';
+import type {ParameterDefinition} from './parameter-profile.service';
+import {bindingFixture as data} from './rpt34-binding-live-fixture';
+
+interface Values{region:string;area:string;child:string}
+interface IndependentFixture{
+ cascadeReportGuid:string;cascadeReportName:string;cascadeDesignGuid:string;
+ mixedReportGuid:string;mixedReportName:string;mixedSources:{label:string;sourceKind:'query'|'composition';designGuid:string}[];
+ first:Values;alternate:Values;deniedChild:string;
+}
+const independent=data.independent as IndependentFixture;
+const clone=<T>(v:T):T=>JSON.parse(JSON.stringify(v));
+describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
+ async function setup(){
+  if(!independent||!/^http:\/\/127\.0\.0\.1:\d+$/.test(data.baseUrl))throw new Error('Missing isolated independent fixture');
+  let role='101';
+  const requests:{route:string;status?:number}[]=[];
+  const auth:HttpInterceptorFn=(req,next)=>{
+   if(!req.url.startsWith(data.baseUrl+'/'))throw new Error('Unexpected non-fixture HTTP request');
+   const entry:{route:string;status?:number}={route:req.url.slice(data.baseUrl.length)};requests.push(entry);
+   return next(req.clone({setHeaders:{Authorization:'Bearer report-local-demo:demo-admin',UserRole:role}})).pipe(
+    catchError((e:HttpErrorResponse)=>{entry.status=e.status;return throwError(()=>e);}));
+  };
+  TestBed.configureTestingModule({imports:[IndependentDraftWorkspaceComponent],providers:[
+   provideHttpClient(withInterceptors([auth])),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:data.baseUrl},
+   {provide:DateAdapter,useClass:MaterialPersianDateAdapter},{provide:MAT_DATE_FORMATS,useValue:PERSIAN_DATE_FORMATS}]});
+  const access=await firstValueFrom(TestBed.inject(CustomQueryAuthorService).access());
+  expect(access.canUseIndependentReports).toBeTrue();expect(access.canUseIndependentLookups).toBeTrue();
+  expect(access.canDesign).toBeTrue();expect(access.canCompose).toBeTrue();
+  expect(access.canUseQueryOptions).toBeTrue();expect(access.canUseQueryInputBindings).toBeTrue();
+  expect(access.canUseTableOptions).toBeTrue();expect(access.canUseParameterCascades).toBeTrue();
+  const fixture=TestBed.createComponent(IndependentDraftWorkspaceComponent),workspace=fixture.componentInstance,host=fixture.nativeElement as HTMLElement;
+  fixture.componentRef.setInput('catalogGuid',data.catalogGuid);fixture.componentRef.setInput('catalogName','مجموعه آزمایشی');
+  const flags={enabled:access.canUseIndependentReports===true,queryEnabled:access.canDesign===true,compositionEnabled:access.canCompose===true,
+   independentLookupsEnabled:access.canUseIndependentLookups===true,tableOptionsEnabled:access.canUseTableOptions===true,
+   queryOptionsEnabled:access.canUseQueryOptions===true,queryInputBindingsEnabled:access.canUseQueryInputBindings===true,
+   cascadesEnabled:access.canUseParameterCascades===true,viewOptionsEnabled:access.canUseViewOptions===true};
+  for(const [key,value] of Object.entries(flags))fixture.componentRef.setInput(key,value);
+  fixture.detectChanges();
+  function editor(){return fixture.debugElement.query(By.directive(ParameterDesignerComponent))?.componentInstance as ParameterDesignerComponent|undefined;}
+  async function settled(description:string,allowError=false){
+   const deadline=performance.now()+35000;
+   do{
+    fixture.detectChanges();const e=editor();
+    if(!workspace.busy&&!e?.busy){
+     if(!allowError&&(workspace.error||e?.error))throw new Error(description+': '+(workspace.error||e?.error));
+     return;
+    }
+    await new Promise<void>(resolve=>setTimeout(resolve,30));
+   }while(performance.now()<deadline);
+   throw new Error('Timed out: '+description);
+  }
+  function click(selector:string){
+   fixture.detectChanges();const button=host.querySelector<HTMLButtonElement>(selector);
+   if(!button||button.disabled)throw new Error('Missing or disabled '+selector);
+   button.click();fixture.detectChanges();
+  }
+  function requireEditor(){const e=editor();if(!e||!e.targetsReady)throw new Error('Missing ready parameter editor');return e;}
+  async function openSaved(id:string){
+   workspace.loadSaved();await settled('saved inventory');
+   for(let page=2;!workspace.savedItems.some(x=>x.guid===id)&&workspace.savedMore&&page<=20;page++){
+    workspace.loadSaved(page);await settled('saved inventory page');
+   }
+   if(!workspace.savedItems.some(x=>x.guid===id))throw new Error('Saved report missing in inventory');
+   workspace.openSaved(id);await settled('saved definition');
+   if(workspace.savedDefinition?.guid!==id)throw new Error('Saved definition not opened');
+   return clone(workspace.savedDefinition) as IndependentSavedDefinition;
+  }
+  async function select(e:ParameterDesignerComponent,p:ParameterDefinition,value:string){
+   e.loadOptions(p);await settled('scoped options '+p.key);
+   if(!e.currentOptions(p).some(o=>o.value===value))throw new Error('Expected scoped value '+value+' for '+p.key);
+   e.setRuntimeMode(p,'value');fixture.detectChanges();
+   const index=e.runtimeParameters.findIndex(x=>x.id===p.id);
+   const row=fixture.debugElement.queryAll(By.css('.runtime-row'))[index];
+   const dropdown=row?.query(By.css('app-profile-scalar-input'))?.query(By.directive(DropdownComponent))?.componentInstance as DropdownComponent|undefined;
+   if(!dropdown||dropdown.ReadOnly||!dropdown.Options.some(o=>Object.is(o[dropdown.DataIdName],value)))throw new Error('Missing enabled runtime option '+value);
+   dropdown.valueChanged(value);fixture.detectChanges();expect(e.inputs[p.id]?.value).toBe(value);
+  }
+  async function assertPreview(e:ParameterDesignerComponent,labels:string[],value:string|null){
+   click('.profile-preview');await settled('real independent preview');
+   expect(e.independentResult?.datasets.map(d=>d.label)).toEqual(labels);
+   expect(e.independentResult?.datasets.map(d=>d.rows)).toEqual(labels.map(()=>value===null?[]:[[value]]));
+   const sections=Array.from(host.querySelectorAll('.independent-preview-dataset'));
+   expect(sections.map(s=>s.querySelector('h3')?.textContent?.trim())).toEqual(labels);
+   for(const section of sections){
+    if(value===null){expect(section.textContent).toContain('داده‌ای برای این مجموعه یافت نشد');expect(section.querySelector('tbody tr')).toBeNull();}
+    else expect(section.querySelector('tbody bdi')?.textContent?.trim()).toBe(value);
+   }
+   expect(host.querySelector('.independent-preview-results')?.textContent).not.toMatch(/LabRows|LabLookupOptions|LabFkChild|LabFkParent/);
+  }
+  function assertIsolatedRoutes(){expect(requests.some(r=>r.route.includes('/ParameterProfiles'))).toBeFalse();}
+  return {fixture,workspace,host,requests,setRole:(value:string)=>{role=value;},settled,click,requireEditor,openSaved,select,assertPreview,assertIsolatedRoutes};
+ }
+ it('requires the complete independent fixture instead of silently skipping the new journeys',()=>{
+  expect(independent?.cascadeDesignGuid).toBe(data.designGuid);
+  expect(independent?.mixedSources?.map(x=>x.sourceKind).sort()).toEqual(['composition','composition','query']);
+  expect(independent?.first).toEqual({region:'1',area:'5',child:'105'});
+  expect(independent?.alternate).toEqual({region:'2',area:'6',child:'100'});
+ });
+ it('captures two pinned query occurrences, authors shared dependent values, saves and reopens actual SQL previews',async()=>{
+  const {fixture,workspace:w,requests,settled,click,requireEditor,openSaved,select,assertPreview,assertIsolatedRoutes}=await setup();
+  try{
+   const seed=await openSaved(independent.cascadeReportGuid);
+   expect(seed.name).toBe(independent.cascadeReportName);expect(seed.manifest.datasets.length).toBe(2);
+   const revision=seed.targets[0].target.binding.revisionGuid;
+   w.closeSaved();w.loadQueries();await settled('query inventory');
+   for(let page=2;!w.queries.some(q=>q.revisionGuid===revision)&&w.queryMore&&page<=20;page++){
+    w.loadQueries(page);await settled('query inventory page');
+   }
+   const source=w.queries.find(q=>q.revisionGuid===revision);if(!source)throw new Error('Pinned source query missing');
+   w.chooseQuery(source.queryGuid);w.loadHistory();await settled('source revision history');
+   w.chooseRevision(revision);w.loadDesigns();await settled('pinned designs');
+   for(let page=2;!w.designs.some(d=>d.guid===independent.cascadeDesignGuid)&&w.designMore&&page<=20;page++){
+    w.loadDesigns(page);await settled('pinned designs page');
+   }
+   const labels=['مجموعه مرورگر اول','مجموعه مرورگر دوم'];
+   for(const label of labels){w.chooseDesign(independent.cascadeDesignGuid);w.name=label;click('.add-dataset');}
+   expect(w.datasets.length).toBe(2);expect(w.datasets[0].datasetGuid).not.toBe(w.datasets[1].datasetGuid);
+   click('.capture-draft');await settled('capture new draft');
+   const draft=w.draft;if(!draft)throw new Error('Missing captured draft');
+   expect(draft.targets.filter(t=>!t.target.system).length).toBe(6);
+   click('.independent-parameters');await settled('parameter editor');
+   let e=requireEditor();
+   // Reuse authorized table descriptors from the seed, never its occurrence binding IDs.
+   e.parameters=seed.parameters.parameters.map(p=>({...clone(p),bindings:draft.targets
+    .filter(t=>!t.target.system&&t.target.binding.sqlParameter.toUpperCase()===p.bindings[0].sqlParameter.toUpperCase())
+    .map(t=>clone(t.target.binding))}));
+   expect(e.parameters.every(p=>p.bindings.length===2)).toBeTrue();expect(e.unbound.length).toBe(0);
+   const find=(id:string)=>{const p=e.parameters.find(x=>x.id===id);if(!p)throw new Error('Missing shared parameter');return p;};
+   const area=find(data.areaId);
+   e.setSource(area,'free');e.setSource(area,'query');e.loadQueries();await settled('lookup query catalog');
+   for(let page=2;!e.queryItems.some(q=>q.queryGuid===data.queryGuid)&&e.queryMore&&page<=20;page++){
+    e.loadQueries(page);await settled('lookup query catalog page');
+   }
+   e.chooseQuery(area,data.queryGuid);await settled('lookup revision history');
+   e.chooseRevision(area,data.revisionGuid);await settled('scoped input metadata');
+   expect(e.queryState(area)?.declarations?.map(i=>i.name)).toEqual(['@parent']);
+   e.chooseQueryParent(area,'@parent',data.regionId);e.setQuerySample(area,'@parent',independent.first.region);
+   click('.inspect-bound-query');await settled('scoped bound column metadata');e.chooseQueryValue(area,1);
+   expect(area.queryBindings?.[0].parentParameterId).toBe(data.regionId);
+   const chooseValues=async(v:Values)=>{await select(e,find(data.regionId),v.region);await select(e,find(data.areaId),v.area);await select(e,find(data.childId),v.child);};
+   await chooseValues(independent.first);
+   e.name='گزارش مستقل پذیرش مرورگر';e.changed();
+   click('.profile-validate');await settled('validate both datasets');
+   click('.profile-save');await settled('save new report');
+   const saved=w.savedReport;if(!saved||saved.guid===seed.guid)throw new Error('New report was not saved');
+   expect(saved.schemas.length).toBe(2);
+   const reopened=await openSaved(saved.guid);
+   expect(reopened.manifest.datasets.map(d=>d.label)).toEqual(labels);
+   expect(reopened.parameters.parameters.every(p=>p.bindings.length===2)).toBeTrue();
+   click('.open-independent-preview');await settled('open saved runtime');e=requireEditor();
+   expect(e.canEdit).toBeFalse();expect(e.inputs).toEqual({});
+   await chooseValues(independent.first);await assertPreview(e,labels,independent.first.child);
+   await select(e,find(data.regionId),independent.alternate.region);
+   expect(e.inputs[data.areaId]).toBeUndefined();expect(e.inputs[data.childId]).toBeUndefined();
+   expect(e.independentResult).toBeNull();expect(e.currentOptions(find(data.areaId))).toEqual([]);
+   await select(e,find(data.areaId),independent.alternate.area);await select(e,find(data.childId),independent.alternate.child);
+   await assertPreview(e,labels,independent.alternate.child);
+   for(const suffix of ['Draft/Capture','Draft/QuerySourceInputs','Draft/BoundQuerySourceColumns','Draft/Options','Draft/Validate','Create','List','Definition','Options','Preview'])
+    expect(requests.some(x=>x.route.endsWith('/IndependentReports/'+suffix))).withContext(suffix).toBeTrue();
+   assertIsolatedRoutes();
+  }finally{fixture.destroy();}
+ },180000);
+ it('renders mixed query and composition datasets, empty results and actual wrong-role denial',async()=>{
+  const {fixture,workspace:w,requests,setRole,settled,click,requireEditor,openSaved,assertPreview,assertIsolatedRoutes}=await setup();
+  try{
+   const definition=await openSaved(independent.mixedReportGuid);
+   expect(definition.name).toBe(independent.mixedReportName);
+   expect(definition.manifest.datasets.map(({label,sourceKind,designGuid})=>({label,sourceKind,designGuid}))).toEqual(independent.mixedSources);
+   const labels=definition.manifest.datasets.map(d=>d.label);
+   click('.open-independent-preview');await settled('mixed runtime');let e=requireEditor();
+   expect(e.parameters.length).toBe(1);expect(e.parameters[0].bindings.length).toBe(3);
+   await assertPreview(e,labels,'1');
+   const p=e.parameters[0];e.setRuntimeMode(p,'value');e.setRuntime(p,'938271234');await assertPreview(e,labels,null);
+   e.setRuntimeMode(p,'omit');await assertPreview(e,labels,'1');
+   setRole('102');click('.profile-preview');await settled('denied preview',true);
+   expect(e.error).toBeTruthy();expect(e.independentResult).toBeNull();
+   expect(requests.some(x=>x.route.endsWith('/IndependentReports/Preview')&&x.status===400)).toBeTrue();
+   e.requestClose();fixture.detectChanges();w.openSaved(definition.guid);await settled('denied definition',true);
+   expect(w.savedDefinition).toBeNull();expect(w.error).toBeTruthy();
+   expect(requests.some(x=>x.route.endsWith('/IndependentReports/Definition')&&x.status===400)).toBeTrue();
+   setRole('101');await openSaved(definition.guid);click('.open-independent-preview');await settled('authorized reopen');e=requireEditor();
+   await assertPreview(e,labels,'1');assertIsolatedRoutes();
+  }finally{fixture.destroy();}
+ },120000);
+});
