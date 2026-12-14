@@ -9,9 +9,37 @@
  @if(confirmClose){<div class="confirm" role="alert">از انتخاب‌ها و پیش‌نویس فعلی صرف‌نظر می‌کنید؟
   <div class="actions"><button pButton type="button" severity="danger" [disabled]="busy" (click)="confirmExit()">صرف‌نظر و خروج</button><button type="button" [disabled]="busy" (click)="confirmClose=false">ادامه طراحی</button>
   @if(draft&&error){<button type="button" [disabled]="busy" (click)="exitWithoutDiscard()">خروج بدون لغو پیش‌نویس</button>}</div></div>}
- @if(savedReport;as saved){<p-panel header="گزارش ذخیره‌شده"><strong>{{saved.name}}</strong><p role="status">{{saved.schemas.length}} مجموعه داده تأیید و ذخیره شد. پیش‌نمایش و فهرست گزارش‌ها در مرحله بعد متصل می‌شوند.</p></p-panel>}
+ @if(savedReport;as saved){<p-panel header="گزارش ذخیره‌شده"><strong>{{saved.name}}</strong><p role="status">{{saved.schemas.length}} مجموعه داده تأیید و ذخیره شد.</p><button pButton type="button" class="open-last-saved" [disabled]="!canBrowseSaved" (click)="openSaved(saved.guid)">مشاهده تعریف گزارش</button></p-panel>}
  @if(!available){<p role="alert">این قابلیت در دسترس نیست.</p>}
  @else{
+ <p-panel header="گزارش‌های چند مجموعه داده ذخیره‌شده">
+  <small>فهرست براساس نقش و سازمان جاری است. برای باز کردن گزارش، مجموعه اطلاعات آن باید با مجموعه جاری یکسان باشد.</small>
+  <div class="actions"><button pButton type="button" class="load-saved-reports" [disabled]="!canBrowseSaved" (click)="loadSaved()">دریافت / بازخوانی فهرست</button>
+   @if(savedListReady){<button type="button" [disabled]="!canBrowseSaved||savedPage<=1" (click)="loadSaved(savedPage-1)">قبلی</button><small>صفحه {{savedPage}}</small><button type="button" [disabled]="!canBrowseSaved||!savedMore" (click)="loadSaved(savedPage+1)">بعدی</button>}
+  </div>
+  @if(savedListReady){
+   @for(item of savedItems;track item.guid){<div class="dataset-row saved-report-row"><strong>{{item.name}}</strong><button pButton type="button" severity="secondary" class="open-saved-report" [disabled]="!canBrowseSaved" (click)="openSaved(item.guid)">مشاهده تعریف</button></div>}
+   @empty{<p role="status">گزارش ذخیره‌شده‌ای در این صفحه وجود ندارد.</p>}
+  }
+  @if(savedDefinition;as definition){
+   <section class="saved-definition target-group" aria-label="تعریف گزارش ذخیره‌شده">
+    <div class="workspace-header"><h2>{{definition.name}}</h2><button pButton type="button" severity="secondary" [disabled]="busy" (click)="closeSaved()">بستن تعریف</button></div>
+    <p role="status">تعریف ذخیره‌شده فقط‌خواندنی است؛ متادیتا هنوز در لحظه تأیید نشده و داده‌ای اجرا نشده است.</p>
+    <h3>مجموعه‌های داده ({{definition.manifest.datasets.length}})</h3>
+    @for(d of definition.manifest.datasets;track d.datasetGuid;let i=$index){
+     <div class="target-group saved-dataset"><strong>{{i+1}}. {{d.label}}</strong><small>{{d.sourceKind==='query'?'گزارش کوئری':'گزارش ترکیبی'}}</small>
+      @for(t of definition.targets;track $index){@if(t.datasetGuid===d.datasetGuid){<div>{{t.target.label}} <small>{{t.target.system?'سیستمی':t.target.required?'الزامی':'اختیاری'}}</small></div>}}
+     </div>
+    }
+    <h3>پارامترهای مشترک ({{definition.parameters.parameters.length}})</h3>
+    @for(p of definition.parameters.parameters;track p.id){
+     <div class="target-group saved-parameter"><strong>{{p.presentation.label}}</strong>
+      <small>{{parameterSourceLabel(p)}} · {{parameterVisibilityLabel(p)}} · {{p.required?'الزامی':'اختیاری'}} · {{p.bindings.length}} اتصال</small>
+     </div>
+    }@empty{<p>این گزارش پارامتر ورودی ندارد.</p>}
+   </section>
+  }
+ </p-panel>
  <p-panel header="۱. انتخاب طرح ذخیره‌شده">
   <div class="picker">
    <label>نوع منبع</label><app-dropdown [ValueMode]="true" [Options]="kindOptions" DataIdName="value" OptionName="label" [Data]="kind" (DataValueChange)="changeKind($event)" [ReadOnly]="locked" AriaLabel="نوع منبع مستقل"/>
