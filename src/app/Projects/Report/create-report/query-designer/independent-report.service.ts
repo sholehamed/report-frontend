@@ -6,6 +6,8 @@ import {ParameterDocument,ParameterInput,ParameterLookupPage,ParameterTarget,Que
 
 import type {IndependentLayoutDocument,IndependentLayoutState} from './independent-layout';
 
+import type {IndependentLayoutPreview} from './independent-layout-preview';
+
 export type IndependentSourceKind='query'|'composition';
 export interface IndependentDatasetReference {
  datasetGuid:string;label:string;sourceKind:IndependentSourceKind;designGuid:string;
@@ -83,6 +85,9 @@ export class IndependentReportService {
  }
  layoutSave(reportGuid:string,expectedRevisionGuid:string|null,document:IndependentLayoutDocument,inputs:ParameterInput[]){
   return this.http.post<IndependentLayoutState>(this.url+'/Layout/Save',{reportGuid,expectedRevisionGuid,document,inputs});
+ }
+ layoutPreview(reportGuid:string,inputs:ParameterInput[]){
+  return this.http.post<IndependentLayoutPreview>(this.url+'/Layout/Preview',{reportGuid,inputs});
  }
  preview(reportGuid:string,inputs?:ParameterInput[]|null){
   return this.http.post<IndependentReportPreview>(this.url+'/Preview',{reportGuid,...(inputs!==undefined?{inputs}:{})});
