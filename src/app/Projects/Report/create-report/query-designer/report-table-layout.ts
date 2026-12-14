@@ -125,3 +125,22 @@ export function updateColumn(layout:ReportTableLayout,schema:IndependentDatasetS
  if(!layout.columns.some(c=>c.columnGuid===columnGuid))throw invalid();
  return compileTable({...layout,columns:layout.columns.map(c=>c.columnGuid===columnGuid?{...c,width,alignment}:c)},schema).layout;
 }
+
+export function headerSiblings(nodes:TableHeaderNode[],headerGuid:string):TableHeaderNode[]|undefined{
+ if(nodes.some(n=>n.headerGuid===headerGuid))return nodes;
+ for(const n of nodes){const list=headerSiblings(n.children,headerGuid);if(list)return list;}
+ return undefined;
+}
+export function moveHeaderTo(layout:ReportTableLayout,schema:IndependentDatasetSchema,source:string,target:string,side:'before'|'after'){
+ if(source===target||!['before','after'].includes(side))throw invalid();
+ const headers=siblings(layout.headers,new Set([source,target]),(nodes)=>{
+  const item=nodes.find(n=>n.headerGuid===source)!;
+  const next=nodes.filter(n=>n.headerGuid!==source);
+  const position=next.findIndex(n=>n.headerGuid===target)+(side==='after'?1:0);
+  return [...next.slice(0,position),item,...next.slice(position)];
+ });
+ if(!headers)throw invalid();return reorder(layout,headers,schema);
+}
+export function clampColumnWidth(width:number){
+ if(!Number.isFinite(width))throw invalid();return Math.max(24,Math.min(1200,Math.round(width)));
+}

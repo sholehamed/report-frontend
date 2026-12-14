@@ -25,3 +25,11 @@ input[type=number]{width:6rem}
 .footer-tools app-dropdown{min-width:11rem}
 .designed-table tfoot td{background:var(--surface-ground,transparent)}
 .footer-select{width:100%;overflow-wrap:anywhere;font-weight:600}
+
+.designed-table th{position:relative}
+.header-draggable{cursor:grab}
+.header-draggable:active{cursor:grabbing}
+.drop-before{box-shadow:inset -3px 0 var(--primary-color,#2563eb)}
+.drop-after{box-shadow:inset 3px 0 var(--primary-color,#2563eb)}
+.column-resize-handle{position:absolute;inset-block:0;inset-inline-end:0;width:8px;padding:0;border:0;border-radius:0;background:transparent;cursor:col-resize;touch-action:none;z-index:1}
+.column-resize-handle:hover,.column-resize-handle:focus-visible{background:var(--primary-color,#2563eb)}
