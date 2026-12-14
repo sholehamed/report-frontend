@@ -13,6 +13,8 @@ export interface TargetCatalog {designKind:ProfileDesignKind;designGuid:string;t
 export interface ParameterValue {mode:'value'|'null';values:string[]}
 export interface ParameterInput {parameterId:string;value:ParameterValue}
 export interface ParameterTableSource {tableGuid:string;fieldGuid:string;type:QueryParameterType;displayFieldGuid?:string|null}
+export interface ParameterLookupSuggestion {source:ParameterTableSource;sourceLabel:string;valueLabel:string}
+export interface ParameterFkSuggestionResult {designKind:ProfileDesignKind;designGuid:string;binding:ParameterBinding;suggestions:ParameterLookupSuggestion[];executionAllowed:false}
 export interface ParameterQuerySource {queryGuid:string;revisionGuid:string;valueOrdinal:number;type:QueryParameterType;displayOrdinal?:number|null}
 export interface ParameterQueryBinding {parentParameterId:string;sqlParameter:string}
 export interface QueryLookupInputDeclaration {name:string;label:string;type:QueryParameterType;required:boolean}
@@ -64,6 +66,7 @@ export class ParameterProfileService{
  create(request:ProfileCreateRequest){return this.http.post<ParameterProfile>(this.url,request);}
  list(designKind:ProfileDesignKind,designGuid:string,page=1){return this.http.post<ProfilePage>(this.url+'/List',{designKind,designGuid,page});}
  open(profileGuid:string){return this.http.post<ParameterProfile>(this.url+'/Open',{profileGuid});}
+ fkSuggestions(designKind:ProfileDesignKind,designGuid:string,binding:ParameterBinding){return this.http.post<ParameterFkSuggestionResult>(this.url+'/FkSuggestions',{designKind,designGuid,binding});}
  options(designKind:ProfileDesignKind,designGuid:string,source:ParameterTableSource,page=1,search?:string){return this.http.post<ParameterLookupPage>(this.url+'/Options',{designKind,designGuid,source,page,...(search?{search}:{})});}
  savedOptions(profileGuid:string,parameterId:string,page=1,search?:string,inputs?:ParameterInput[]){return this.http.post<ParameterLookupPage>(this.url+'/SavedOptions',{profileGuid,parameterId,page,...(search?{search}:{}),...(inputs!==undefined?{inputs}:{})});}
  dependentOptions(designKind:ProfileDesignKind,designGuid:string,document:ParameterDocument,parameterId:string,inputs:ParameterInput[],page=1,search?:string){return this.http.post<ParameterLookupPage>(this.url+'/DependentOptions',{designKind,designGuid,document,parameterId,inputs,page,...(search?{search}:{})});}
