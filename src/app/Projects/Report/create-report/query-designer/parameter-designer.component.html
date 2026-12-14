@@ -1,7 +1,7 @@
 <div class="parameter-workspace" dir="rtl">
- <header class="workspace-header"><div><h2>طراحی پارامترها</h2><small>{{designName}}</small></div><div class="actions">
+ <header class="workspace-header"><div><h2>{{independentDefinition?'پیش‌نمایش گزارش':'طراحی پارامترها'}}</h2><small>{{designName}}</small></div><div class="actions">
   @if(busy&&!independentSaveUncertain){<button pButton type="button" severity="secondary" (click)="cancel()">لغو درخواست</button>}
-  <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||independentSaveUncertain" (click)="newProfile()">{{independentDraft?'بازنشانی پارامترها':'پروفایل جدید'}}</button>
+  @if(!independentDefinition){<button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||independentSaveUncertain" (click)="newProfile()">{{independentDraft?'بازنشانی پارامترها':'پروفایل جدید'}}</button>}
   <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard" (click)="requestClose()">بازگشت</button>
  </div></header>
  @if(confirmDiscard){<div class="actions" role="alert">از تغییرات ذخیره‌نشده صرف‌نظر می‌کنید؟ <button pButton type="button" severity="danger" (click)="discard()">صرف‌نظر و ادامه</button><button pButton type="button" severity="secondary" (click)="keepEditing()">ادامه طراحی</button></div>}
@@ -10,6 +10,7 @@
  @if(busy){<p role="status" class="muted">در حال دریافت اطلاعات...</p>}
  @if(!targetsReady&&!busy){<button pButton type="button" (click)="loadTargets()">بازخوانی پارامترهای منابع</button>}
  @if(targetsReady){
+  @if(!independentDefinition){
   @if(!independentDraft){<p-panel header="پروفایل‌های ذخیره‌شده">
    <button pButton type="button" class="profile-list" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard" (click)="loadProfiles()">نمایش پروفایل‌ها</button>
    @if(listOpen){
@@ -217,12 +218,38 @@
     </section>
    }@empty{<p class="muted">برای تعریف پارامتر از فهرست منابع شروع کنید.</p>}
   </p-panel>
-  @if(parameters.length||independentDraft){
-   <p-panel [header]="independentDraft?'مقادیر نمونه و اعتبارسنجی':'مقادیر نمونه و پیش‌نمایش'">
-    <small class="muted">این مقادیر اجرایی ذخیره نمی‌شوند. پیش‌فرض‌ها فقط در تعریف {{independentDraft?'گزارش':'پروفایل'}} ثبت می‌شوند.</small>
+  }
+  @if(parameters.length||independentMode){
+   <p-panel [header]="independentDefinition?'پارامترهای اجرایی':independentDraft?'مقادیر نمونه و اعتبارسنجی':'مقادیر نمونه و پیش‌نمایش'">
+    <small class="muted">این مقادیر اجرایی ذخیره نمی‌شوند. پیش‌فرض‌ها فقط در تعریف {{independentMode?'گزارش':'پروفایل'}} ثبت می‌شوند.</small>
     @for(p of runtimeParameters;track p.id){
      <div class="runtime-row"><div><strong>{{p.presentation.label}}</strong><small>{{p.presentation.help}}</small>@if(hasDependencies(p)){<small class="muted">ابتدا والدها را انتخاب کنید و گزینه‌ها را دریافت کنید.</small>}</div>
       @if(p.presentation.visibility==='visible'&&p.valueSource!=='organization'){
+     @if(independentDefinition&&isDynamic(p)&&(p.tableSource||p.querySource)){
+      <div class="table-option-source" [class.query-option-values]="p.valueSource==='query'">
+         <div class="lookup-search">
+          <label [attr.for]="'lookup-search-'+p.id">جستجوی گزینه‌ها</label>
+          <div class="actions">
+           <input pInputText class="lookup-search-input" [id]="'lookup-search-'+p.id" [ngModel]="lookupState(p)?.search??''" (ngModelChange)="setLookupSearch(p,$event)" (keydown.enter)="$event.preventDefault();loadOptions(p)" [readonly]="busy||confirmDiscard||!canLoadOptions(p)" maxlength="128" [placeholder]="!hasDisplay(p)&&p.type==='datetime'?'تاریخ میلادی یا بخشی از ساعت':p.type==='date'&&!hasDisplay(p)?'جستجوی تاریخ میلادی (YYYY-MM-DD)':'بخشی از عنوان نمایشی'"/>
+           <button pButton type="button" class="lookup-search-submit" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||!canLoadOptions(p)" (click)="loadOptions(p)">جستجو</button>
+           <button type="button" class="lookup-search-clear" [disabled]="busy||confirmDiscard||!lookupState(p)?.search" (click)="clearLookupSearch(p)">پاک کردن</button>
+          </div>
+          <small class="muted">جستجو در همه گزینه‌های مجاز انجام می‌شود، نه فقط صفحه جاری.</small>
+         </div>
+         <div class="actions">
+          <button pButton type="button" class="load-table-options" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||!canLoadOptions(p)" (click)="loadOptions(p)">دریافت گزینه‌ها</button>
+          @if(lookupState(p);as pageState){
+           <button type="button" class="lookup-prev" [disabled]="busy||confirmDiscard||!canLoadOptions(p)||pageState.page<=1" (click)="loadOptions(p,pageState.page-1)">قبلی</button>
+           <small>صفحه {{pageState.page}}</small>
+           <button type="button" class="lookup-next" [disabled]="busy||confirmDiscard||!canLoadOptions(p)||!pageState.loaded||!pageState.hasMore||pageState.page>=10000" (click)="loadOptions(p,pageState.page+1)">بعدی</button>
+           @if(pageState.loaded){<small>{{pageState.options.length}} گزینه</small>}
+          }
+         </div>
+         @if(lookupState(p)?.loaded&&!lookupState(p)?.options?.length){<small class="muted">در این صفحه گزینه‌ای وجود ندارد.</small>}
+         <small class="muted">گزینه‌ها از داده‌های جاری دریافت می‌شوند؛ مقدار انتخاب‌شده هنگام اعتبارسنجی و اجرا مجدداً بررسی می‌شود.</small>
+      </div>
+     }
+
        <app-dropdown [ValueMode]="true" [Options]="modes(p)" DataIdName="value" OptionName="label" [Data]="runtimeMode(p)" (DataValueChange)="setRuntimeMode(p,$event)" [ReadOnly]="busy||confirmDiscard||independentSaveUncertain" [AriaLabel]="p.presentation.label+' حالت مقدار'"/>
        @if(runtimeMode(p)==='value'){<div>
         @if(isDynamic(p)&&selectedOutsidePage(p,inputs[p.id]?.value)){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,inputs[p.id]!.value!)}}</bdi> (خارج از صفحه جاری؛ آخرین عنوان دریافتی یا مقدار ذخیره‌شده)</small>}
@@ -231,12 +258,27 @@
      </div>
     }
     <div class="actions">
-     @if(!active){
+     @if(!active&&!independentDefinition){
       <button pButton type="button" class="profile-validate" [disabled]="!canValidate" (click)="validate()">اعتبارسنجی تعریف</button>
       <button pButton type="button" class="profile-save" [disabled]="!canSave" (click)="save()">{{independentDraft?'ذخیره گزارش':'ذخیره پروفایل'}}</button>
      }@else{<button pButton type="button" class="profile-preview" [disabled]="!canPreview" (click)="preview()">پیش‌نمایش گزارش</button>}
      @if(validated){<small class="notice">متادیتا تأیید شد.</small>}
     </div>
+    @if(independentResult;as sample){
+     <section class="independent-preview-results" aria-label="خروجی مجموعه‌های داده">
+      @for(dataset of sample.datasets;track dataset.datasetGuid){
+       <section class="independent-preview-dataset">
+        <h3>{{dataset.label}}</h3>
+        <p role="status">{{dataset.rows.length}} ردیف نمونه @if(dataset.hasMore){ · ردیف‌های بیشتری وجود دارد؛ سقف پیش‌نمایش ۱۰۰ ردیف است.}</p>
+        @if(!dataset.rows.length){<p class="muted">داده‌ای برای این مجموعه یافت نشد.</p>}
+        <div class="result-scroll" tabindex="0" [attr.aria-label]="'پیش‌نمایش '+dataset.label"><table class="profile-result">
+         <thead><tr>@for(col of dataset.columns;track col.ordinal){<th scope="col">{{col.label}}</th>}</tr></thead>
+         <tbody>@for(row of dataset.rows;track $index){<tr>@for(cell of row;track $index){<td>@if(cell===null){<span class="muted">NULL</span>}@else if(cell===''){<span class="muted">متن خالی</span>}@else{<bdi>{{cell}}</bdi>}</td>}</tr>}</tbody>
+        </table></div>
+       </section>
+      }
+     </section>
+    }
     @if(result;as sample){
      <p role="status">{{sample.rows.length}} ردیف نمونه @if(sample.hasMore){ · ردیف‌های بیشتری وجود دارد}</p>
      <div class="result-scroll" tabindex="0" aria-label="پیش‌نمایش پارامترها"><table class="profile-result"><thead><tr>@for(c of sample.columns;track c.ordinal){<th scope="col">{{c.label}}</th>}</tr></thead><tbody>

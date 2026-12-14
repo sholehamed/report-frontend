@@ -52,6 +52,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  savedItems:Item[]=[];
  savedPage=1;savedMore=false;savedListReady=false;
  savedDefinition:IndependentSavedDefinition|null=null;
+ previewOpen=false;
  kind:IndependentSourceKind='query';
  queries:CustomQueryDraftItem[]=[];history:CustomQueryDraftItem[]=[];designs:Item[]=[];
  queryPage=1;queryMore=false;historyPage=1;historyMore=false;designPage=1;designMore=false;
@@ -61,7 +62,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  private cleanup?:Subscription;
  constructor(private queryApi:CustomQueryAuthorService,private compositionApi:CompositionAuthorService,private api:IndependentReportService){}
  get available(){return this.enabled&&(this.queryEnabled||this.compositionEnabled);}
- get locked(){return !this.available||this.busy||!!this.draft||this.confirmClose||this.parameterOpen||this.saveAttempted;}
+ get locked(){return !this.available||this.busy||!!this.draft||this.confirmClose||this.parameterOpen||this.previewOpen||this.saveAttempted;}
  get kindOptions(){return [...(this.queryEnabled?[{value:'query',label:'گزارش کوئری'}]:[]),...(this.compositionEnabled?[{value:'composition',label:'گزارش ترکیبی'}]:[])];}
  get queryOptions(){return this.queries.map(q=>({value:q.queryGuid,label:q.title+' · نسخه '+q.version}));}
  get historyOptions(){return this.history.map(q=>({value:q.revisionGuid,label:'نسخه '+q.version+' · '+q.title}));}
@@ -162,8 +163,8 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
    return !!occurrence&&guid(t.target.binding.datasetGuid)&&guid(t.target.binding.revisionGuid)&&
     (occurrence.sourceKind==='query'?t.target.binding.datasetGuid===t.datasetGuid:!occurrences.has(t.target.binding.datasetGuid));});
  }
- private clearSavedInventory(){this.savedItems=[];this.savedPage=1;this.savedMore=false;this.savedListReady=false;this.savedDefinition=null;}
- get canBrowseSaved(){return this.available&&!this.busy&&!this.confirmClose&&!this.parameterOpen&&guid(this.catalogGuid);}
+ private clearSavedInventory(){this.savedItems=[];this.savedPage=1;this.savedMore=false;this.savedListReady=false;this.savedDefinition=null;this.previewOpen=false;}
+ get canBrowseSaved(){return this.available&&!this.busy&&!this.confirmClose&&!this.parameterOpen&&!this.previewOpen&&guid(this.catalogGuid);}
  loadSaved(page=1){
   if(!this.canBrowseSaved||!Number.isInteger(page)||page<1||page>100000)return;
   this.savedItems=[];this.savedMore=false;this.savedListReady=false;this.savedDefinition=null;
@@ -222,7 +223,10 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
    this.savedDefinition=d;this.notice='تعریف گزارش باز شد؛ هنوز داده‌ای اجرا نشده است.';
   },'باز کردن گزارش ناموفق بود؛ ممکن است دسترسی یا منابع آن تغییر کرده باشند.');
  }
- closeSaved(){if(!this.busy)this.savedDefinition=null;}
+ closeSaved(){if(!this.busy&&!this.previewOpen)this.savedDefinition=null;}
+ get canOpenPreview(){return this.canBrowseSaved&&!!this.savedDefinition;}
+ openPreview(){if(this.canOpenPreview)this.previewOpen=true;}
+ closePreview(){this.previewOpen=false;}
  parameterSourceLabel(p:ParameterDefinition){
   return ({free:'ورودی آزاد',manual:'گزینه‌های دستی',organization:'سازمان جاری',table:'جدول یا نما',query:'کوئری'})[p.valueSource];
  }
@@ -242,7 +246,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
    this.datasets=manifest.datasets;this.draft=d;this.savedReport=null;this.notice='منابع ثبت شدند. ساختار پیش‌نویس تا زمان لغو ثابت است.';
   },'ثبت منابع ناموفق بود؛ دسترسی و یکسان بودن مجموعه اطلاعات را بررسی کنید.');
  }
- get canOpenParameters(){return this.available&&!this.busy&&!!this.draft&&!this.confirmClose&&!this.parameterOpen&&!this.saveAttempted;}
+ get canOpenParameters(){return this.available&&!this.busy&&!!this.draft&&!this.confirmClose&&!this.parameterOpen&&!this.previewOpen&&!this.saveAttempted;}
  openParameters(){if(this.canOpenParameters)this.parameterOpen=true;}
  markSaveStarted(){this.saveAttempted=true;}
  closeParameters(){
@@ -278,7 +282,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   if(this.busy||!this.available||!this.draft||!this.error||this.confirmClose||this.parameterOpen||this.saveAttempted)return;
   this.draft=null;this.error='';this.notice='پیش‌نویس محلی کنار گذاشته شد؛ پیش‌نویس قبلی خودکار منقضی می‌شود.';
  }
- requestClose(){if(this.busy||this.parameterOpen)return;if(this.datasets.length||this.draft)this.confirmClose=true;else this.close.emit();}
+ requestClose(){if(this.busy||this.parameterOpen||this.previewOpen)return;if(this.datasets.length||this.draft)this.confirmClose=true;else this.close.emit();}
  confirmExit(){
   if(!this.confirmClose||this.busy)return;
   if(!this.draft){this.close.emit();return;}
