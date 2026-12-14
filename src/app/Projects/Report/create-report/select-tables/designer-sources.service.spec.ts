@@ -2058,4 +2058,98 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
   http.expectOne(root+'/IndependentReports/Definition').flush(definition);
   expect(c.savedDefinition).toEqual(definition);http.expectNone(()=>true);fixture.destroy();
  });
+
+ it('runs a saved report with shared runtime inputs and renders ordered separate dataset tables atomically',()=>{
+  const {fixture,c,http}=setup();
+  const definition=savedDefinition();
+  const second={...definition.manifest.datasets[0],datasetGuid:id(12),label:'مجموعه دوم'};
+  const binding={...definition.targets[0].target.binding,datasetGuid:second.datasetGuid};
+  definition.manifest.datasets.push(second);
+  definition.targets.push({datasetGuid:second.datasetGuid,target:{...definition.targets[0].target,binding}});
+  definition.parameters.parameters[0].bindings.push(binding);
+  c.savedReport={guid:definition.guid,name:definition.name,schemas:[],metadataVerified:true,executionAllowed:false};
+  c.openSaved(definition.guid);http.expectOne(root+'/IndependentReports/Definition').flush(definition);
+  c.datasets=[{datasetGuid:id(13),sourceKind:'query',designGuid:design,label:'پیش‌نویس جاری'}];c.draft=response(c);
+  const originalDraft=c.draft;
+  c.openPreview();fixture.detectChanges(false);
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  expect(editor.canEdit).toBeFalse();expect(editor.canPreview).toBeTrue();
+  expect(fixture.nativeElement.querySelector('.profile-save,.profile-validate,.parameter-card')).toBeNull();
+  const p=editor.parameters[0];editor.remove(p);editor.newProfile();editor.save();expect(editor.parameters.length).toBe(1);
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,'7');
+  const columns=[{ordinal:1,label:'نتیجه',sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:true},
+   {ordinal:2,label:'عنوان',sqlType:231,sqlTypeName:'nvarchar',maxLength:100,precision:0,scale:0,nullable:true}];
+  const result={guid:definition.guid,name:definition.name,metadataVerified:true,previewLimitPerDataset:100,totalPreviewLimit:800,datasets:[
+   {datasetGuid:id(11),label:'مجموعه اول',columns,rows:[[null,''],['7','عنوان نمونه']],hasMore:true,previewLimit:100},
+   {datasetGuid:id(12),label:'مجموعه دوم',columns:[columns[0]],rows:[],hasMore:false,previewLimit:100}
+  ]};
+  const run=()=>{editor.preview();const req=http.expectOne(root+'/IndependentReports/Preview');
+   expect(req.request.body).toEqual({reportGuid:definition.guid,inputs:[{parameterId:p.id,value:{mode:'value',values:['7']}}]});return req;};
+  for(const invalid of [{...result,datasets:[...result.datasets].reverse()},
+   {...result,datasets:[{...result.datasets[0],rows:[[null]]},result.datasets[1]]},
+   {...result,datasets:[{...result.datasets[0],rows:Array.from({length:101},()=>['7','عنوان'])},result.datasets[1]]},
+   {...result,totalPreviewLimit:801}]){
+   run().flush(invalid);expect(editor.independentResult).toBeNull();
+  }
+  run().flush(result);fixture.detectChanges(false);
+  const tables=fixture.nativeElement.querySelectorAll('.independent-preview-dataset');
+  expect(tables.length).toBe(2);expect(tables[0].textContent).toContain('مجموعه اول');
+  expect(tables[0].textContent).toContain('NULL');expect(tables[0].textContent).toContain('متن خالی');
+  expect(tables[0].textContent).toContain('ردیف‌های بیشتری');expect(tables[1].textContent).toContain('داده‌ای برای این مجموعه یافت نشد');
+  editor.setRuntime(p,'8');expect(editor.independentResult).toBeNull();
+  editor.setRuntime(p,'7');run().flush({}, {status:400,statusText:'Bad Request'});expect(editor.independentResult).toBeNull();
+  expect(c.savedDefinition!.parameters.parameters[0].default?.values).toEqual(['12345']);
+  editor.requestClose();fixture.detectChanges(false);expect(c.previewOpen).toBeFalse();expect(c.draft).toBe(originalDraft);
+  http.expectNone(r=>r.url.includes('/ParameterProfiles')||r.url.includes('/Draft/')||r.url.includes('/Create'));fixture.destroy();
+ });
+ it('uses saved lookup options with ancestor-only runtime context and clears results on capability loss',()=>{
+  const {fixture,c,http}=setup();
+  for(const key of ['independentLookupsEnabled','queryOptionsEnabled','queryInputBindingsEnabled'])fixture.componentRef.setInput(key,true);
+  const definition=savedDefinition(),parent=definition.parameters.parameters[0];
+  const binding={...parent.bindings[0],sqlParameter:'@child'};
+  const child:ParameterDefinition={...parent,id:id(22),key:'child',presentation:{...parent.presentation,label:'فرزند',control:'select',order:1},
+   bindings:[binding],valueSource:'query',default:null,querySource:{queryGuid:query,revisionGuid:revision,valueOrdinal:1,type:'integer'},
+   queryBindings:[{parentParameterId:parent.id,sqlParameter:'@parent'}]};
+  const hiddenBinding={...parent.bindings[0],sqlParameter:'@hidden'};
+  const hidden:ParameterDefinition={...parent,id:id(23),key:'hidden',presentation:{...parent.presentation,visibility:'hidden',label:'ثابت',order:2},bindings:[hiddenBinding]};
+  definition.parameters.parameters.push(child,hidden);
+  for(const b of [binding,hiddenBinding])definition.targets.push({datasetGuid:id(11),target:{...definition.targets[0].target,binding:b}});
+  c.savedReport={guid:definition.guid,name:definition.name,schemas:[],metadataVerified:true,executionAllowed:false};
+  c.openSaved(definition.guid);http.expectOne(root+'/IndependentReports/Definition').flush(definition);
+  c.openPreview();fixture.detectChanges(false);
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  const [p,q,h]=editor.parameters;
+  expect(editor.canPreview).toBeFalse();editor.setRuntimeMode(h,'value');expect(editor.inputs[h.id]).toBeUndefined();
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,'7');
+  editor.setLookupSearch(q,' عنوان ');editor.loadOptions(q,2);
+  const req=http.expectOne(root+'/IndependentReports/Options');
+  expect(req.request.body).toEqual({reportGuid:definition.guid,parameterId:q.id,page:2,search:'عنوان',inputs:[{parameterId:p.id,value:{mode:'value',values:['7']}}]});
+  req.flush({page:2,hasMore:false,options:[{value:'5',label:'ناحیه'}]});
+  editor.setRuntimeMode(q,'value');editor.setRuntime(q,'5');expect(editor.canPreview).toBeTrue();
+  editor.preview();const preview=http.expectOne(root+'/IndependentReports/Preview');
+  expect(preview.request.body.inputs).toEqual([{parameterId:p.id,value:{mode:'value',values:['7']}},{parameterId:q.id,value:{mode:'value',values:['5']}}]);
+  fixture.componentRef.setInput('queryInputBindingsEnabled',false);fixture.detectChanges(false);
+  fixture.componentRef.setInput('queryInputBindingsEnabled',true);fixture.detectChanges(false);
+  preview.flush({guid:definition.guid,name:definition.name,metadataVerified:true,previewLimitPerDataset:100,totalPreviewLimit:800,datasets:[
+   {datasetGuid:id(11),label:'مجموعه اول',columns:[{ordinal:1,label:'نتیجه',sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:false}],rows:[['5']],hasMore:false,previewLimit:100}
+  ]});
+  expect(editor.independentResult).toBeNull();expect(editor.currentOptions(q)).toEqual([]);expect(editor.inputs).toEqual({});
+  expect(q.queryBindings).toEqual(child.queryBindings);expect(editor.canPreview).toBeFalse();
+  editor.loadOptions(q);const pending=http.expectOne(root+'/IndependentReports/Options');
+  fixture.componentRef.setInput('enabled',false);fixture.detectChanges(false);
+  expect(pending.cancelled).toBeTrue();expect(c.previewOpen).toBeFalse();expect(c.savedDefinition).toBeNull();
+  http.expectNone(r=>r.url.includes('/ParameterProfiles')||r.url.includes('/Draft/'));fixture.destroy();
+ });
+ it('previews a saved definition without input parameters and cancels an in-flight preview',()=>{
+  const {fixture,c,http}=setup();const definition=savedDefinition();
+  definition.targets=[];definition.parameters.parameters=[];
+  c.savedReport={guid:definition.guid,name:definition.name,schemas:[],metadataVerified:true,executionAllowed:false};
+  c.openSaved(definition.guid);http.expectOne(root+'/IndependentReports/Definition').flush(definition);
+  c.openPreview();fixture.detectChanges(false);
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  expect(editor.canPreview).toBeTrue();editor.preview();const request=http.expectOne(root+'/IndependentReports/Preview');
+  expect(request.request.body).toEqual({reportGuid:definition.guid,inputs:[]});editor.cancel();
+  expect(request.cancelled).toBeTrue();expect(editor.independentResult).toBeNull();
+  fixture.destroy();
+ });
 });
