@@ -38,6 +38,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  @Input() queryEnabled=false;
  @Input() compositionEnabled=false;
  @Input() independentLookupsEnabled=false;
+ @Input() independentTableLayoutsEnabled=false;
  @Input() tableOptionsEnabled=false;
  @Input() viewOptionsEnabled=false;
  @Input() cascadesEnabled=false;
