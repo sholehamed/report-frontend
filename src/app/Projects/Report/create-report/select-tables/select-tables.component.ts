@@ -8,12 +8,13 @@ import {DialogModule} from 'primeng/dialog';
 import {InputTextModule} from 'primeng/inputtext';
 import {firstValueFrom,Subscription} from 'rxjs';
 import {ReportClient,ReportTableClient,ReportCreateFromDesignerCommand,ReportTableInsertRelationsCommand} from '../../../../Services/Report-client';
+import {IndependentDraftWorkspaceComponent} from '../query-designer/independent-draft-workspace.component';
 import {CompositionDesignerComponent} from '../query-designer/composition-designer.component';
 import {CustomQueryEditorComponent} from '../query-designer/custom-query-editor.component';
 import {CustomQueryAuthorService} from '../query-designer/custom-query-author.service';
 import {SemanticSourceService,SemanticItem,SemanticPath,SemanticSourceDescriptor,SemanticSourceField} from '../query-designer/semantic-source.service';
 
-@Component({selector:'app-select-tables',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,DialogModule,InputTextModule,CustomQueryEditorComponent,CompositionDesignerComponent],
+@Component({selector:'app-select-tables',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,DialogModule,InputTextModule,CustomQueryEditorComponent,CompositionDesignerComponent,IndependentDraftWorkspaceComponent],
 providers:[ReportClient,ReportTableClient],templateUrl:'./select-tables.component.html',styleUrl:'./select-tables.component.scss'})
 export class SelectTablesComponent implements OnInit,OnDestroy {
     @Input() reportGUID:string|null=null;
@@ -55,6 +56,11 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     canUseQueryInputBindings=false;
     canUseViewOptions=false;
     canUseFkSuggestions=false;
+    canUseIndependentReports=false;
+    canUseIndependentLookups=false;
+    independentOpen=false;
+    independentCatalog='';
+    independentCatalogName='';
     compositionOpen=false;
     compositionCatalog='';
     compositionCatalogName='';
@@ -67,8 +73,8 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     ngOnInit(){
         void this.initialize();
         this.authorPending=this.queryApi.access().subscribe({
-            next:access=>{this.canAuthorQueries=access?.canAuthor===true&&access.executionAllowed===false;this.canPreviewQueries=this.canAuthorQueries&&access.canPreview===true;this.canDesignQueries=this.canPreviewQueries&&access.canDesign===true;this.canComposeQueries=this.canAuthorQueries&&access.canCompose===true;this.canManageParameters=this.canAuthorQueries&&access.canManageParameters===true;this.canUseTableOptions=this.canManageParameters&&access.canUseTableOptions===true;this.canUseParameterCascades=this.canUseTableOptions&&access.canUseParameterCascades===true;this.canUseQueryOptions=this.canManageParameters&&access.canUseQueryOptions===true;this.canUseQueryInputBindings=this.canUseQueryOptions&&access.canUseQueryInputBindings===true;this.canUseViewOptions=this.canUseTableOptions&&access.canUseViewOptions===true;this.canUseFkSuggestions=this.canUseTableOptions&&access.canUseFkSuggestions===true;},
-            error:()=>{this.canAuthorQueries=false;this.canPreviewQueries=false;this.canDesignQueries=false;this.canComposeQueries=false;this.canManageParameters=false;this.canUseTableOptions=false;this.canUseParameterCascades=false;this.canUseQueryOptions=false;this.canUseQueryInputBindings=false;this.canUseViewOptions=false;this.canUseFkSuggestions=false;}
+            next:access=>{this.canAuthorQueries=access?.canAuthor===true&&access.executionAllowed===false;this.canPreviewQueries=this.canAuthorQueries&&access.canPreview===true;this.canDesignQueries=this.canPreviewQueries&&access.canDesign===true;this.canComposeQueries=this.canAuthorQueries&&access.canCompose===true;this.canManageParameters=this.canAuthorQueries&&access.canManageParameters===true;this.canUseTableOptions=this.canManageParameters&&access.canUseTableOptions===true;this.canUseParameterCascades=this.canUseTableOptions&&access.canUseParameterCascades===true;this.canUseQueryOptions=this.canManageParameters&&access.canUseQueryOptions===true;this.canUseQueryInputBindings=this.canUseQueryOptions&&access.canUseQueryInputBindings===true;this.canUseViewOptions=this.canUseTableOptions&&access.canUseViewOptions===true;this.canUseFkSuggestions=this.canUseTableOptions&&access.canUseFkSuggestions===true;this.canUseIndependentReports=this.canPreviewQueries&&(this.canDesignQueries||this.canComposeQueries)&&access.canUseIndependentReports===true;this.canUseIndependentLookups=this.canUseIndependentReports&&access.canUseIndependentLookups===true;},
+            error:()=>{this.canAuthorQueries=false;this.canPreviewQueries=false;this.canDesignQueries=false;this.canComposeQueries=false;this.canManageParameters=false;this.canUseTableOptions=false;this.canUseParameterCascades=false;this.canUseQueryOptions=false;this.canUseQueryInputBindings=false;this.canUseViewOptions=false;this.canUseFkSuggestions=false;this.canUseIndependentReports=false;this.canUseIndependentLookups=false;this.closeIndependent();}
         });
     }
     ngOnDestroy(){this.version++;this.closeDetails();this.authorPending?.unsubscribe();}
@@ -78,6 +84,13 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
         this.queryEditorCatalogName=this.catalogs.find(c=>c.guid===this.catalogId)?.name??'';
         this.queryEditorOpen=true;
     }
+    openIndependent(){
+        if(!this.canUseIndependentReports||!this.catalogId||this.loading||this.saving||this.locked)return;
+        this.independentCatalog=this.catalogId;
+        this.independentCatalogName=this.catalogs.find(c=>c.guid===this.catalogId)?.name??'';
+        this.independentOpen=true;
+    }
+    closeIndependent(){this.independentOpen=false;this.independentCatalog='';this.independentCatalogName='';}
     openComposition(){
         if(!this.canComposeQueries||!this.catalogId||this.loading||this.saving||this.locked)return;
         this.compositionCatalog=this.catalogId;
