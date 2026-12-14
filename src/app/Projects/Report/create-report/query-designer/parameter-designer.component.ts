@@ -169,7 +169,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
    this.resetValues(p);
    const state=this.blankLookup();state.tableGuid=tableGuid;state.fieldGuid=fieldGuid;
    state.fields=d.fields.filter(f=>this.matchesField(p,f));
-   state.displayFields=d.fields.filter(f=>f.available===true&&f.fieldType==='text');
+   state.displayFields=d.fields.filter(f=>this.matchesDisplayField(f));
    state.matchFields=d.fields.filter(f=>f.available===true);
    this.lookupTables=items;this.lookupTablesReady=true;this.knownSourceKinds.set(tableGuid,'table');this.lookups[p.id]=state;
    p.tableSource={tableGuid,fieldGuid,type:p.type};delete this.fkResults[p.id];
@@ -192,8 +192,23 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
    this.lookupTables=items;this.lookupTablesReady=true;
   },'دریافت فهرست منابع مقادیر ناموفق بود.');
  }
+ // Old descriptors omit both hints; retain legacy candidates only in that case.
+ // Partial or malformed hints must not silently fall back to broad field types.
+ private legacyLookupHints(f:SemanticSourceField){
+  return !Object.prototype.hasOwnProperty.call(f,'lookupTypes')&&!Object.prototype.hasOwnProperty.call(f,'lookupDisplayAllowed');
+ }
+ private validLookupHints(f:SemanticSourceField){
+  return Array.isArray(f.lookupTypes)&&f.lookupTypes.length<=queryParameterTypes.length&&
+   f.lookupTypes.every(t=>queryParameterTypes.includes(t))&&new Set(f.lookupTypes).size===f.lookupTypes.length&&
+   typeof f.lookupDisplayAllowed==='boolean';
+ }
+ private matchesDisplayField(f:SemanticSourceField){
+  return f.available===true&&(this.legacyLookupHints(f)?f.fieldType==='text':this.validLookupHints(f)&&f.lookupDisplayAllowed===true);
+ }
  private matchesField(p:ParameterDefinition,f:SemanticSourceField){
-  return f.available===true&&((p.type==='integer'||p.type==='decimal')?f.fieldType==='number':p.type==='identifier'?f.fieldType==='identifier':p.type==='boolean'?f.fieldType==='boolean':p.type==='text'?f.fieldType==='text':(p.type==='date'||p.type==='datetime')&&f.fieldType==='date');
+  if(f.available!==true)return false;
+  if(!this.legacyLookupHints(f))return this.validLookupHints(f)&&f.lookupTypes!.includes(p.type);
+  return ((p.type==='integer'||p.type==='decimal')?f.fieldType==='number':p.type==='identifier'?f.fieldType==='identifier':p.type==='boolean'?f.fieldType==='boolean':p.type==='text'?f.fieldType==='text':(p.type==='date'||p.type==='datetime')&&f.fieldType==='date');
  }
  chooseLookupTable(p:ParameterDefinition,tableGuid:string|null){
   if(!this.canEdit||!this.tableOptionsEnabled||p.valueSource!=='table'||!this.lookupTablesReady)return;
@@ -212,7 +227,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
     this.error='دریافت مقادیر از این نما در دسترس نیست؛ یک جدول مجاز انتخاب کنید.';return;
    }
    state.fields=d.fields.filter(f=>this.matchesField(p,f));
-   state.displayFields=d.fields.filter(f=>f.available===true&&f.fieldType==='text');
+   state.displayFields=d.fields.filter(f=>this.matchesDisplayField(f));
    state.matchFields=d.fields.filter(f=>f.available===true);
   },'دریافت ستون‌های منبع ناموفق بود.');
  }

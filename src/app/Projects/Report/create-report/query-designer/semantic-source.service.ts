@@ -4,7 +4,7 @@ import {HttpClient} from '@angular/common/http';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 export interface SemanticItem {guid:string;name:string}
 export type SemanticSourceKind='table'|'view'|'query';
-export interface SemanticSourceField {guid:string;name:string;fieldType:string;available:boolean;nullable:boolean|null}
+export interface SemanticSourceField {guid:string;name:string;fieldType:string;available:boolean;nullable:boolean|null;lookupTypes?:import('./custom-query-draft').QueryParameterType[];lookupDisplayAllowed?:boolean}
 export interface SemanticSourceDescriptor {contractVersion:1;guid:string;name:string;kind:SemanticSourceKind;fields:SemanticSourceField[]}
 export interface SemanticPath {hash:string;title:string;level:number}
 export interface DiagramNode {guid:string;parentGuid:string|null;title:string;path:string;level:number;isRoot:boolean;hasFields:boolean;parentFieldGuid:string|null;childFieldGuid:string|null;parentFieldTitle:string|null;childFieldTitle:string|null;conditionCount:number;sourceTitle?:string}
