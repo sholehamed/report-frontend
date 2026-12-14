@@ -1,5 +1,7 @@
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
+import {SimpleChange} from '@angular/core';
+import {ParameterDesignerComponent} from './parameter-designer.component';
 import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
@@ -313,6 +315,21 @@ describe('RPT-36D.3 persisted layout workspace',()=>{
   };
   return {fixture,http,host,component,click,open,p};
  }
+ it('requires explicit layout capability and closes the isolated session on revocation',()=>{
+  const p=preview(),parent=new ParameterDesignerComponent(null!,null!,null!,null!);
+  parent.independentDefinition={guid:p.guid,name:p.name,catalogGuid:revision,
+   manifest:{contractVersion:1,datasets:p.datasets.map(d=>({datasetGuid:d.datasetGuid,label:d.label,sourceKind:'query',designGuid:newRevision}))},
+   targets:[],parameters:{contractVersion:1,parameters:[]},metadataVerified:false,executionAllowed:false};
+  parent.independentResult=p;
+  parent.openLayout();expect(parent.layoutSessionOpen).toBeFalse();
+  parent.independentTableLayoutsEnabled=true;parent.openLayout();expect(parent.layoutSessionOpen).toBeTrue();
+  expect(parent.canPreview).toBeFalse();
+  let closed=false;parent.close.subscribe(()=>closed=true);parent.requestClose();expect(closed).toBeFalse();
+  parent.independentTableLayoutsEnabled=false;
+  parent.ngOnChanges({independentTableLayoutsEnabled:new SimpleChange(true,false,false)});
+  expect(parent.layoutSessionOpen).toBeFalse();expect(parent.independentResult).toBeNull();
+  expect(parent.layoutInputs).toEqual([]);parent.requestClose();expect(closed).toBeTrue();
+ });
  it('validates exact report, revision pair, dataset uniqueness and schema drift',()=>{
   const p=preview(),d=design(p,0),document:IndependentLayoutDocument={contractVersion:1,tables:[d]};
   expect(freezeLayoutState(p,state(null,null)).document).toBeNull();
