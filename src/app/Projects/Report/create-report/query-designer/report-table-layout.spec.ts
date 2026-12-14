@@ -6,6 +6,8 @@ import {ReportTableDesignerComponent} from './report-table-designer.component';
 import type {IndependentDatasetPreview} from './independent-report.service';
 import {compileTable,createTable,groupHeaders,splitHeader,moveHeader,renameHeader,addColumn,removeColumn,updateColumn,ReportTableLayout} from './report-table-layout';
 
+import {compileFooter,createFooter,appendFooterRow,removeFooterRow,updateFooterCell,mergeFooterCells,splitFooterCell,setFooterScope} from './report-table-footer';
+
 const dataset=():IndependentDatasetPreview=>({
  datasetGuid:'e7fa7784-0255-4efa-b430-5291a3863190',label:'آزمایش‌ها',previewLimit:100,hasMore:true,
  columns:[1,2,3,4].map(ordinal=>({ordinal,label:'ستون '+ordinal,sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:true})),
@@ -103,5 +105,85 @@ describe('RPT-36C.1 actual table designer component',()=>{
   expect(host.querySelector('.designed-table')).toBeNull();
   click('.open-table-designer');click('.close-table-designer');
   expect(fixture.componentInstance.layout).toBeUndefined();
+ });
+});
+
+
+describe('RPT-36C.2 footer definition',()=>{
+ it('tiles merged rows and preserves cell identity and content when split',()=>{
+  const d=dataset(),t=createTable(d),base=createFooter(t,d),cells=base.footer.rows[0].cells;
+  const labeled=updateFooterCell(t,d,base,{...cells[0],kind:'label',label:' جمع کل '});
+  const merged=mergeFooterCells(t,d,labeled,[cells[0].cellGuid,cells[1].cellGuid,cells[2].cellGuid]);
+  expect(merged.footer.rows[0].cells.map(c=>c.colSpan)).toEqual([3,1]);
+  expect(merged.footer.rows[0].cells[0].label).toBe('جمع کل');
+  const split=splitFooterCell(t,d,merged,cells[0].cellGuid);
+  expect(split.footer.rows[0].cells.map(c=>c.startColumnGuid)).toEqual(t.columns.map(c=>c.columnGuid));
+  expect(split.footer.rows[0].cells[0].cellGuid).toBe(cells[0].cellGuid);
+  expect(split.footer.rows[0].cells[0].label).toBe('جمع کل');
+  expect(base.footer.rows[0].cells[0].kind).toBe('blank');
+  expect(()=>mergeFooterCells(t,d,labeled,[cells[0].cellGuid,cells[2].cellGuid])).toThrow();
+  const second=updateFooterCell(t,d,labeled,{...cells[1],kind:'label',label:'حفظ'});
+  expect(()=>mergeFooterCells(t,d,second,[cells[0].cellGuid,cells[1].cellGuid])).toThrow();
+ });
+ it('rejects invalid spans, stale bindings and invalid aggregate types',()=>{
+  const d=dataset();d.columns[0]={...d.columns[0],sqlType:231,sqlTypeName:'nvarchar(50)',maxLength:100,precision:0};
+  const t=createTable(d),base=createFooter(t,d),c=base.footer.rows[0].cells[0];
+  const count=updateFooterCell(t,d,base,{...c,kind:'aggregate',operation:'count',valueColumnGuid:t.columns[0].columnGuid});
+  expect(count.footer.rows[0].cells[0].operation).toBe('count');
+  expect(()=>updateFooterCell(t,d,base,{...c,kind:'aggregate',operation:'sum',valueColumnGuid:t.columns[0].columnGuid})).toThrow();
+  expect(()=>updateFooterCell(t,d,base,{...c,kind:'aggregate',operation:'percent',valueColumnGuid:t.columns[1].columnGuid})).toThrow();
+  const pct=updateFooterCell(t,d,base,{...c,kind:'aggregate',operation:'percent',valueColumnGuid:t.columns[1].columnGuid,denominatorColumnGuid:t.columns[2].columnGuid});
+  expect(pct.footer.rows[0].cells[0].denominatorColumnGuid).toBe(t.columns[2].columnGuid);
+  expect(()=>compileFooter(t,d,{...base,footer:{...base.footer,rows:[{cells:[{...c,colSpan:3}]}]}})).toThrow();
+  expect(()=>updateFooterCell(t,d,base,{...c,kind:'aggregate',operation:'countRows',valueColumnGuid:t.columns[1].columnGuid})).toThrow();
+ });
+ it('validates group scope, keys and row limits without modifying earlier definitions',()=>{
+  const d=dataset(),t=createTable(d),base=createFooter(t,d);
+  const group=setFooterScope(t,d,base,'group',[t.columns[0].columnGuid,t.columns[1].columnGuid]);
+  expect(group.footer.groupGuid).toBe(group.grouping?.groupingGuid??'');
+  expect(group.grouping?.keyColumnGuids.length).toBe(2);
+  expect(()=>setFooterScope(t,d,group,'group',[])).toThrow();
+  expect(()=>setFooterScope(t,d,group,'group',[t.columns[0].columnGuid,t.columns[0].columnGuid])).toThrow();
+  const visible=setFooterScope(t,d,group,'visibleRows');
+  expect(visible.grouping).toBeNull();expect(visible.footer.groupGuid).toBeNull();
+  expect(base.footer.scope).toBe('dataset');
+  let many=base;for(let i=1;i<8;i++)many=appendFooterRow(t,d,many);
+  expect(many.footer.rows.length).toBe(8);expect(()=>appendFooterRow(t,d,many)).toThrow();
+  expect(()=>removeFooterRow(t,d,base,0)).toThrow();
+  expect(removeFooterRow(t,d,many,0).footer.rows.length).toBe(7);
+ });
+});
+describe('RPT-36C.2 actual footer editor',()=>{
+ it('renders actual tfoot spans, typed aggregate descriptions and grouping without changing data or silently losing footer',()=>{
+  TestBed.configureTestingModule({imports:[ReportTableDesignerComponent],providers:[provideHttpClient(),provideNoopAnimations()]});
+  const fixture=TestBed.createComponent(ReportTableDesignerComponent),d=dataset(),component=fixture.componentInstance;
+  fixture.componentRef.setInput('dataset',d);fixture.detectChanges();
+  const host=fixture.nativeElement as HTMLElement;
+  const click=(selector:string)=>{const el=host.querySelector<HTMLButtonElement>(selector);if(!el)throw new Error(selector);el.click();fixture.detectChanges();};
+  click('.open-table-designer');click('.footer-create');
+  expect(host.querySelectorAll('tfoot td').length).toBe(4);
+  const cells=host.querySelectorAll<HTMLButtonElement>('.footer-select');
+  cells[0].click();fixture.detectChanges();cells[1].click();fixture.detectChanges();click('.footer-merge');
+  expect(host.querySelector('tfoot td[colspan="2"]')).not.toBeNull();
+  click('tfoot .footer-select');component.chooseFooterKind('label');fixture.detectChanges();
+  const label=host.querySelector<HTMLInputElement>('.footer-label')!;
+  label.value='جمع کل';label.dispatchEvent(new Event('input'));fixture.detectChanges();click('.footer-apply');
+  expect(host.querySelector('tfoot td')?.textContent).toContain('جمع کل');
+  click('.footer-split');expect(host.querySelectorAll('tfoot td').length).toBe(4);
+  click('tfoot .footer-select');component.chooseFooterKind('aggregate');component.chooseFooterOperation('percent');
+  component.chooseFooterValue(component.layout!.columns[1].columnGuid);
+  component.chooseFooterValue(component.layout!.columns[2].columnGuid,true);fixture.detectChanges();click('.footer-apply');
+  expect(host.querySelector('tfoot td')?.textContent).toContain('درصد وزنی');
+  component.chooseFooterScope('group');fixture.detectChanges();
+  expect(host.querySelectorAll('.footer-group-key').length).toBe(4);
+  expect(component.footerDesign?.grouping?.keyColumnGuids.length).toBe(1);
+  click('.header-select');
+  expect(host.querySelector<HTMLButtonElement>('.table-remove-column')?.disabled).toBeTrue();
+  const previous=component.layout;component.remove();fixture.detectChanges();expect(component.layout).toBe(previous);
+  expect(host.querySelectorAll('tbody tr').length).toBe(d.rows.length);
+  click('.footer-discard');expect(host.querySelector('tfoot')).toBeNull();
+  expect(host.querySelector<HTMLButtonElement>('.table-remove-column')?.disabled).toBeFalse();
+  click('.footer-create');fixture.componentRef.setInput('dataset',{...d,label:'جدید'});fixture.detectChanges();
+  expect(component.footerDesign).toBeNull();expect(host.querySelector('tfoot')).toBeNull();
  });
 });
