@@ -1,15 +1,18 @@
-import {Component,Input,OnChanges} from '@angular/core';
+import {Component,Input,OnChanges,OnDestroy} from '@angular/core';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import type {IndependentDatasetPreview} from './independent-report.service';
-import {ReportTableLayout,CompiledTableLayout,TableAlignment,compileTable,createTable,findHeader,groupHeaders,splitHeader,moveHeader,renameHeader,addColumn,removeColumn,updateColumn} from './report-table-layout';
+import {ReportTableLayout,CompiledTableLayout,TableAlignment,compileTable,createTable,findHeader,groupHeaders,splitHeader,moveHeader,renameHeader,addColumn,removeColumn,updateColumn,headerSiblings,moveHeaderTo,clampColumnWidth} from './report-table-layout';
 
 import {FooterDesign,FooterScope,FooterKind,FooterOperation,TableFooterCell,operations,numericField,groupingField,compileFooter,createFooter,appendFooterRow,removeFooterRow,updateFooterCell,mergeFooterCells,splitFooterCell,setFooterScope} from './report-table-footer';
 
 @Component({selector:'app-report-table-designer',standalone:true,imports:[DropdownComponent],
  templateUrl:'./report-table-designer.component.html',styleUrl:'./report-table-designer.component.scss'})
-export class ReportTableDesignerComponent implements OnChanges{
+export class ReportTableDesignerComponent implements OnChanges,OnDestroy{
  @Input({required:true}) dataset!:IndependentDatasetPreview;
  compiled:CompiledTableLayout|null=null;
+ private drag:{source:string;layout:ReportTableLayout}|null=null;
+ dropTarget:{id:string;side:'before'|'after'}|null=null;
+ private resizing:{columnGuid:string;pointerId:number;startX:number;startWidth:number;width:number;layout:ReportTableLayout;handle:HTMLElement}|null=null;
  footerDesign:FooterDesign|null=null;
  footerSelected:string[]=[];footerError='';
  footerKind:FooterKind='blank';footerLabel='';footerOperation:FooterOperation='countRows';
@@ -20,14 +23,15 @@ export class ReportTableDesignerComponent implements OnChanges{
  selected:string[]=[];title='';fieldOrdinal:number|null=null;error='';
  readonly alignments:{value:TableAlignment;label:string}[]=[{value:'start',label:'ابتدا'},{value:'center',label:'وسط'},{value:'end',label:'انتها'}];
  ngOnChanges(){this.close();}
+ ngOnDestroy(){this.cancelInteractions();}
  get layout(){return this.compiled?.layout;}
- get tableWidth(){return this.layout?.columns.reduce((sum,c)=>sum+c.width,0)??0;}
+ get tableWidth(){return this.layout?.columns.reduce((sum,c)=>sum+this.displayWidth(c.columnGuid,c.width),0)??0;}
  get headerRows(){const c=this.compiled;return c?Array.from({length:c.headerRows},(_,i)=>c.headerCells.filter(h=>h.row===i)):[];}
  get fieldOptions(){return this.dataset?.columns.map(c=>({value:c.ordinal,label:c.label}))??[];}
  get activeHeader(){return this.layout&&this.selected.length===1?findHeader(this.layout.headers,this.selected[0]):undefined;}
  get activeColumn(){return this.layout?.columns.find(c=>c.columnGuid===this.activeHeader?.columnGuid);}
  open(){try{this.compiled=compileTable(createTable(this.dataset),this.dataset);this.error='';}catch{this.error='ساختار مجموعه داده معتبر نیست.';}}
- close(){this.discardFooter();this.compiled=null;this.selected=[];this.title='';this.fieldOrdinal=null;this.error='';}
+ close(){this.cancelInteractions();this.discardFooter();this.compiled=null;this.selected=[];this.title='';this.fieldOrdinal=null;this.error='';}
  toggle(headerGuid:string){
   if(!this.layout||!findHeader(this.layout.headers,headerGuid))return;
   this.selected=this.selected.includes(headerGuid)?this.selected.filter(x=>x!==headerGuid):[...this.selected,headerGuid];
@@ -36,6 +40,7 @@ export class ReportTableDesignerComponent implements OnChanges{
  clearSelection(){this.selected=[];this.title='';}
  private edit(fn:(layout:ReportTableLayout)=>ReportTableLayout,clear=false){
   if(!this.layout)return;
+  this.cancelInteractions();
   try{
    const next=compileTable(fn(this.layout),this.dataset);
    if(this.footerDesign){
@@ -78,7 +83,7 @@ export class ReportTableDesignerComponent implements OnChanges{
   const value=this.columnLabel(c.valueColumnGuid);
   return c.operation==='percent'?op+' ('+value+' / '+this.columnLabel(c.denominatorColumnGuid)+')':op+' ('+value+')';
  }
- addFooter(){if(!this.layout||this.footerDesign)return;try{this.footerDesign=createFooter(this.layout,this.dataset);this.footerError='';}catch{this.footerError='ساخت پابرگ ناموفق بود.';}}
+ addFooter(){if(!this.layout||this.footerDesign)return;this.cancelInteractions();try{this.footerDesign=createFooter(this.layout,this.dataset);this.footerError='';}catch{this.footerError='ساخت پابرگ ناموفق بود.';}}
  discardFooter(){this.footerDesign=null;this.clearFooterSelection();this.footerError='';}
  clearFooterSelection(){this.footerSelected=[];this.footerKind='blank';this.footerLabel='';this.footerOperation='countRows';this.footerValue=null;this.footerDenominator=null;}
  selectFooter(id:string){
@@ -125,5 +130,88 @@ export class ReportTableDesignerComponent implements OnChanges{
   const next=keys.includes(id)?keys.filter(x=>x!==id):[...keys,id];
   this.editFooter((t,d)=>setFooterScope(t,this.dataset,d,'group',next));
  }
+
+ canMove(headerGuid:string,delta:-1|1){
+  if(!this.layout||this.footerDesign)return false;
+  const siblings=headerSiblings(this.layout.headers,headerGuid);
+  if(!siblings)return false;
+  const i=siblings.findIndex(n=>n.headerGuid===headerGuid);
+  return i+delta>=0&&i+delta<siblings.length;
+ }
+ canDrag(headerGuid:string){return this.canMove(headerGuid,-1)||this.canMove(headerGuid,1);}
+ startDrag(event:DragEvent,headerGuid:string){
+  this.cancelInteractions();
+  if(!this.layout||!this.canDrag(headerGuid)||!event.dataTransfer){event.preventDefault();return;}
+  this.drag={source:headerGuid,layout:this.layout};
+  event.dataTransfer.effectAllowed='move';
+  // Payload enables native drag; never trust external payloads as an edit request.
+  event.dataTransfer.setData('text/plain','report-table-header');
+ }
+ private dropSide(event:DragEvent,target:string):'before'|'after'|null{
+  if(!this.layout||this.footerDesign||!this.drag||this.drag.layout!==this.layout||this.drag.source===target)return null;
+  const siblings=headerSiblings(this.layout.headers,this.drag.source);
+  if(!siblings?.some(n=>n.headerGuid===target))return null;
+  const rect=(event.currentTarget as HTMLElement).getBoundingClientRect();
+  return event.clientX>=rect.left+rect.width/2?'before':'after';
+ }
+ dragOver(event:DragEvent,target:string){
+  const side=this.dropSide(event,target);
+  if(!side){this.dropTarget=null;return;}
+  event.preventDefault();
+  if(event.dataTransfer)event.dataTransfer.dropEffect='move';
+  this.dropTarget={id:target,side};
+ }
+ dragLeave(event:DragEvent,target:string){
+  const next=event.relatedTarget;
+  if(next instanceof Node&&(event.currentTarget as HTMLElement).contains(next))return;
+  if(this.dropTarget?.id===target)this.dropTarget=null;
+ }
+ dropHeader(event:DragEvent,target:string){
+  const side=this.dropSide(event,target),source=this.drag?.source;
+  this.endDrag();
+  if(!side||!source)return;
+  event.preventDefault();this.edit(l=>moveHeaderTo(l,this.dataset,source,target,side));
+ }
+ endDrag(){this.drag=null;this.dropTarget=null;}
+ displayWidth(columnGuid:string,width:number){return this.resizing?.columnGuid===columnGuid?this.resizing.width:width;}
+ columnWidth(columnGuid:string){const c=this.layout?.columns.find(x=>x.columnGuid===columnGuid);return c?this.displayWidth(columnGuid,c.width):0;}
+ startResize(event:PointerEvent,columnGuid:string){
+  if(!this.layout||event.button!==0||!event.isPrimary)return;
+  const col=this.layout.columns.find(c=>c.columnGuid===columnGuid);
+  if(!col)return;
+  this.cancelInteractions();event.preventDefault();event.stopPropagation();
+  const handle=event.currentTarget as HTMLElement;
+  try{handle.setPointerCapture(event.pointerId);}catch{return;}
+  handle.focus();
+  this.resizing={columnGuid,pointerId:event.pointerId,startX:event.clientX,startWidth:col.width,width:col.width,layout:this.layout,handle};
+ }
+ moveResize(event:PointerEvent){
+  const s=this.resizing;if(!s||event.pointerId!==s.pointerId)return;
+  if(this.layout!==s.layout){this.cancelResize();return;}
+  s.width=clampColumnWidth(s.startWidth+s.startX-event.clientX);
+  event.preventDefault();
+ }
+ finishResize(event:PointerEvent){
+  const s=this.resizing;if(!s||event.pointerId!==s.pointerId)return;
+  this.moveResize(event);
+  if(this.resizing!==s)return;
+  this.cancelResize();
+  const col=this.layout?.columns.find(c=>c.columnGuid===s.columnGuid);
+  if(col&&this.layout===s.layout&&col.width!==s.width)this.edit(l=>updateColumn(l,this.dataset,col.columnGuid,s.width,col.alignment));
+ }
+ cancelResize(event?:PointerEvent){
+  const s=this.resizing;if(!s||event&&event.pointerId!==s.pointerId)return;
+  this.resizing=null;
+  try{if(s.handle.hasPointerCapture(s.pointerId))s.handle.releasePointerCapture(s.pointerId);}catch{/* detached handle */}
+ }
+ resizeKey(event:KeyboardEvent,columnGuid:string){
+  if(event.key==='Escape'){this.cancelResize();this.endDrag();event.preventDefault();return;}
+  const col=this.layout?.columns.find(c=>c.columnGuid===columnGuid);if(!col)return;
+  const step=event.shiftKey?1:10;
+  const width=event.key==='Home'?24:event.key==='End'?1200:event.key==='ArrowLeft'?col.width+step:event.key==='ArrowRight'?col.width-step:null;
+  if(width===null)return;
+  event.preventDefault();event.stopPropagation();this.edit(l=>updateColumn(l,this.dataset,columnGuid,clampColumnWidth(width),col.alignment));
+ }
+ cancelInteractions(){this.endDrag();this.cancelResize();}
 
 }
