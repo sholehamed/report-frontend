@@ -1,0 +1,53 @@
+<div class="table-designer" dir="rtl">
+ @if(compiled;as view){
+  <section class="designer-shell" aria-label="طراحی جدول">
+   <header class="designer-heading"><div><h4>طراحی جدول · {{dataset.label}}</h4><small>پیش‌نویس محلی؛ تغییرات ذخیره نمی‌شوند. فقط ردیف‌های نمونه نمایش داده می‌شوند.</small></div>
+    <button type="button" class="close-table-designer" (click)="close()">بستن و صرف‌نظر</button></header>
+   @if(error){<p role="alert" class="designer-error">{{error}}</p>}
+   <div class="designer-toolbar">
+    <div class="field-picker"><app-dropdown [ValueMode]="true" [Options]="fieldOptions" DataIdName="value" OptionName="label" [Data]="fieldOrdinal" (DataValueChange)="selectField($event)" AriaLabel="افزودن ستون از مجموعه داده" Placeholder="انتخاب ستون"/>
+     <button type="button" class="table-add-column" [disabled]="fieldOrdinal===null||view.layout.columns.length>=64" (click)="add()">افزودن ستون</button></div>
+    <label class="repeat-option"><input type="checkbox" [checked]="view.layout.repeatHeader" (change)="repeat($any($event.target).checked)"/> تکرار سربرگ در صفحات (تنظیم طرح)</label>
+   </div>
+   <div class="designer-toolbar">
+    <small>برای انتخاب گروه یا ستون، روی عنوان سربرگ کلیک کنید. چند سربرگ هم‌سطح و مجاور را برای ادغام انتخاب کنید.</small>
+    <span role="status">{{selected.length}} انتخاب</span>
+    <button type="button" (click)="clearSelection()" [disabled]="!selected.length">لغو انتخاب</button>
+   </div>
+   @if(selected.length){
+    <div class="designer-toolbar selection-toolbar">
+     <label>عنوان <input class="table-header-title" type="text" maxlength="256" [value]="title" (input)="title=$any($event.target).value"/></label>
+     @if(selected.length>=2){<button class="table-group" type="button" [disabled]="!title.trim()" (click)="group()">ادغام سربرگ‌ها</button>}
+     @if(activeHeader;as header){
+      <button class="table-rename" type="button" [disabled]="!title.trim()" (click)="rename()">تغییر عنوان</button>
+      @if(header.children.length){<button class="table-split" type="button" (click)="split()">تفکیک گروه</button>}
+      <button class="table-move-earlier" type="button" (click)="move(-1)">انتقال به ابتدا</button>
+      <button class="table-move-later" type="button" (click)="move(1)">انتقال به انتها</button>
+     }
+     @if(activeColumn;as col){
+      <label>عرض (px) <input type="number" class="table-column-width" min="24" max="1200" step="1" [value]="col.width" (change)="resize($any($event.target).value)"/></label>
+      <div class="align-actions" aria-label="تراز ستون">@for(option of alignments;track option.value){<button type="button" [attr.aria-pressed]="col.alignment===option.value" (click)="align(option.value)">{{option.label}}</button>}</div>
+      <button class="table-remove-column" type="button" [disabled]="view.layout.columns.length<=1" (click)="remove()">حذف ستون</button>
+     }
+    </div>
+   }
+   <div class="table-design-scroll" tabindex="0" aria-label="پیش‌نمایش طراحی جدول">
+    <table class="designed-table" [style.width.px]="tableWidth">
+     <colgroup>@for(col of view.layout.columns;track col.columnGuid){<col [style.width.px]="col.width"/>}</colgroup>
+     <thead>@for(headers of headerRows;track $index){<tr>@for(cell of headers;track cell.headerGuid){
+      <th [attr.rowspan]="cell.rowSpan" [attr.colspan]="cell.colSpan" [attr.scope]="cell.columnGuid?'col':'colgroup'">
+       <button class="header-select" type="button" [attr.aria-pressed]="selected.includes(cell.headerGuid)" (click)="toggle(cell.headerGuid)">{{cell.label}}</button>
+      </th>
+     }</tr>}</thead>
+     <tbody>@for(row of dataset.rows;track $index){<tr>@for(col of view.layout.columns;track col.columnGuid){<td [style.text-align]="col.alignment">
+      @if(row[col.field.ordinal-1]===null){<span class="sample-muted">NULL</span>}@else if(row[col.field.ordinal-1]===''){<span class="sample-muted">متن خالی</span>}@else{<bdi>{{row[col.field.ordinal-1]}}</bdi>}
+     </td>}</tr>}</tbody>
+    </table>
+   </div>
+   <small>{{dataset.rows.length}} ردیف نمونه · {{view.layout.columns.length}} ستون · {{view.headerRows}} سطح سربرگ</small>
+  </section>
+ }@else{
+  <button type="button" class="open-table-designer" (click)="open()">طراحی ساختار جدول</button>
+  @if(error){<p role="alert" class="designer-error">{{error}}</p>}
+ }
+</div>
