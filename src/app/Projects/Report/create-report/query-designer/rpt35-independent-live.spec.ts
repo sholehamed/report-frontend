@@ -13,6 +13,9 @@ import {ParameterDesignerComponent} from './parameter-designer.component';
 import {CustomQueryAuthorService} from './custom-query-author.service';
 import type {IndependentSavedDefinition} from './independent-report.service';
 import type {ParameterDefinition} from './parameter-profile.service';
+import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
+import {ReportTableDesignerComponent} from './report-table-designer.component';
+import {updateFooterCell,setFooterScope} from './report-table-footer';
 import {bindingFixture as data} from './rpt34-binding-live-fixture';
 
 interface Values{region:string;area:string;child:string}
@@ -21,6 +24,12 @@ interface IndependentFixture{
  mixedReportGuid:string;mixedReportName:string;mixedSources:{label:string;sourceKind:'query'|'composition';designGuid:string}[];
  first:Values;alternate:Values;deniedChild:string;
 }
+interface LayoutFixture{
+ reportGuid:string;reportName:string;queryDatasetGuid:string;compositionDatasetGuid:string;
+ sharedParameterId:string;rightParameterId:string;sampleLimit:number;completeRowCount:number;
+ decimalValue:string;completeSum:string;visibleSum:string;alternateRight:string;emptyShared:string;
+}
+const layout=data.layout as LayoutFixture;
 const independent=data.independent as IndependentFixture;
 const clone=<T>(v:T):T=>JSON.parse(JSON.stringify(v));
 describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
@@ -39,12 +48,13 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    {provide:DateAdapter,useClass:MaterialPersianDateAdapter},{provide:MAT_DATE_FORMATS,useValue:PERSIAN_DATE_FORMATS}]});
   const access=await firstValueFrom(TestBed.inject(CustomQueryAuthorService).access());
   expect(access.canUseIndependentReports).toBeTrue();expect(access.canUseIndependentLookups).toBeTrue();
+  expect(access.canUseIndependentTableLayouts).toBeTrue();
   expect(access.canDesign).toBeTrue();expect(access.canCompose).toBeTrue();
   expect(access.canUseQueryOptions).toBeTrue();expect(access.canUseQueryInputBindings).toBeTrue();
   expect(access.canUseTableOptions).toBeTrue();expect(access.canUseParameterCascades).toBeTrue();
   const fixture=TestBed.createComponent(IndependentDraftWorkspaceComponent),workspace=fixture.componentInstance,host=fixture.nativeElement as HTMLElement;
   fixture.componentRef.setInput('catalogGuid',data.catalogGuid);fixture.componentRef.setInput('catalogName','مجموعه آزمایشی');
-  const flags={enabled:access.canUseIndependentReports===true,queryEnabled:access.canDesign===true,compositionEnabled:access.canCompose===true,
+  const flags={independentTableLayoutsEnabled:access.canUseIndependentTableLayouts===true,enabled:access.canUseIndependentReports===true,queryEnabled:access.canDesign===true,compositionEnabled:access.canCompose===true,
    independentLookupsEnabled:access.canUseIndependentLookups===true,tableOptionsEnabled:access.canUseTableOptions===true,
    queryOptionsEnabled:access.canUseQueryOptions===true,queryInputBindingsEnabled:access.canUseQueryInputBindings===true,
    cascadesEnabled:access.canUseParameterCascades===true,viewOptionsEnabled:access.canUseViewOptions===true};
@@ -55,8 +65,9 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    const deadline=performance.now()+35000;
    do{
     fixture.detectChanges();const e=editor();
-    if(!workspace.busy&&!e?.busy){
-     if(!allowError&&(workspace.error||e?.error))throw new Error(description+': '+(workspace.error||e?.error));
+    const l=fixture.debugElement.query(By.directive(IndependentLayoutWorkspaceComponent))?.componentInstance as IndependentLayoutWorkspaceComponent|undefined;
+    if(!workspace.busy&&!e?.busy&&!l?.busy){
+     if(!allowError&&(workspace.error||e?.error||l?.error))throw new Error(description+': '+(workspace.error||e?.error||l?.error));
      return;
     }
     await new Promise<void>(resolve=>setTimeout(resolve,30));
@@ -196,4 +207,71 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    await assertPreview(e,labels,'1');assertIsolatedRoutes();
   }finally{fixture.destroy();}
  },120000);
+ it('authors and persists two real layouts, reopens nested headers, executes complete and visible totals and denies the wrong role',async()=>{
+  const {fixture,host,requests,setRole,settled,click,requireEditor,openSaved,assertIsolatedRoutes}=await setup();
+  const workspace=()=>{
+   const c=fixture.debugElement.query(By.directive(IndependentLayoutWorkspaceComponent))?.componentInstance as IndependentLayoutWorkspaceComponent|undefined;
+   if(!c)throw new Error('Missing layout workspace');return c;
+  };
+  try{
+   if(!layout)throw new Error('Missing isolated layout fixture');
+   const definition=await openSaved(layout.reportGuid);
+   expect(definition.name).toBe(layout.reportName);
+   expect(definition.manifest.datasets.map(d=>d.datasetGuid)).toEqual([layout.queryDatasetGuid,layout.compositionDatasetGuid]);
+   click('.open-independent-preview');await settled('layout runtime');const e=requireEditor();
+   click('.profile-layout-preview');await settled('unconfigured layout preview');
+   expect(e.renderedLayout?.revisionGuid).toBeNull();expect(e.renderedLayout?.tables).toEqual([]);
+   expect(e.independentResult?.datasets.map(d=>d.rows.length)).toEqual([layout.sampleLimit,layout.sampleLimit]);
+   expect(e.independentResult?.datasets.every(d=>d.hasMore)).toBeTrue();
+   click('.open-persistent-layout');await settled('initial layout open');
+   const l=workspace();expect(l.baseline?.revisionGuid).toBeNull();expect(l.baseline?.document).toBeNull();
+   for(let index=0;index<2;index++){
+    const buttons=host.querySelectorAll<HTMLButtonElement>('.layout-edit-table');
+    if(!buttons[index]||buttons[index].disabled)throw new Error('Missing table editor');
+    buttons[index].click();fixture.detectChanges();click('.open-table-designer');
+    const d=fixture.debugElement.query(By.directive(ReportTableDesignerComponent))?.componentInstance as ReportTableDesignerComponent|undefined;
+    if(!d?.layout)throw new Error('Missing table design');
+    for(const h of d.layout.headers)d.toggle(h.headerGuid);
+    d.title='نتیجه پذیرش';d.group();fixture.detectChanges();
+    expect(host.querySelector('.designed-table thead th[colspan="2"]')?.textContent).toContain('نتیجه پذیرش');
+    click('.footer-create');
+    const t=d.layout,f=d.footerDesign;
+    if(!t||!f||t.columns.length!==2)throw new Error('Unexpected layout schema');
+    const cells=f.footer.rows[0].cells;
+    const value=t.columns[index===0?1:0].columnGuid;
+    let footer=updateFooterCell(t,d.dataset,f,{...cells[0],kind:'aggregate',operation:'sum',valueColumnGuid:value});
+    footer=updateFooterCell(t,d.dataset,footer,{...cells[1],kind:'aggregate',operation:'countRows'});
+    d.footerDesign=index===0?footer:setFooterScope(t,d.dataset,footer,'visibleRows');
+    fixture.detectChanges();click('.layout-apply-table');
+   }
+   expect(l.draft.tables.length).toBe(2);const saved=clone(l.draft);
+   click('.layout-save');await settled('save actual layouts');
+   const revision=l.baseline?.revisionGuid;if(!revision)throw new Error('Missing persisted revision');
+   expect(l.dirty).toBeFalse();expect(l.baseline?.document).toEqual(saved);
+   click('.layout-close');click('.open-persistent-layout');await settled('reopen saved layout');
+   expect(workspace().baseline?.revisionGuid).toBe(revision);expect(workspace().draft).toEqual(saved);
+   click('.layout-close');click('.profile-layout-preview');await settled('render saved layout');
+   expect(e.renderedLayout?.revisionGuid).toBe(revision);
+   expect(e.renderedLayout?.tables.map(t=>t.cells.map(c=>c.value))).toEqual([
+    [layout.completeSum,String(layout.completeRowCount)],[layout.visibleSum,String(layout.sampleLimit)]]);
+   const rendered=Array.from(host.querySelectorAll('.rendered-layout'));
+   expect(rendered.length).toBe(2);
+   for(const table of rendered){
+    expect(table.querySelector('thead th[colspan="2"]')?.textContent).toContain('نتیجه پذیرش');
+    expect(table.querySelectorAll('tbody tr').length).toBe(layout.sampleLimit);
+   }
+   expect(rendered[0].querySelector('tfoot')?.textContent).toContain(layout.completeSum);
+   expect(rendered[1].querySelector('tfoot')?.textContent).toContain(layout.visibleSum);
+   expect(rendered[0].querySelector('.scope-label')?.textContent).toContain('کل داده مجاز');
+   expect(rendered[1].querySelector('.scope-label')?.textContent).toContain('فقط ردیف‌های نمایش‌داده‌شده');
+   setRole('102');click('.profile-layout-preview');await settled('denied saved layout',true);
+   expect(e.renderedLayout).toBeNull();expect(e.independentResult).toBeNull();expect(e.error).toBeTruthy();
+   expect(requests.some(r=>r.route.endsWith('/IndependentReports/Layout/Preview')&&r.status===400)).toBeTrue();
+   setRole('101');click('.profile-layout-preview');await settled('authorized layout recovery');
+   expect(e.renderedLayout?.revisionGuid).toBe(revision);
+   for(const suffix of ['Layout/Open','Layout/Save','Layout/Preview'])
+    expect(requests.some(r=>r.route.endsWith('/IndependentReports/'+suffix))).withContext(suffix).toBeTrue();
+   assertIsolatedRoutes();
+  }finally{fixture.destroy();}
+ },180000);
 });
