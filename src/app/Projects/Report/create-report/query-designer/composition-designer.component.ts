@@ -38,6 +38,7 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
  @Input() parametersEnabled=false;
  @Input() tableOptionsEnabled=false;
  @Input() viewOptionsEnabled=false;
+ @Input() fkSuggestionsEnabled=false;
  @Input() cascadesEnabled=false;
  @Input() queryOptionsEnabled=false;
  @Input() queryInputBindingsEnabled=false;
