@@ -39,6 +39,8 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  @Input() tableOptionsEnabled=false;
  @Input() viewOptionsEnabled=false;
  @Input() cascadesEnabled=false;
+ @Input() queryOptionsEnabled=false;
+ @Input() queryInputBindingsEnabled=false;
  @Output() close=new EventEmitter<void>();
  datasets:IndependentDatasetReference[]=[];
  draft:IndependentDraft|null=null;
