@@ -1,5 +1,6 @@
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
+import {provideHttpClient} from '@angular/common/http';
 import {provideNoopAnimations} from '@angular/platform-browser/animations';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 import type {IndependentDatasetPreview} from './independent-report.service';
@@ -77,7 +78,7 @@ describe('RPT-36C.1 table layout',()=>{
 });
 describe('RPT-36C.1 actual table designer component',()=>{
  it('opens opt-in, groups through DOM, renders real spans and data, then discards on replacement',()=>{
-  TestBed.configureTestingModule({imports:[ReportTableDesignerComponent],providers:[provideNoopAnimations()]});
+  TestBed.configureTestingModule({imports:[ReportTableDesignerComponent],providers:[provideHttpClient(),provideNoopAnimations()]});
   const fixture=TestBed.createComponent(ReportTableDesignerComponent),d=dataset();
   fixture.componentRef.setInput('dataset',d);fixture.detectChanges();
   const host=fixture.nativeElement as HTMLElement;
