@@ -1752,7 +1752,7 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
   expect(create.cancelled).toBeFalse();http.expectNone(root+'/IndependentReports/Create');
   expect(create.request.body).toEqual({draftGuid:draftId,name:'گزارش مشترک',
    document:{contractVersion:1,parameters:[p]},sampleInputs:[{parameterId:p.id,value:{mode:'value',values:['10']}}]});
-  const saved={guid:id(20),name:'گزارش مشترک',schemas,metadataVerified:true,executionAllowed:false};
+  const saved={guid:id(20),name:'گزارش مشترک',schemas,metadataVerified:true as const,executionAllowed:false as const};
   create.flush(saved);const cleanup=http.expectOne(root+'/IndependentReports/Draft/Discard');
   expect(cleanup.request.body).toEqual({draftGuid:draftId});
   cleanup.flush({}, {status:400,statusText:'Bad Request'});
