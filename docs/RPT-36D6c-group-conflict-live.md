@@ -1,0 +1,8 @@
+# RPT-36D.6c — Real grouped layout and revision conflict acceptance
+
+- Frontend #75 exact head 306cc6b881f4dbac094820326732d357de61cbfe passed mock 164/164 (49349991859), real Chrome 19/19 and isolated SQL 1/1 (49349991845), merged 977093b2f07ea114258f8d776e5277b1f6a3f128. Backend remains pinned to d86b1e7 (332/332 baseline).
+- Extend the same disposable layout journey, avoiding test-order dependence or additional seed state. Return to default runtime parameters and author grouping on the composition's nullable second column in the actual table editor.
+- A second API client saves a different document on the current revision, then the open editor attempts a stale save. Require actual HTTP 400, preserved local draft, blocked automatic retry, explicit reload showing the remote revision, explicit keep-local action and successful save against the current revision.
+- Verify grouped output from real SQL: one null-key group, 104 complete rows vs 100 displayed rows, exact sum 1283.36. Change the right parameter to produce a non-null key, then verify no groups for empty results. Require group DOM and no ordinary footer for grouped table.
+- No production code, packages, schema or feature-default changes. Real stale-revision simulation uses sequential HTTP writes from separate logical clients rather than simultaneous requests. Existing mock tests cover accepting the remote document; real acceptance here covers explicit keep-local reconciliation. Require both exact-head CI workflows before merge.
+- Next: layout-aware export contract and implementation; no export acceptance claimed here.
