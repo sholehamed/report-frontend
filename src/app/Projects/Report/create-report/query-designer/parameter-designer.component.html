@@ -45,6 +45,20 @@
      @for(t of compatible(p);track targetKey(t)){
       <label class="check binding-choice"><input type="checkbox" [checked]="bound(p,t)" [disabled]="locked" (change)="toggleBinding(p,t,$any($event.target).checked)"/><span>{{t.label}} <small>{{t.sourceLabel}}</small></span></label>
      }@empty{<small class="error">پارامتر بدون اتصال است.</small>}
+     @if(canSuggestFk(p)){
+      <section class="table-option-source">
+       <strong>پیشنهاد منبع مقادیر</strong>
+       <small class="muted">براساس ارتباط معتبر پارامتر با منبع اطلاعاتی؛ انتخاب پیشنهاد اختیاری است.</small>
+       <button pButton type="button" class="load-fk-suggestions" severity="secondary" [outlined]="true" [disabled]="locked" (click)="loadFkSuggestions(p)">دریافت پیشنهادها</button>
+       @if(fkSuggestions(p);as suggestions){
+        @for(suggestion of suggestions;track suggestion.source.tableGuid+':'+suggestion.source.fieldGuid){
+         <div class="target-row"><span>{{suggestion.sourceLabel}} · {{suggestion.valueLabel}}</span>
+          <button type="button" class="apply-fk-suggestion" [disabled]="locked" (click)="applyFkSuggestion(p,suggestion)">{{p.tableSource?'جایگزینی منبع با پیشنهاد':'انتخاب منبع پیشنهادی'}}</button>
+         </div>
+        }@empty{<small class="muted">منبع مرتبط و مجاز یافت نشد؛ می‌توانید منبع را دستی انتخاب کنید.</small>}
+       }
+      </section>
+     }
      @if(p.valueSource==='table'){
       <div class="table-option-source">
        <strong>منبع داینامیک مقادیر</strong>
