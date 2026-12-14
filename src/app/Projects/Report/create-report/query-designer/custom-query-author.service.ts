@@ -3,7 +3,7 @@ import {HttpClient,HttpParams} from '@angular/common/http';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {CustomQueryDraft,CustomQueryDraftSnapshot,QueryDraftAnalysis,SaveCustomQueryDraft} from './custom-query-draft';
 
-export interface CustomQueryAuthorAccess {canAuthor:boolean;executionAllowed:false;canPreview?:boolean;canDesign?:boolean;canCompose?:boolean;canManageParameters?:boolean;canUseTableOptions?:boolean;canUseParameterCascades?:boolean;canUseQueryOptions?:boolean;canUseQueryInputBindings?:boolean;canUseViewOptions?:boolean;canUseFkSuggestions?:boolean;canUseIndependentReports?:boolean;canUseIndependentLookups?:boolean}
+export interface CustomQueryAuthorAccess {canAuthor:boolean;executionAllowed:false;canPreview?:boolean;canDesign?:boolean;canCompose?:boolean;canManageParameters?:boolean;canUseTableOptions?:boolean;canUseParameterCascades?:boolean;canUseQueryOptions?:boolean;canUseQueryInputBindings?:boolean;canUseViewOptions?:boolean;canUseFkSuggestions?:boolean;canUseIndependentReports?:boolean;canUseIndependentLookups?:boolean;canUseIndependentTableLayouts?:boolean}
 export interface CustomQueryDraftItem {queryGuid:string;revisionGuid:string;version:number;title:string;created:string}
 export interface CustomQueryDraftPage {page:number;hasMore:boolean;items:CustomQueryDraftItem[]}
 
