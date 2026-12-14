@@ -1,4 +1,4 @@
-import {Component,Input,Output,EventEmitter,OnInit,OnDestroy} from '@angular/core';
+import {Component,Input,Output,EventEmitter,OnInit,OnChanges,SimpleChanges,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
@@ -28,7 +28,7 @@ function newId(){
 }
 @Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent],
  templateUrl:'./parameter-designer.component.html',styleUrl:'./parameter-designer.component.scss'})
-export class ParameterDesignerComponent implements OnInit,OnDestroy{
+export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input({required:true}) designKind:ProfileDesignKind='query';
  @Input({required:true}) designGuid='';
  @Input() designName='';
@@ -61,10 +61,21 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  busy=false;error='';notice='';dirty=false;confirmDiscard=false;
  private action:(()=>void)|null=null;
  private verified='';private pending?:Subscription;
+ private lookupEpoch=0;
  readonly visibilityOptions=[{value:'visible',label:'قابل ورود'},{value:'readonly',label:'فقط‌خواندنی'},{value:'hidden',label:'مخفی'}];
  readonly baseModes=[{value:'omit',label:'بدون مقدار / پیش‌فرض'},{value:'value',label:'مقدار مشخص'}];
  constructor(private api:ParameterProfileService,private sourcesApi:SemanticSourceService,private queryApi:CustomQueryAuthorService,private independentApi:IndependentReportService){}
  ngOnInit(){this.loadTargets();}
+ ngOnChanges(changes:SimpleChanges){
+  if(!this.independentDraft||!['independentLookupsEnabled','tableOptionsEnabled','viewOptionsEnabled','cascadesEnabled'].some(k=>!!changes[k]))return;
+  this.lookupEpoch++;
+  for(const p of this.parameters){
+   if(p.valueSource==='table'&&!this.tableReady(p)){
+    const state=this.lookups[p.id];if(state)this.resetLookupPage(state,true);
+    delete this.inputs[p.id];this.resetDescendants(p.id);
+   }
+  }
+ }
  ngOnDestroy(){this.pending?.unsubscribe();}
  get locked(){return this.busy||!!this.active||this.confirmDiscard||this.independentSaveUncertain;}
  private run<T>(request:Observable<T>,accept:(data:T)=>void,message:string){
@@ -522,8 +533,9 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
     context!==undefined?this.api.dependentOptions(this.designKind,this.designGuid,this.document(),p.id,context,page,search):
     p.valueSource==='query'?this.api.queryOptions(this.designKind,this.designGuid,p.querySource!,page,search):
     this.api.options(this.designKind,this.designGuid,p.tableSource!,page,search);
+  const epoch=this.lookupEpoch;
   this.run(request,d=>{
-   if(!this.canLoadOptions(p))return;
+   if(!this.canLoadOptions(p)||this.independentDraft&&epoch!==this.lookupEpoch)return;
    if(!d||d.page!==page||typeof d.hasMore!=='boolean'||!Array.isArray(d.options)||d.options.length>50||
     d.options.some(o=>!o||typeof o.value!=='string'||typeof o.label!=='string')||
     new Set(d.options.map(o=>o.value)).size!==d.options.length){this.error='ساختار گزینه‌ها معتبر نیست.';return;}
@@ -544,7 +556,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   return date.isValid()?date.format('jYYYY/jMM/jDD')+(parts?' '+parts[2]:''):value;
  }
  currentOptions(p:ParameterDefinition):ParameterOption[]{
-  return p.valueSource==='table'&&(!this.lookupSourceAvailable(p.tableSource?.tableGuid)||this.independentDraft&&!this.tableLookupAvailable)?[]:this.lookups[p.id]?.options??[];
+  return p.valueSource==='table'&&(!this.lookupSourceAvailable(p.tableSource?.tableGuid)||this.independentDraft&&!this.tableReady(p))?[]:this.lookups[p.id]?.options??[];
  }
  selectedOutsidePage(p:ParameterDefinition,value:string|null|undefined){
   return value!=null&&!this.currentOptions(p).some(o=>o.value===value);
