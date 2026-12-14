@@ -20,3 +20,8 @@ input[type=number]{width:6rem}
 .header-select{width:100%;overflow-wrap:anywhere}
 .sample-muted,small{color:var(--text-color-secondary,#64748b)}
 .designer-error{color:var(--red-500,#b91c1c);margin:0}
+
+.footer-tools{display:grid;gap:.55rem;border-block-start:1px solid var(--surface-border,#cbd5e1);padding-block-start:.7rem}
+.footer-tools app-dropdown{min-width:11rem}
+.designed-table tfoot td{background:var(--surface-ground,transparent)}
+.footer-select{width:100%;overflow-wrap:anywhere;font-weight:600}
