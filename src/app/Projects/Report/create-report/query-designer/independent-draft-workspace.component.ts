@@ -1,4 +1,4 @@
-import {Component,Input,Output,EventEmitter,OnChanges,OnDestroy} from '@angular/core';
+import {Component,Input,Output,EventEmitter,OnChanges,SimpleChanges,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
@@ -9,8 +9,10 @@ import {CustomQueryAuthorService,CustomQueryDraftItem} from './custom-query-auth
 import {CompositionAuthorService} from './composition-author.service';
 import {IndependentReportService,IndependentDatasetManifest,IndependentDatasetReference,IndependentDraft,IndependentSourceKind} from './independent-report.service';
 import {ParameterDesignerComponent} from './parameter-designer.component';
-import {IndependentSaved} from './independent-report.service';
-import {validTargets} from './parameter-profile.service';
+import {IndependentSaved,IndependentSavedDefinition,IndependentDraftTarget} from './independent-report.service';
+import {bindingKey,ParameterDocument,ParameterDefinition,scalarControl,validTargets,validTableSource,validQuerySource} from './parameter-profile.service';
+import {queryParameterTypes} from './custom-query-draft';
+import {cascadeOrder} from './parameter-cascade';
 
 type Item={guid:string;name:string};
 type Page<T>={page:number;hasMore:boolean;items:T[]};
@@ -47,6 +49,9 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  parameterOpen=false;
  saveAttempted=false;
  savedReport:IndependentSaved|null=null;
+ savedItems:Item[]=[];
+ savedPage=1;savedMore=false;savedListReady=false;
+ savedDefinition:IndependentSavedDefinition|null=null;
  kind:IndependentSourceKind='query';
  queries:CustomQueryDraftItem[]=[];history:CustomQueryDraftItem[]=[];designs:Item[]=[];
  queryPage=1;queryMore=false;historyPage=1;historyMore=false;designPage=1;designMore=false;
@@ -62,7 +67,13 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  get historyOptions(){return this.history.map(q=>({value:q.revisionGuid,label:'نسخه '+q.version+' · '+q.title}));}
  get designOptions(){return this.designs.map(d=>({value:d.guid,label:d.name}));}
  private allows(kind:IndependentSourceKind){return this.available&&(kind==='query'?this.queryEnabled:this.compositionEnabled);}
- ngOnChanges(){
+ ngOnChanges(changes:SimpleChanges){
+  if(['catalogGuid','enabled','queryEnabled','compositionEnabled'].some(k=>changes[k]&&!changes[k].firstChange)){
+   this.cancel();this.clearSavedInventory();this.savedReport=null;
+  }
+  if(changes['catalogGuid']&&!changes['catalogGuid'].firstChange){
+   this.datasets=[];this.draft=null;this.parameterOpen=false;this.saveAttempted=false;this.confirmClose=false;this.clearPicker();
+  }
   if(!this.allows(this.kind)){this.cancel();this.clearPicker();this.kind=this.queryEnabled?'query':'composition';}
   if(!this.available||this.datasets.some(d=>!this.allows(d.sourceKind))){
    this.cancel();this.datasets=[];this.draft=null;this.parameterOpen=false;this.savedReport=null;this.clearPicker();this.confirmClose=false;
@@ -142,10 +153,81 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   if(!guid(d?.draftGuid)||d.catalogGuid!==this.catalogGuid||d.metadataVerified!==false||d.executionAllowed!==false||
    typeof d.expiresAt!=='string'||!Number.isFinite(Date.parse(d.expiresAt))||!sameManifest(d.manifest,m)||
    !Array.isArray(d.targets)||!validTargets(d.targets.map(t=>t?.target)))return false;
+  return this.validOccurrenceTargets(d.targets,m);
+ }
+ private validOccurrenceTargets(targets:IndependentDraftTarget[],m:IndependentDatasetManifest){
+  if(!Array.isArray(targets)||!validTargets(targets.map(t=>t?.target)))return false;
   const occurrences=new Map(m.datasets.map(x=>[x.datasetGuid,x]));
-  return d.targets.every(t=>{const occurrence=occurrences.get(t.datasetGuid);
+  return targets.every(t=>{const occurrence=occurrences.get(t.datasetGuid);
    return !!occurrence&&guid(t.target.binding.datasetGuid)&&guid(t.target.binding.revisionGuid)&&
     (occurrence.sourceKind==='query'?t.target.binding.datasetGuid===t.datasetGuid:!occurrences.has(t.target.binding.datasetGuid));});
+ }
+ private clearSavedInventory(){this.savedItems=[];this.savedPage=1;this.savedMore=false;this.savedListReady=false;this.savedDefinition=null;}
+ get canBrowseSaved(){return this.available&&!this.busy&&!this.confirmClose&&!this.parameterOpen&&guid(this.catalogGuid);}
+ loadSaved(page=1){
+  if(!this.canBrowseSaved||!Number.isInteger(page)||page<1||page>100000)return;
+  this.savedItems=[];this.savedMore=false;this.savedListReady=false;this.savedDefinition=null;
+  this.run(this.api.list(page),p=>{
+   if(!this.validPage(p,page)||!p.items.every(x=>guid(x?.guid)&&label(x?.name))||new Set(p.items.map(x=>x.guid)).size!==p.items.length){
+    this.error='فهرست گزارش‌ها معتبر نیست.';return;
+   }
+   this.savedItems=p.items;this.savedPage=page;this.savedMore=p.hasMore;this.savedListReady=true;
+  },'دریافت گزارش‌های ذخیره‌شده ناموفق بود.');
+ }
+ private validSavedDocument(document:ParameterDocument,targets:IndependentDraftTarget[]){
+  if(!document||document.contractVersion!==1||!Array.isArray(document.parameters)||document.parameters.length>100)return false;
+  const allowed=new Map(targets.filter(x=>!x.target.system).map(x=>[bindingKey(x.target.binding),x.target]));
+  const used=new Set<string>(),ids=new Set<string>(),keys=new Set<string>();
+  for(const p of document.parameters){
+   if(!p||!guid(p.id)||ids.has(p.id)||typeof p.key!=='string'||!/^[a-z_][a-z_0-9]{0,63}$/i.test(p.key)||keys.has(p.key.toUpperCase())||
+    !queryParameterTypes.includes(p.type)||p.cardinality!=='single'||typeof p.required!=='boolean'||
+    !p.presentation||!label(p.presentation.label)||!['visible','readonly','hidden'].includes(p.presentation.visibility)||
+    !['free','manual','organization','table','query'].includes(p.valueSource)||p.presentation.control!==scalarControl(p.type,p.valueSource)||
+    !Number.isInteger(p.presentation.order)||!Array.isArray(p.options)||p.options.length>100||
+    p.options.some(o=>!o||typeof o.value!=='string'||!label(o.label))||(p.valueSource==='manual')!==(p.options.length>0)||
+    !Array.isArray(p.bindings)||p.bindings.length<1||p.bindings.length>32||
+    p.default!=null&&(!['value','null'].includes(p.default.mode)||!Array.isArray(p.default.values)||
+     p.default.values.length!==(p.default.mode==='value'?1:0)||p.default.values.some(v=>typeof v!=='string')))return false;
+   if(p.valueSource==='table'?(!validTableSource(p.tableSource,p.type)||!guid(p.tableSource.tableGuid)||!guid(p.tableSource.fieldGuid)||
+    p.tableSource.displayFieldGuid!=null&&!guid(p.tableSource.displayFieldGuid)):p.tableSource!=null)return false;
+   if(p.valueSource==='query'?(!validQuerySource(p.querySource,p.type)||!guid(p.querySource.queryGuid)||!guid(p.querySource.revisionGuid)):p.querySource!=null)return false;
+   ids.add(p.id);keys.add(p.key.toUpperCase());
+   for(const binding of p.bindings){
+    if(!binding||binding.kind!=='sql'||!guid(binding.datasetGuid)||!guid(binding.revisionGuid)||typeof binding.sqlParameter!=='string'||
+     binding.fieldGuid!=null||binding.filterGuid!=null)return false;
+    const key=bindingKey(binding),target=allowed.get(key);
+    if(!target||target.type!==p.type||target.required&&!p.required||used.has(key))return false;
+    used.add(key);
+   }
+  }
+  return used.size===allowed.size&&document.parameters.filter(p=>p.valueSource==='query'||p.valueSource==='table').length<=16&&!!cascadeOrder(document.parameters);
+ }
+ private validSavedDefinition(d:IndependentSavedDefinition,item:Item){
+  if(!d||d.guid!==item.guid||d.name!==item.name||d.catalogGuid!==this.catalogGuid||d.metadataVerified!==false||d.executionAllowed!==false||
+   d.manifest?.contractVersion!==1||!Array.isArray(d.manifest.datasets)||d.manifest.datasets.length<1||d.manifest.datasets.length>8)return false;
+  const datasets=d.manifest.datasets;
+  if(!datasets.every(x=>x&&guid(x.datasetGuid)&&guid(x.designGuid)&&label(x.label)&&
+   (x.sourceKind==='query'||x.sourceKind==='composition')&&this.allows(x.sourceKind))||
+   new Set(datasets.map(x=>x.datasetGuid)).size!==datasets.length||
+   new Set(datasets.map(x=>x.label.trim().toUpperCase())).size!==datasets.length)return false;
+  return this.validOccurrenceTargets(d.targets,d.manifest)&&this.validSavedDocument(d.parameters,d.targets);
+ }
+ openSaved(id:string){
+  if(!this.canBrowseSaved)return;
+  const item=this.savedItems.find(x=>x.guid===id)??(this.savedReport?.guid===id?this.savedReport:undefined);
+  if(!item||!guid(id))return;
+  this.savedDefinition=null;
+  this.run(this.api.definition(id),d=>{
+   if(!this.validSavedDefinition(d,item)){this.error='تعریف گزارش با مجموعه اطلاعات جاری یا منابع مجاز سازگار نیست.';return;}
+   this.savedDefinition=d;this.notice='تعریف گزارش باز شد؛ هنوز داده‌ای اجرا نشده است.';
+  },'باز کردن گزارش ناموفق بود؛ ممکن است دسترسی یا منابع آن تغییر کرده باشند.');
+ }
+ closeSaved(){if(!this.busy)this.savedDefinition=null;}
+ parameterSourceLabel(p:ParameterDefinition){
+  return ({free:'ورودی آزاد',manual:'گزینه‌های دستی',organization:'سازمان جاری',table:'جدول یا نما',query:'کوئری'})[p.valueSource];
+ }
+ parameterVisibilityLabel(p:ParameterDefinition){
+  return ({visible:'قابل ورود',readonly:'فقط‌خواندنی',hidden:'مخفی'})[p.presentation.visibility];
  }
  capture(){
   if(!this.canCapture)return;
@@ -170,7 +252,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  acceptSaved(saved:IndependentSaved){
   if(!this.parameterOpen||!this.draft||!this.saveAttempted)return;
   const id=this.draft.draftGuid;
-  this.savedReport=saved;this.parameterOpen=false;this.saveAttempted=false;this.draft=null;this.datasets=[];this.clearPicker();
+  this.clearSavedInventory();this.savedReport=saved;this.parameterOpen=false;this.saveAttempted=false;this.draft=null;this.datasets=[];this.clearPicker();
   this.notice='گزارش با موفقیت ذخیره شد.';this.error='';
   this.cleanup?.unsubscribe();this.cleanup=this.api.discard(id).subscribe({error:()=>{this.notice='گزارش ذخیره شد؛ پیش‌نویس قبلی خودکار منقضی می‌شود.';}});
  }
