@@ -217,3 +217,154 @@ describe('RPT-34M.2 exact scalar lookup through real Angular / HTTP / SQL',()=>{
   }
  }
 });
+
+interface LiveViewCase{
+ designGuid:string;tableSource:ParameterTableSource;selected:string;label:string;search:string;
+}
+interface LiveFkCases{
+ cases:{kind:'query'|'composition';designGuid:string;selected:string}[];
+ source:ParameterTableSource;sourceLabel:string;valueLabel:string;emptyDesignGuid:string;
+}
+
+describe('RPT-34M.4 real View and pinned FK lookup acceptance',()=>{
+ const view=data.view as LiveViewCase;
+ const fk=data.foreignKeys as LiveFkCases;
+ function setup(kind:'query'|'composition',designGuid:string){
+  const {baseUrl,catalogGuid}=data;
+  if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(baseUrl)||!designGuid)throw new Error('Missing isolated relation fixture');
+  const auth:HttpInterceptorFn=(req,next)=>next(req.url.startsWith(baseUrl+'/')
+   ?req.clone({setHeaders:{Authorization:'Bearer report-local-demo:demo-admin',UserRole:'101'}}):req);
+  TestBed.configureTestingModule({imports:[ParameterDesignerComponent],providers:[
+   provideHttpClient(withInterceptors([auth])),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:baseUrl},
+   {provide:DateAdapter,useClass:MaterialPersianDateAdapter},{provide:MAT_DATE_FORMATS,useValue:PERSIAN_DATE_FORMATS}]});
+  const fixture=TestBed.createComponent(ParameterDesignerComponent),editor=fixture.componentInstance,host=fixture.nativeElement as HTMLElement;
+  fixture.componentRef.setInput('designKind',kind);fixture.componentRef.setInput('designGuid',designGuid);
+  fixture.componentRef.setInput('catalogGuid',catalogGuid);fixture.componentRef.setInput('tableOptionsEnabled',true);
+  async function settled(description:string){
+   const deadline=performance.now()+35000;
+   do{
+    fixture.detectChanges();
+    if(editor.error)throw new Error(description+': '+editor.error);
+    if(!editor.busy)return;
+    await new Promise<void>(resolve=>setTimeout(resolve,30));
+   }while(performance.now()<deadline);
+   throw new Error('Timed out: '+description);
+  }
+  function click(selector:string){
+   fixture.detectChanges();
+   const button=host.querySelector<HTMLButtonElement>(selector);
+   if(!button||button.disabled)throw new Error('Missing or disabled '+selector);
+   button.click();
+  }
+  function selectRuntime(value:string){
+   const p=editor.parameters[0];editor.setRuntimeMode(p,'value');fixture.detectChanges();
+   const node=fixture.debugElement.query(By.css('.runtime-row app-profile-scalar-input'));
+   const dropdown=node?.query(By.directive(DropdownComponent))?.componentInstance as DropdownComponent|undefined;
+   if(!dropdown||dropdown.ReadOnly||!dropdown.Options.some(o=>Object.is(o[dropdown.DataIdName],value)))
+    throw new Error('Missing enabled exact runtime option '+value);
+   dropdown.valueChanged(value);fixture.detectChanges();
+   expect(editor.inputs[p.id]?.value).toBe(value);
+  }
+  async function start(){
+   fixture.detectChanges();await settled('targets');
+   expect(editor.userTargets.length).toBe(1);expect(editor.userTargets[0].type).toBe('integer');
+   click('.add-parameter');return editor.parameters[0];
+  }
+  async function saveAndOpen(name:string,source:ParameterTableSource,value:string){
+   const p=editor.parameters[0];
+   editor.setDefaultMode(p,'value');editor.setDefault(p,value);
+   expect(p.default?.values).toEqual([value]);
+   editor.name=name;editor.changed();click('.profile-validate');await settled('validate');
+   click('.profile-save');await settled('save');
+   const saved=editor.active?.guid;if(!saved)throw new Error('Profile not saved');
+   expect(editor.inputs).toEqual({});
+   click('.profile-list');await settled('list');editor.open(saved);await settled('reopen');
+   expect(editor.active?.guid).toBe(saved);
+   const reopened=editor.parameters[0];
+   expect(reopened.tableSource).toEqual(source);
+   expect(reopened.default?.values).toEqual([value]);expect(reopened.options).toEqual([]);
+   expect(editor.inputs).toEqual({});
+   return reopened;
+  }
+  async function preview(value:string){
+   selectRuntime(value);click('.profile-preview');await settled('preview');
+   expect(editor.result?.rows).toEqual([[value]]);
+   expect(host.querySelector('.profile-result tbody bdi')?.textContent?.trim()).toBe(value);
+   expect(host.querySelector('.profile-result')?.textContent).not.toMatch(/LabLookupView|LabLookupOptions|LabFkChild|LabFkParent/);
+  }
+  return {fixture,editor,host,settled,click,start,selectRuntime,saveAndOpen,preview};
+ }
+ it('requires the complete relation fixture instead of silently skipping cases',()=>{
+  expect(view?.selected).toBe('105');
+  expect(fk?.cases?.map(c=>c.kind).sort()).toEqual(['composition','query']);
+  expect(fk?.emptyDesignGuid).toBeTruthy();
+ });
+ it('authors a scoped View with a separate display label and previews the saved profile',async()=>{
+  if(!view)throw new Error('Missing View fixture');
+  const {fixture,editor,host,settled,click,start,selectRuntime,saveAndOpen,preview}=setup('query',view.designGuid);
+  try{
+   fixture.componentRef.setInput('viewOptionsEnabled',true);
+   const p=await start();editor.setSource(p,'table');
+   click('.lookup-tables');await settled('catalog sources');
+   editor.chooseLookupTable(p,view.tableSource.tableGuid);await settled('view metadata');
+   expect(editor.lookupSourceKind(p)).toBe('view');
+   expect(editor.lookupState(p)?.fields.find(f=>f.guid===view.tableSource.fieldGuid)?.lookupTypes).toContain('integer');
+   expect(editor.lookupState(p)?.displayFields.some(f=>f.guid===view.tableSource.displayFieldGuid&&f.lookupDisplayAllowed===true)).toBeTrue();
+   editor.chooseLookupField(p,view.tableSource.fieldGuid);editor.chooseDisplayField(p,view.tableSource.displayFieldGuid!);
+   expect(p.tableSource).toEqual(view.tableSource);
+   editor.setLookupSearch(p,view.search);click('.lookup-search-submit');await settled('view options');
+   expect(editor.currentOptions(p)).toEqual([{value:view.selected,label:view.label}]);
+   selectRuntime(view.selected);
+   expect(host.textContent).toContain('نمای اطلاعاتی');
+   const reopened=await saveAndOpen('آزمون مرورگر نمای اطلاعاتی',view.tableSource,view.selected);
+   editor.setLookupSearch(reopened,view.search);click('.lookup-search-submit');await settled('saved view options');
+   expect(editor.currentOptions(reopened)).toEqual([{value:view.selected,label:view.label}]);
+   await preview(view.selected);
+   fixture.componentRef.setInput('viewOptionsEnabled',false);fixture.detectChanges();
+   expect(editor.canLoadOptions(reopened)).toBeFalse();expect(editor.canPreview).toBeFalse();
+   expect(editor.currentOptions(reopened)).toEqual([]);
+   fixture.componentRef.setInput('viewOptionsEnabled',true);fixture.detectChanges();
+   click('.lookup-search-submit');await settled('view capability restored');await preview(view.selected);
+  }finally{fixture.destroy();}
+ },120000);
+ for(const relation of fk?.cases??[]){
+  it('explicitly applies a trusted pinned FK in '+relation.kind+' and executes the saved profile',async()=>{
+   const {fixture,editor,host,settled,click,start,selectRuntime,saveAndOpen,preview}=setup(relation.kind,relation.designGuid);
+   try{
+    const p=await start();
+    expect(host.querySelector('.load-fk-suggestions')).toBeNull();
+    fixture.componentRef.setInput('fkSuggestionsEnabled',true);fixture.detectChanges();
+    click('.load-fk-suggestions');await settled('FK suggestions');
+    expect(editor.fkSuggestions(p)).toEqual([{source:fk.source,sourceLabel:fk.sourceLabel,valueLabel:fk.valueLabel}]);
+    expect(p.valueSource).toBe('free');expect(p.tableSource).toBeUndefined();
+    expect(host.textContent).toContain(fk.sourceLabel);expect(host.textContent).toContain(fk.valueLabel);
+    click('.apply-fk-suggestion');await settled('authorized FK destination metadata');
+    expect(p.valueSource).toBe('table');expect(p.tableSource).toEqual(fk.source);
+    expect(editor.lookupState(p)?.fields.some(f=>f.guid===fk.source.fieldGuid&&f.lookupTypes?.includes('integer'))).toBeTrue();
+    expect(editor.fkSuggestions(p)).toBeUndefined();
+    click('.load-table-options');await settled('scoped FK options');
+    expect(editor.currentOptions(p).map(o=>o.value)).toEqual([relation.selected]);
+    selectRuntime(relation.selected);
+    await saveAndOpen('آزمون مرورگر رابطه '+relation.kind,fk.source,relation.selected);
+    const reopened=editor.parameters[0];
+    expect(host.querySelector('.load-fk-suggestions')).toBeNull();
+    click('.load-table-options');await settled('saved FK options');
+    expect(editor.currentOptions(reopened).map(o=>o.value)).toEqual([relation.selected]);
+    await preview(relation.selected);
+   }finally{fixture.destroy();}
+  },120000);
+ }
+ it('does not invent a suggestion for the newer pinned revision with an untrusted FK',async()=>{
+  if(!fk)throw new Error('Missing FK fixture');
+  const {fixture,editor,host,settled,click,start}=setup('query',fk.emptyDesignGuid);
+  try{
+   fixture.componentRef.setInput('fkSuggestionsEnabled',true);
+   const p=await start();
+   click('.load-fk-suggestions');await settled('empty suggestions');
+   expect(editor.fkSuggestions(p)).toEqual([]);
+   expect(p.valueSource).toBe('free');expect(p.tableSource).toBeUndefined();
+   expect(host.querySelector('.apply-fk-suggestion')).toBeNull();
+   expect(host.textContent).toContain('منبع مرتبط و مجاز یافت نشد');
+  }finally{fixture.destroy();}
+ },90000);
+});

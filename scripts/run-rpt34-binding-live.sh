@@ -54,6 +54,15 @@ if(!Array.isArray(data.scalars)||data.scalars.length!==4||
  s.values.some(v=>typeof v!=='string')||new Set(s.values).size!==s.values.length||!s.values.includes(s.selected)||
  typeof s.search!=='string'||!s.search))
  throw new Error('Invalid extended scalar fixture metadata');
+const table=s=>s&&guid(s.tableGuid)&&guid(s.fieldGuid)&&s.type==='integer';
+const view=data.view,fk=data.foreignKeys;
+if(!view||!guid(view.designGuid)||!table(view.tableSource)||!guid(view.tableSource.displayFieldGuid)||
+ view.tableSource.displayFieldGuid===view.tableSource.fieldGuid||view.selected!=='105'||typeof view.label!=='string'||!view.label||
+ typeof view.search!=='string'||!view.search||!fk||!table(fk.source)||fk.source.displayFieldGuid!=null||
+ !guid(fk.emptyDesignGuid)||typeof fk.sourceLabel!=='string'||!fk.sourceLabel||typeof fk.valueLabel!=='string'||!fk.valueLabel||
+ !Array.isArray(fk.cases)||fk.cases.length!==2||fk.cases.map(c=>c.kind).sort().join(',')!=='composition,query'||
+ fk.cases.some(c=>!guid(c.designGuid)||c.selected!=='1'))
+ throw new Error('Invalid extended View/FK fixture metadata');
 fs.writeFileSync(process.argv[3],'export const bindingFixture='+JSON.stringify(data)+';\n');
 NODE
 npx ng test --configuration=binding-live --watch=false --browsers=ChromeHeadless
