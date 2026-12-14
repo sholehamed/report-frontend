@@ -1,0 +1,7 @@
+# RPT-35F.6 — Angular independent report API client
+Backend #85 (RPT-35F.5) merged at 82ca9ee20d2bba311cdf703e25911d0f23fa5f1a after workflow 49254740257/job 151533429926: 307 passed, zero failed/skipped. All ten independent HTTP operations were exercised against the isolated restricted SQL fixture.
+
+- Add an independent report service using existing Report_BASE_URL, HttpClient, parameter document/input/target and verified column types. All ten operations use POST and exact semantic DTOs. No trusted identity or raw route map is supplied. Optional inputs preserve omitted vs empty vs explicit NULL semantics.
+- Do not use the legacy ParameterProfiles endpoints for independent drafts. No automatic retry of Create, cache, storage or UI activation. Transport errors and unsubscription propagate.
+- Test exact paths, bodies, response shapes, omitted/empty inputs and cancellation via Angular HttpTestingController. Include the spec in mock CI and pin paired real browser workflow to the reviewed backend merge. Existing 118 mock and 15 live journeys retained.
+- Next: backend explicit capability discovery (current Access DTO has no independent-report flag), semantic source selection and draft lifecycle UI, shared parameter designer adapter, saved preview, then new live browser journeys. Static Swagger artifact, full production rollout and process-local draft limitations remain open. No schema or dependency changes.
