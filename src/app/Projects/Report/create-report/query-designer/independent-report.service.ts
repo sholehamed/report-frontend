@@ -4,6 +4,8 @@ import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {CustomQueryVerifiedColumn} from './custom-query-author.service';
 import {ParameterDocument,ParameterInput,ParameterLookupPage,ParameterTarget,QueryLookupInput,QueryLookupInputCatalog,ParameterQueryColumns} from './parameter-profile.service';
 
+import type {IndependentLayoutDocument,IndependentLayoutState} from './independent-layout';
+
 export type IndependentSourceKind='query'|'composition';
 export interface IndependentDatasetReference {
  datasetGuid:string;label:string;sourceKind:IndependentSourceKind;designGuid:string;
@@ -75,6 +77,12 @@ export class IndependentReportService {
  options(reportGuid:string,parameterId:string,page=1,search?:string,inputs?:ParameterInput[]|null){
   return this.http.post<ParameterLookupPage>(this.url+'/Options',
    {reportGuid,parameterId,page,...(search!==undefined?{search}:{}),...(inputs!==undefined?{inputs}:{})});
+ }
+ layoutOpen(reportGuid:string,inputs:ParameterInput[]){
+  return this.http.post<IndependentLayoutState>(this.url+'/Layout/Open',{reportGuid,inputs});
+ }
+ layoutSave(reportGuid:string,expectedRevisionGuid:string|null,document:IndependentLayoutDocument,inputs:ParameterInput[]){
+  return this.http.post<IndependentLayoutState>(this.url+'/Layout/Save',{reportGuid,expectedRevisionGuid,document,inputs});
  }
  preview(reportGuid:string,inputs?:ParameterInput[]|null){
   return this.http.post<IndependentReportPreview>(this.url+'/Preview',{reportGuid,...(inputs!==undefined?{inputs}:{})});
