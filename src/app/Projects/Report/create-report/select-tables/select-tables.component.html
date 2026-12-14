@@ -5,6 +5,7 @@
   <app-dropdown [ValueMode]="true" [Options]="catalogs | dropdownOptions:'guid':'{name}':[{value:'',label:'انتخاب مجموعه'}]" DataIdName="value" OptionName="label" [Data]="catalogId" (DataValueChange)="catalogId=$event; loadSources()" [ReadOnly]="loading||saving" AriaLabel="مجموعه" InputId="catalog" Placeholder="انتخاب مجموعه"/>
   @if(canAuthorQueries){<p-button styleClass="w-full query-editor-open" label="مدیریت کوئری SQL" icon="pi pi-code" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving" (onClick)="openQueryEditor()"/>}
   @if(canComposeQueries){<p-button styleClass="w-full composition-open" label="طراحی گزارش ترکیبی" icon="pi pi-sitemap" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving||locked" (onClick)="openComposition()"/>}
+  @if(canUseIndependentReports){<p-button styleClass="w-full independent-open" label="طراحی گزارش چند مجموعه داده" icon="pi pi-th-large" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving||locked" (onClick)="openIndependent()"/>}
   <label for="source-search">جستجوی منبع</label><input pInputText id="source-search" class="w-full" [(ngModel)]="search" placeholder="عنوان منبع"/>
  </div>
  @if(error){<p class="error" role="alert">{{error}}</p>}
@@ -68,5 +69,11 @@
 @if(compositionOpen){
  <p-dialog header="طراحی گزارش ترکیبی" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(84rem,96vw)'}">
   <app-composition-designer [catalogGuid]="compositionCatalog" [catalogName]="compositionCatalogName" [parametersEnabled]="canManageParameters&&canComposeQueries" [tableOptionsEnabled]="canUseTableOptions&&canComposeQueries" [viewOptionsEnabled]="canUseViewOptions&&canComposeQueries" [fkSuggestionsEnabled]="canUseFkSuggestions&&canComposeQueries" [cascadesEnabled]="canUseParameterCascades&&canComposeQueries" [queryOptionsEnabled]="canUseQueryOptions&&canComposeQueries" [queryInputBindingsEnabled]="canUseQueryInputBindings&&canComposeQueries" (close)="closeComposition()"/>
+ </p-dialog>
+}
+
+@if(independentOpen&&canUseIndependentReports){
+ <p-dialog header="طراحی گزارش چند مجموعه داده" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(76rem,96vw)'}">
+  <app-independent-draft-workspace [catalogGuid]="independentCatalog" [catalogName]="independentCatalogName" [enabled]="canUseIndependentReports&&!locked" [queryEnabled]="canDesignQueries" [compositionEnabled]="canComposeQueries" (close)="closeIndependent()"/>
  </p-dialog>
 }
