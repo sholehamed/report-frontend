@@ -46,7 +46,7 @@ function compareKeys(a:(string|null)[],b:(string|null)[]){
   if(a[i]===b[i])continue;
   if(a[i]===null)return -1;
   if(b[i]===null)return 1;
-  return a[i]!<b[i]!?-1:1;
+  return (a[i] as string)<(b[i] as string)?-1:1;
  }
  return 0;
 }
