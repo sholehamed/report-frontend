@@ -1421,6 +1421,51 @@ describe('RPT-33C1 parameter designer in Chrome',()=>{
   expect(editor.currentOptions(editor.parameters[0])).toEqual([]);
   fixture.destroy();http.verify();
  });
+ it('uses exact lookup compatibility for value, display and cascade fields while preserving old descriptors',()=>{
+  const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  for(const key of ['tableOptionsEnabled','viewOptionsEnabled','cascadesEnabled'])fixture.componentRef.setInput(key,true);
+  fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');fixture.detectChanges(false);
+  const types=['integer','decimal','date','datetime','identifier','boolean','text'] as const;
+  const typed:ParameterTarget[]=types.map((type,i)=>({...targets[0],type,label:type,binding:{...targets[0].binding,sqlParameter:'@p'+i}}));
+  http.expectOne(url+'/Targets').flush({designKind:'query',designGuid:'design',targets:typed,metadataVerified:false});
+  typed.forEach(t=>editor.add(t));
+  editor.loadLookupTables();const designer=base+'/Report/Report/Designer';
+  http.expectOne(designer+'/Sources/catalog').flush([{guid:'t',name:'منبع'},{guid:'v',name:'نما'}]);
+  const field=(guid:string,fieldType:string,lookupTypes:unknown,lookupDisplayAllowed:unknown,available=true)=>({guid,name:guid,fieldType,available,nullable:true,lookupTypes,lookupDisplayAllowed});
+  const fields=[
+   field('integer','number',['integer'],false),field('decimal','number',['decimal'],false),
+   field('date','date',['date'],false),field('datetime','date',['datetime'],false),
+   field('identifier','identifier',['identifier'],false),field('boolean','boolean',['boolean'],false),
+   field('text','text',['text'],true),field('fixed','text',[],true),field('wide','number',[],false),
+   field('long','text',[],false),field('denied','text',['text'],true,false),
+   field('bad','number',['integer','unknown'],false),field('duplicate','number',['integer','integer'],false),
+   field('null','number',null,null),{guid:'partial',name:'partial',fieldType:'number',available:true,nullable:true,lookupTypes:['integer']}];
+  for(const p of editor.parameters){
+   editor.setSource(p,'table');editor.chooseLookupTable(p,'t');
+   http.expectOne(designer+'/SourceDescriptor/t').flush({contractVersion:1,guid:'t',kind:'table',name:'منبع',fields});
+   expect(editor.lookupState(p)?.fields.map(f=>f.guid)).withContext(p.type).toEqual([p.type]);
+   expect(editor.lookupState(p)?.displayFields.map(f=>f.guid)).toEqual(['text','fixed']);
+   editor.chooseLookupField(p,'wide');expect(p.tableSource).toBeUndefined();
+   editor.chooseLookupField(p,p.type);expect(p.tableSource?.fieldGuid).toBe(p.type);
+  }
+  const [integer,decimal,date,datetime,identifier,boolean,text]=editor.parameters;
+  expect(editor.matchChoices(integer,decimal.id).map(f=>f.guid)).toEqual(['decimal']);
+  expect(editor.matchChoices(integer,datetime.id).map(f=>f.guid)).toEqual(['datetime']);
+  expect(editor.matchChoices(integer,date.id).map(f=>f.guid)).toEqual(['date']);
+  expect(editor.matchChoices(integer,identifier.id).map(f=>f.guid)).toEqual(['identifier']);
+  expect(editor.matchChoices(integer,boolean.id).map(f=>f.guid)).toEqual(['boolean']);
+  expect(editor.matchChoices(integer,text.id).map(f=>f.guid)).toEqual(['text']);
+  editor.chooseDisplayField(integer,'long');expect(integer.tableSource?.displayFieldGuid).toBeUndefined();
+  editor.chooseDisplayField(integer,'fixed');expect(integer.tableSource?.displayFieldGuid).toBe('fixed');
+  editor.chooseLookupTable(integer,'v');
+  http.expectOne(designer+'/SourceDescriptor/v').flush({contractVersion:1,guid:'v',kind:'view',name:'نما',fields});
+  expect(editor.lookupState(integer)?.fields.map(f=>f.guid)).toEqual(['integer']);
+  editor.chooseLookupTable(integer,'t');
+  http.expectOne(designer+'/SourceDescriptor/t').flush({contractVersion:1,guid:'t',kind:'table',name:'منبع',fields:[
+   {guid:'legacy',name:'عدد',fieldType:'number',available:true,nullable:false}]});
+  expect(editor.lookupState(integer)?.fields.map(f=>f.guid)).toEqual(['legacy']);
+  fixture.destroy();http.verify();
+ });
  it('applies a verified FK suggestion only explicitly and retains the draft on denied destination',()=>{
   const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
   fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');
@@ -1452,7 +1497,7 @@ describe('RPT-33C1 parameter designer in Chrome',()=>{
    {guid:'id',name:'شناسه',fieldType:'number',available:true,nullable:false},
    {guid:'title',name:'عنوان',fieldType:'text',available:true,nullable:false},
    {guid:'denied',name:'غیرمجاز',fieldType:'text',available:false,nullable:false}]};
-  http.expectOne(designer+'/SourceDescriptor/parent').flush({...descriptor,fields:[]});
+  http.expectOne(designer+'/SourceDescriptor/parent').flush({...descriptor,fields:[{...descriptor.fields[0],lookupTypes:[],lookupDisplayAllowed:false}]});
   expect(p.valueSource).toBe('free');expect(p.tableSource).toBeUndefined();
   editor.applyFkSuggestion(p,suggestion);
   http.expectOne(designer+'/Sources/catalog').flush([{guid:'parent',name:'پروژه‌ها'}]);
