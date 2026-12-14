@@ -12,7 +12,7 @@ import {DesignerSourcesService} from './designer-sources.service';
 import {CustomQueryAuthorService,CustomQueryDraftPage} from '../query-designer/custom-query-author.service';
 import {SelectTablesComponent} from './select-tables.component';
 import {ParameterDesignerComponent} from '../query-designer/parameter-designer.component';
-import {ParameterTarget,ParameterProfileService,QueryLookupInput} from '../query-designer/parameter-profile.service';
+import {ParameterDefinition,ParameterTarget,ParameterProfileService,QueryLookupInput} from '../query-designer/parameter-profile.service';
 import {ProfileScalarInputComponent,selectedIsoDate} from '../query-designer/profile-scalar-input.component';
 import {DateAdapter,MAT_DATE_FORMATS} from '@angular/material/core';
 import {MaterialPersianDateAdapter,PERSIAN_DATE_FORMATS} from '../../../../../tools/material.persian-date.adapter';
