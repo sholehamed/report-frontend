@@ -4,7 +4,7 @@ import {provideHttpClient} from '@angular/common/http';
 import {provideNoopAnimations} from '@angular/platform-browser/animations';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 import type {IndependentDatasetPreview} from './independent-report.service';
-import {compileTable,createTable,groupHeaders,splitHeader,moveHeader,renameHeader,addColumn,removeColumn,updateColumn,ReportTableLayout} from './report-table-layout';
+import {compileTable,createTable,groupHeaders,splitHeader,moveHeader,renameHeader,addColumn,removeColumn,updateColumn,ReportTableLayout,moveHeaderTo,clampColumnWidth} from './report-table-layout';
 
 import {compileFooter,createFooter,appendFooterRow,removeFooterRow,updateFooterCell,mergeFooterCells,splitFooterCell,setFooterScope} from './report-table-footer';
 
@@ -185,5 +185,97 @@ describe('RPT-36C.2 actual footer editor',()=>{
   expect(host.querySelector<HTMLButtonElement>('.table-remove-column')?.disabled).toBeFalse();
   click('.footer-create');fixture.componentRef.setInput('dataset',{...d,label:'جدید'});fixture.detectChanges();
   expect(component.footerDesign).toBeNull();expect(host.querySelector('tfoot')).toBeNull();
+ });
+});
+
+
+describe('RPT-36C.3 pointer interaction contracts',()=>{
+ it('moves complete sibling subtrees without changing their identities or field bindings',()=>{
+  const d=dataset(),t=createTable(d),h=t.headers;
+  const grouped=groupHeaders(t,d,[h[0].headerGuid,h[1].headerGuid],'گروه');
+  const g=grouped.headers[0];
+  const moved=moveHeaderTo(grouped,d,g.headerGuid,h[3].headerGuid,'after');
+  expect(moved.columns.map(c=>c.field.ordinal)).toEqual([3,4,1,2]);
+  expect(moved.headers[2]).toEqual(g);
+  expect(moved.columns.map(c=>c.columnGuid)).toEqual([t.columns[2].columnGuid,t.columns[3].columnGuid,t.columns[0].columnGuid,t.columns[1].columnGuid]);
+  const nested=moveHeaderTo(moved,d,h[1].headerGuid,h[0].headerGuid,'before');
+  expect(nested.columns.map(c=>c.field.ordinal)).toEqual([3,4,2,1]);
+  assertTiled(nested,d);
+  expect(grouped.columns.map(c=>c.field.ordinal)).toEqual([1,2,3,4]);
+  expect(()=>moveHeaderTo(grouped,d,h[0].headerGuid,h[2].headerGuid,'after')).toThrow();
+  expect(()=>moveHeaderTo(grouped,d,g.headerGuid,h[0].headerGuid,'before')).toThrow();
+  expect(()=>moveHeaderTo(grouped,d,g.headerGuid,g.headerGuid,'before')).toThrow();
+ });
+ it('clamps fractional and extreme pointer widths and rejects nonfinite inputs',()=>{
+  expect(clampColumnWidth(23)).toBe(24);expect(clampColumnWidth(1201)).toBe(1200);
+  expect(clampColumnWidth(120.7)).toBe(121);
+  expect(()=>clampColumnWidth(NaN)).toThrow();expect(()=>clampColumnWidth(Infinity)).toThrow();
+ });
+});
+describe('RPT-36C.3 actual table pointer controls',()=>{
+ function setup(){
+  TestBed.configureTestingModule({imports:[ReportTableDesignerComponent],providers:[provideHttpClient(),provideNoopAnimations()]});
+  const fixture=TestBed.createComponent(ReportTableDesignerComponent);
+  fixture.componentRef.setInput('dataset',dataset());fixture.detectChanges();
+  const host=fixture.nativeElement as HTMLElement;
+  host.querySelector<HTMLButtonElement>('.open-table-designer')!.click();fixture.detectChanges();
+  return {fixture,host,component:fixture.componentInstance};
+ }
+ it('reorders via RTL native drag events, rejects foreign drags and preserves footer geometry',()=>{
+  const {fixture,host,component}=setup();
+  const buttons=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('.header-select'));
+  const target=buttons()[2].closest('th')!;
+  spyOn(target,'getBoundingClientRect').and.returnValue(new DOMRect(100,0,120,40));
+  const transfer=new DataTransfer();
+  function fire(el:HTMLElement,type:string,x:number,dt=transfer){
+   const event=new DragEvent(type,{bubbles:true,cancelable:true,clientX:x,dataTransfer:dt});
+   el.dispatchEvent(event);fixture.detectChanges();return event;
+  }
+  expect(fire(target,'dragover',110).defaultPrevented).toBeFalse();
+  fire(buttons()[0],'dragstart',200);
+  expect(fire(target,'dragover',110).defaultPrevented).toBeTrue();
+  expect(target.classList.contains('drop-after')).toBeTrue();
+  fire(target,'drop',110);
+  expect(component.layout?.columns.map(c=>c.field.ordinal)).toEqual([2,3,1,4]);
+  expect(component.dropTarget).toBeNull();
+  const before=component.layout;
+  component.addFooter();fixture.detectChanges();
+  expect(buttons()[0].draggable).toBeFalse();
+  fire(buttons()[0],'dragstart',200);fire(target,'drop',210);
+  expect(component.layout).toBe(before);
+  expect(component.footerDesign?.footer.rows[0].cells.length).toBe(4);
+ });
+ it('previews RTL pointer resize, commits on release, cancels and supports keyboard with footer intact',()=>{
+  const {fixture,host,component}=setup();
+  component.addFooter();fixture.detectChanges();
+  const handle=host.querySelector<HTMLButtonElement>('.column-resize-handle')!;
+  // Synthetic DOM events have no active hardware pointer. Stub only native capture.
+  spyOn(handle,'setPointerCapture');spyOn(handle,'hasPointerCapture').and.returnValue(true);spyOn(handle,'releasePointerCapture');
+  const pointer=(type:string,x:number,pointerId=7)=>{
+   handle.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,button:0,isPrimary:true,pointerId,clientX:x,pointerType:'mouse'}));
+   fixture.detectChanges();
+  };
+  pointer('pointerdown',300);pointer('pointermove',250);
+  expect(component.layout?.columns[0].width).toBe(120);
+  expect(handle.getAttribute('aria-valuenow')).toBe('170');
+  expect(host.querySelector('col')?.style.width).toBe('170px');
+  pointer('pointermove',100,8);expect(handle.getAttribute('aria-valuenow')).toBe('170');
+  pointer('pointerup',250);expect(component.layout?.columns[0].width).toBe(170);
+  expect(component.footerDesign?.footer.rows[0].cells.length).toBe(4);
+  pointer('pointerdown',300);pointer('pointermove',-2000);
+  expect(handle.getAttribute('aria-valuenow')).toBe('1200');
+  pointer('pointercancel',-2000);expect(handle.getAttribute('aria-valuenow')).toBe('170');
+  pointer('pointerdown',300);pointer('pointermove',500);
+  expect(handle.getAttribute('aria-valuenow')).toBe('24');
+  handle.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));fixture.detectChanges();
+  expect(handle.getAttribute('aria-valuenow')).toBe('170');
+  handle.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft',shiftKey:true,bubbles:true,cancelable:true}));fixture.detectChanges();
+  expect(component.layout?.columns[0].width).toBe(171);
+  handle.dispatchEvent(new KeyboardEvent('keydown',{key:'Home',bubbles:true,cancelable:true}));fixture.detectChanges();
+  expect(component.layout?.columns[0].width).toBe(24);
+  pointer('pointerdown',300);pointer('pointermove',200);
+  fixture.componentRef.setInput('dataset',{...dataset(),label:'جدید'});fixture.detectChanges();
+  expect(component.layout).toBeUndefined();expect(component.footerDesign).toBeNull();
+  expect(host.querySelector('.column-resize-handle')).toBeNull();
  });
 });
