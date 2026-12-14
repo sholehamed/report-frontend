@@ -2,7 +2,7 @@ import {Injectable,Inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {CustomQueryVerifiedColumn} from './custom-query-author.service';
-import {ParameterDocument,ParameterInput,ParameterLookupPage,ParameterTarget} from './parameter-profile.service';
+import {ParameterDocument,ParameterInput,ParameterLookupPage,ParameterTarget,QueryLookupInput,QueryLookupInputCatalog,ParameterQueryColumns} from './parameter-profile.service';
 
 export type IndependentSourceKind='query'|'composition';
 export interface IndependentDatasetReference {
@@ -52,6 +52,15 @@ export class IndependentReportService {
  draftOptions(draftGuid:string,document:ParameterDocument,parameterId:string,page=1,search?:string,inputs?:ParameterInput[]|null){
   return this.http.post<ParameterLookupPage>(this.url+'/Draft/Options',
    {draftGuid,document,parameterId,page,...(search!==undefined?{search}:{}),...(inputs!==undefined?{inputs}:{})});
+ }
+ querySourceInputs(draftGuid:string,queryGuid:string,revisionGuid:string){
+  return this.http.post<QueryLookupInputCatalog>(this.url+'/Draft/QuerySourceInputs',{draftGuid,queryGuid,revisionGuid});
+ }
+ querySourceColumns(draftGuid:string,queryGuid:string,revisionGuid:string){
+  return this.http.post<ParameterQueryColumns>(this.url+'/Draft/QuerySourceColumns',{draftGuid,queryGuid,revisionGuid});
+ }
+ boundQuerySourceColumns(draftGuid:string,queryGuid:string,revisionGuid:string,sampleInputs:QueryLookupInput[]){
+  return this.http.post<ParameterQueryColumns>(this.url+'/Draft/BoundQuerySourceColumns',{draftGuid,queryGuid,revisionGuid,sampleInputs});
  }
  create(draftGuid:string,name:string,document:ParameterDocument,sampleInputs?:ParameterInput[]|null){
   return this.http.post<IndependentSaved>(this.url+'/Create',
