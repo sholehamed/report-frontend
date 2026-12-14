@@ -269,6 +269,18 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(requests.some(r=>r.route.endsWith('/IndependentReports/Layout/Preview')&&r.status===400)).toBeTrue();
    setRole('101');click('.profile-layout-preview');await settled('authorized layout recovery');
    expect(e.renderedLayout?.revisionGuid).toBe(revision);
+   const right=e.parameters.find(p=>p.id===layout.rightParameterId);
+   const shared=e.parameters.find(p=>p.id===layout.sharedParameterId);
+   if(!right||!shared)throw new Error('Missing layout runtime parameters');
+   e.setRuntimeMode(right,'value');e.setRuntime(right,layout.alternateRight);
+   expect(e.renderedLayout).toBeNull();
+   click('.profile-layout-preview');await settled('changed layout parameters');
+   expect(e.renderedLayout?.revisionGuid).toBe(revision);
+   expect(e.independentResult?.datasets[1].rows.every(row=>row[1]===layout.decimalValue)).toBeTrue();
+   e.setRuntimeMode(shared,'value');e.setRuntime(shared,layout.emptyShared);
+   click('.profile-layout-preview');await settled('empty layout result');
+   expect(e.independentResult?.datasets.map(d=>d.rows.length)).toEqual([0,0]);
+   expect(e.renderedLayout?.tables.map(t=>t.cells.map(c=>c.value))).toEqual([[null,'0'],[null,'0']]);
    for(const suffix of ['Layout/Open','Layout/Save','Layout/Preview'])
     expect(requests.some(r=>r.route.endsWith('/IndependentReports/'+suffix))).withContext(suffix).toBeTrue();
    assertIsolatedRoutes();
