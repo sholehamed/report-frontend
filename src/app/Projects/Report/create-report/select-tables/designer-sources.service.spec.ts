@@ -1887,4 +1887,109 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
   expect(editor.canValidate).toBeFalse();expect(editor.currentOptions(p)).toEqual([]);expect(editor.inputs[p.id]).toBeUndefined();
   editor.loadOptions(p);http.expectNone(()=>true);fixture.destroy();
  });
+
+ it('authors an independent root query lookup with scoped metadata and discards stale metadata after capability loss',()=>{
+  const {fixture,c,http}=setup();
+  fixture.componentRef.setInput('queryOptionsEnabled',true);
+  c.datasets=[{datasetGuid:id(11),designGuid:design,label:'مجموعه اول',sourceKind:'query'}];
+  const expected=response(c);
+  expected.targets=[{datasetGuid:id(11),target:{binding:{datasetGuid:id(11),kind:'sql',revisionGuid:revision,sqlParameter:'@min'},
+   label:'حداقل',sourceLabel:'منبع',type:'integer',cardinality:'single',operator:'sql',required:true,system:false}}];
+  c.draft=expected;c.openParameters();fixture.detectChanges(false);
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  editor.add(editor.userTargets[0]);const p=editor.parameters[0];
+  expect(editor.sources(p).map(x=>x.value)).toEqual(['free','manual']);
+  editor.loadQueries();http.expectNone(()=>true);
+  fixture.componentRef.setInput('independentLookupsEnabled',true);fixture.detectChanges(false);
+  editor.setSource(p,'query');
+  const item=queryItem(revision,2),metadata={queryGuid:query,revisionGuid:revision,metadataVerified:true,executionAllowed:false,columns:[
+   {ordinal:1,label:'شناسه',sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:false},
+   {ordinal:2,label:'عنوان',sqlType:231,sqlTypeName:'nvarchar',maxLength:100,precision:0,scale:0,nullable:false}]};
+  const choose=()=>{
+   editor.loadQueries();http.expectOne(r=>r.url===root+'/CustomQueries/Catalog/'+catalog).flush({page:1,hasMore:false,items:[item]});
+   editor.chooseQuery(p,query);http.expectOne(r=>r.url===root+'/CustomQueries/'+query+'/History').flush({page:1,hasMore:false,items:[item]});
+   editor.chooseRevision(p,revision);
+   const request=http.expectOne(root+'/IndependentReports/Draft/QuerySourceColumns');
+   expect(request.request.body).toEqual({draftGuid:draftId,queryGuid:query,revisionGuid:revision});
+   return request;
+  };
+  const stale=choose();
+  fixture.componentRef.setInput('independentLookupsEnabled',false);fixture.detectChanges(false);
+  fixture.componentRef.setInput('independentLookupsEnabled',true);fixture.detectChanges(false);
+  stale.flush(metadata);
+  expect(editor.queryValueChoices(p)).toEqual([]);expect(p.querySource).toBeUndefined();
+  choose().flush(metadata);editor.chooseQueryValue(p,1);editor.chooseQueryDisplay(p,2);
+  expect(p.querySource).toEqual({queryGuid:query,revisionGuid:revision,valueOrdinal:1,type:'integer',displayOrdinal:2});
+  editor.setLookupSearch(p,' نهایی ');editor.loadOptions(p,2);
+  const options=http.expectOne(root+'/IndependentReports/Draft/Options');
+  expect(options.request.body).toEqual({draftGuid:draftId,document:{contractVersion:1,parameters:editor.parameters},
+   parameterId:p.id,inputs:[],page:2,search:'نهایی'});
+  options.flush({page:2,hasMore:false,options:[{value:'105',label:'پروژه نهایی'}]});
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,'105');
+  expect(editor.canValidate).toBeTrue();
+  fixture.componentRef.setInput('queryOptionsEnabled',false);fixture.detectChanges(false);
+  expect(editor.canValidate).toBeFalse();expect(editor.currentOptions(p)).toEqual([]);expect(p.querySource).toBeUndefined();
+  editor.loadOptions(p);http.expectNone(()=>true);fixture.destroy();
+ });
+ it('authors bound independent query metadata with typed samples and sends only ancestor runtime values to draft options',()=>{
+  const {fixture,c,http}=setup();
+  for(const key of ['independentLookupsEnabled','queryOptionsEnabled','queryInputBindingsEnabled'])fixture.componentRef.setInput(key,true);
+  c.datasets=[
+   {datasetGuid:id(11),designGuid:design,label:'مجموعه اول',sourceKind:'query'},
+   {datasetGuid:id(12),designGuid:design,label:'مجموعه دوم',sourceKind:'query'}
+  ];
+  const expected=response(c);
+  function target(datasetGuid:string,sqlParameter:string,label:string):ParameterTarget{
+   return {binding:{datasetGuid,kind:'sql',revisionGuid:revision,sqlParameter},label,sourceLabel:'منبع',
+    type:'integer',cardinality:'single',operator:'sql',required:true,system:false};
+  }
+  expected.targets=[
+   {datasetGuid:id(11),target:target(id(11),'@region','منطقه')},
+   {datasetGuid:id(11),target:target(id(11),'@area','ناحیه')},
+   {datasetGuid:id(12),target:target(id(12),'@area','ناحیه')},
+   {datasetGuid:id(12),target:target(id(12),'@other','سایر')}
+  ];
+  c.draft=expected;c.openParameters();fixture.detectChanges(false);
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  editor.add(editor.userTargets[0]);editor.add(editor.userTargets[1]);editor.add(editor.userTargets[3]);
+  const [parent,child,other]=editor.parameters;editor.toggleBinding(child,editor.userTargets[2],true);
+  editor.setSource(child,'query');
+  const item=queryItem(revision,2);
+  editor.loadQueries();http.expectOne(r=>r.url===root+'/CustomQueries/Catalog/'+catalog).flush({page:1,hasMore:false,items:[item]});
+  editor.chooseQuery(child,query);http.expectOne(r=>r.url===root+'/CustomQueries/'+query+'/History').flush({page:1,hasMore:false,items:[item]});
+  editor.chooseRevision(child,revision);
+  const declarations=http.expectOne(root+'/IndependentReports/Draft/QuerySourceInputs');
+  expect(declarations.request.body).toEqual({draftGuid:draftId,queryGuid:query,revisionGuid:revision});
+  declarations.flush({queryGuid:query,revisionGuid:revision,inputs:[{name:'@parent',label:'والد',type:'integer',required:true}],metadataVerified:false,executionAllowed:false});
+  editor.chooseQueryParent(child,'@parent',parent.id);editor.setQuerySample(child,'@parent','1');
+  expect(editor.canInspectBoundQuery(child)).toBeTrue();editor.inspectBoundQuery(child);
+  const metadata=http.expectOne(root+'/IndependentReports/Draft/BoundQuerySourceColumns');
+  expect(metadata.request.body).toEqual({draftGuid:draftId,queryGuid:query,revisionGuid:revision,sampleInputs:[{name:'@parent',type:'integer',value:'1'}]});
+  const columns=[{ordinal:1,label:'شناسه',sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:false},
+   {ordinal:2,label:'عنوان',sqlType:231,sqlTypeName:'nvarchar',maxLength:100,precision:0,scale:0,nullable:false}];
+  metadata.flush({queryGuid:query,revisionGuid:revision,columns,metadataVerified:true,executionAllowed:false});
+  editor.chooseQueryValue(child,1);editor.chooseQueryDisplay(child,2);
+  expect(child.bindings.length).toBe(2);expect(child.queryBindings).toEqual([{parentParameterId:parent.id,sqlParameter:'@parent'}]);
+  editor.setRuntimeMode(parent,'value');editor.setRuntime(parent,'7');
+  editor.setRuntimeMode(other,'value');editor.setRuntime(other,'99');
+  editor.loadOptions(child);
+  const options=http.expectOne(root+'/IndependentReports/Draft/Options');
+  expect(options.request.body.inputs).toEqual([{parameterId:parent.id,value:{mode:'value',values:['7']}}]);
+  expect(options.request.body.draftGuid).toBe(draftId);expect(options.request.body.parameterId).toBe(child.id);
+  expect(JSON.stringify(options.request.body.document)).not.toContain('samples');
+  options.flush({page:1,hasMore:false,options:[{value:'5',label:'ناحیه'}]});
+  editor.setRuntimeMode(child,'value');editor.setRuntime(child,'5');
+  editor.name='گزارش وابسته';editor.validate();
+  const valid=http.expectOne(root+'/IndependentReports/Draft/Validate');
+  expect(valid.request.body.document.parameters.find((p:ParameterDefinition)=>p.id===child.id).queryBindings).toEqual(child.queryBindings);
+  expect(JSON.stringify(valid.request.body.document)).not.toContain('samples');
+  valid.flush({schemas:c.datasets.map(d=>({datasetGuid:d.datasetGuid,columns:[columns[0]]})),metadataVerified:true,executionAllowed:false});
+  expect(editor.canSave).toBeTrue();
+  editor.setRuntime(parent,'2');expect(editor.inputs[child.id]).toBeUndefined();expect(editor.currentOptions(child)).toEqual([]);
+  expect(editor.canSave).toBeFalse();
+  fixture.componentRef.setInput('queryInputBindingsEnabled',false);fixture.detectChanges(false);
+  expect(child.querySource).toBeUndefined();expect(child.queryBindings).toBeUndefined();
+  expect(editor.canValidate).toBeFalse();editor.loadOptions(child);http.expectNone(r=>r.url.includes('/ParameterProfiles')||r.url.includes('/IndependentReports/'));
+  fixture.destroy();
+ });
 });
