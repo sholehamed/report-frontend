@@ -1,5 +1,8 @@
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
+import {By} from '@angular/platform-browser';
+import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
+import type {ParameterTableSource,ParameterQuerySource} from './parameter-profile.service';
 import {provideHttpClient,withInterceptors,HttpInterceptorFn} from '@angular/common/http';
 import {provideNoopAnimations} from '@angular/platform-browser/animations';
 import {DateAdapter,MAT_DATE_FORMATS} from '@angular/material/core';
@@ -82,4 +85,135 @@ describe('RPT-34E.4E actual Angular / HTTP / SQL binding',()=>{
    expect(host.querySelector('.profile-result')?.textContent).not.toContain('LabLookupOptions');
   }finally{fixture.destroy();}
  },180000);
+});
+
+interface ScalarCase{
+ type:'boolean'|'decimal'|'datetime'|'text';
+ designGuid:string;
+ tableSource:ParameterTableSource;
+ querySource:ParameterQuerySource;
+ values:string[];
+ selected:string;
+ search:string;
+}
+describe('RPT-34M.2 exact scalar lookup through real Angular / HTTP / SQL',()=>{
+ const scalars=data.scalars as ScalarCase[];
+ // Never silently pass a run in which the extended fixture was not provisioned.
+ it('has all four isolated scalar cases',()=>{
+  expect(scalars.map(s=>s.type).sort()).toEqual(['boolean','datetime','decimal','text']);
+ });
+ for(const scalar of scalars){
+  for(const source of ['table','query'] as const){
+   it('authors, saves, reopens and previews '+scalar.type+' using '+source,async()=>{
+    const {baseUrl,catalogGuid}=data;
+    if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(baseUrl))throw new Error('Missing isolated scalar fixture');
+    const auth:HttpInterceptorFn=(req,next)=>next(req.url.startsWith(baseUrl+'/')
+     ?req.clone({setHeaders:{Authorization:'Bearer report-local-demo:demo-admin',UserRole:'101'}}):req);
+    TestBed.configureTestingModule({imports:[ParameterDesignerComponent],providers:[
+     provideHttpClient(withInterceptors([auth])),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:baseUrl},
+     {provide:DateAdapter,useClass:MaterialPersianDateAdapter},{provide:MAT_DATE_FORMATS,useValue:PERSIAN_DATE_FORMATS}]});
+    const fixture=TestBed.createComponent(ParameterDesignerComponent),editor=fixture.componentInstance,host=fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('designGuid',scalar.designGuid);fixture.componentRef.setInput('catalogGuid',catalogGuid);
+    fixture.componentRef.setInput('tableOptionsEnabled',true);fixture.componentRef.setInput('queryOptionsEnabled',true);
+    fixture.componentRef.setInput('queryInputBindingsEnabled',true);
+    async function settled(description:string){
+     const deadline=performance.now()+35000;
+     do{
+      fixture.detectChanges();
+      if(editor.error)throw new Error(description+': '+editor.error);
+      if(!editor.busy)return;
+      await new Promise<void>(resolve=>setTimeout(resolve,30));
+     }while(performance.now()<deadline);
+     throw new Error('Timed out: '+description);
+    }
+    const click=(selector:string)=>{
+     fixture.detectChanges();
+     const button=host.querySelector<HTMLButtonElement>(selector);
+     if(!button||button.disabled)throw new Error('Missing or disabled '+selector);
+     button.click();
+    };
+    const dropdownValue=(scope:string,value:string)=>{
+     fixture.detectChanges();
+     const node=fixture.debugElement.query(By.css(scope));
+     const dropdown=node?.query(By.directive(DropdownComponent))?.componentInstance as DropdownComponent|undefined;
+     if(!dropdown||dropdown.ReadOnly||!dropdown.Options.some(o=>Object.is(o[dropdown.DataIdName],value)))
+      throw new Error('Missing enabled exact dropdown option '+value);
+     // Exercise the real controlled dropdown and its output chain, not a coerced input value.
+     dropdown.valueChanged(value);
+     fixture.detectChanges();
+    };
+    function assertOptions(p:typeof editor.parameters[number]){
+     expect(editor.currentOptions(p).map(o=>o.value).sort()).toEqual([...scalar.values].sort());
+     if(scalar.type==='datetime'){
+      const option=editor.currentOptions(p).find(o=>o.value===scalar.selected);
+      expect(option?.label).toBe('1405/01/01 23:59:59.1234567');
+     }
+    }
+    try{
+     fixture.detectChanges();await settled('targets');
+     expect(editor.userTargets.length).toBe(1);expect(editor.userTargets[0].type).toBe(scalar.type);
+     click('.add-parameter');const p=editor.parameters[0];
+     editor.setSource(p,source);
+     if(source==='table'){
+      click('.lookup-tables');await settled('catalog sources');
+      editor.chooseLookupTable(p,scalar.tableSource.tableGuid);await settled('table metadata');
+      const field=editor.lookupState(p)?.fields.find(f=>f.guid===scalar.tableSource.fieldGuid);
+      expect(field?.lookupTypes).toContain(scalar.type);
+      expect(editor.lookupState(p)?.fields.every(f=>f.lookupTypes?.includes(scalar.type))).toBeTrue();
+      editor.chooseLookupField(p,scalar.tableSource.fieldGuid);
+      expect(p.tableSource?.fieldGuid).toBe(scalar.tableSource.fieldGuid);
+     }else{
+      editor.loadQueries();await settled('query catalog');
+      for(let page=2;!editor.queryItems.some(q=>q.queryGuid===scalar.querySource.queryGuid)&&editor.queryMore&&page<=20;page++){
+       editor.loadQueries(page);await settled('query catalog page');
+      }
+      editor.chooseQuery(p,scalar.querySource.queryGuid);await settled('query history');
+      editor.chooseRevision(p,scalar.querySource.revisionGuid);await settled('query metadata');
+      expect(editor.queryState(p)?.declarations).toEqual([]);
+      expect(editor.queryValueChoices(p).map(c=>c.ordinal)).toContain(scalar.querySource.valueOrdinal);
+      if(scalar.type!=='text')expect(editor.queryValueChoices(p).map(c=>c.ordinal)).toEqual([1]);
+      else expect(editor.queryValueChoices(p).map(c=>c.ordinal)).toEqual([1,2]);
+      editor.chooseQueryValue(p,scalar.querySource.valueOrdinal);
+      expect(p.querySource?.revisionGuid).toBe(scalar.querySource.revisionGuid);
+     }
+     click('.load-table-options');await settled('all options');assertOptions(p);
+     editor.setRuntimeMode(p,'value');
+     if(scalar.type==='text'){
+      dropdownValue('.runtime-row app-profile-scalar-input','Alpha ');
+      expect(editor.inputs[p.id]?.value).toBe('Alpha ');
+      dropdownValue('.runtime-row app-profile-scalar-input','alpha');
+      expect(editor.inputs[p.id]?.value).toBe('alpha');
+     }
+     editor.setLookupSearch(p,scalar.search);
+     click('.lookup-search-submit');await settled('literal search');
+     expect(editor.currentOptions(p).map(o=>o.value)).toEqual([scalar.selected]);
+     dropdownValue('.runtime-row app-profile-scalar-input',scalar.selected);
+     expect(editor.inputs[p.id]?.value).toBe(scalar.selected);
+     editor.setDefaultMode(p,'value');editor.setDefault(p,scalar.selected);
+     editor.name='آزمون مرورگر '+scalar.type+' '+source;editor.changed();
+     click('.profile-validate');await settled('validate');
+     click('.profile-save');await settled('save');
+     const saved=editor.active?.guid;if(!saved)throw new Error('Scalar profile was not saved');
+     expect(editor.parameters[0].default?.values).toEqual([scalar.selected]);
+     expect(editor.parameters[0].options).toEqual([]);
+     expect(editor.inputs).toEqual({});
+     click('.profile-list');await settled('profile list');
+     editor.open(saved);await settled('reopen');
+     const reopened=editor.parameters[0];
+     expect(editor.active?.guid).toBe(saved);
+     expect(reopened.default?.values).toEqual([scalar.selected]);
+     expect(reopened.valueSource).toBe(source);
+     expect(editor.inputs).toEqual({});
+     click('.load-table-options');await settled('saved options');assertOptions(reopened);
+     editor.setRuntimeMode(reopened,'value');
+     dropdownValue('.runtime-row app-profile-scalar-input',scalar.selected);
+     expect(editor.inputs[reopened.id]?.value).toBe(scalar.selected);
+     click('.profile-preview');await settled('preview');
+     expect(editor.result?.rows).toEqual([[scalar.selected]]);
+     expect(host.querySelector('.profile-result tbody bdi')?.textContent?.trim()).toBe(scalar.selected);
+     expect(host.querySelector('.profile-result')?.textContent).not.toContain('LabLookupOptions');
+    }finally{fixture.destroy();}
+   },120000);
+  }
+ }
 });
