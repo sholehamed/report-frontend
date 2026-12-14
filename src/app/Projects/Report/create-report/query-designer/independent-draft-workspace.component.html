@@ -1,3 +1,6 @@
+@if(parameterOpen&&draft){
+ <app-parameter-designer designKind="query" [designGuid]="draft.draftGuid" [designName]="catalogName" [catalogGuid]="catalogGuid" [independentDraft]="draft" (independentSaveStarted)="markSaveStarted()" (independentSaved)="acceptSaved($event)" (close)="closeParameters()"/>
+}@else{
 <div class="independent-workspace" dir="rtl">
  <header class="workspace-header"><div><h2>گزارش چند مجموعه داده</h2><small>{{catalogName}} · هر مجموعه خروجی مستقل دارد.</small></div>
  <div class="actions">@if(busy){<button pButton type="button" severity="secondary" (click)="cancel()">لغو درخواست</button>}<button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="requestClose()">بستن</button></div></header>
@@ -6,6 +9,7 @@
  @if(confirmClose){<div class="confirm" role="alert">از انتخاب‌ها و پیش‌نویس فعلی صرف‌نظر می‌کنید؟
   <div class="actions"><button pButton type="button" severity="danger" [disabled]="busy" (click)="confirmExit()">صرف‌نظر و خروج</button><button type="button" [disabled]="busy" (click)="confirmClose=false">ادامه طراحی</button>
   @if(draft&&error){<button type="button" [disabled]="busy" (click)="exitWithoutDiscard()">خروج بدون لغو پیش‌نویس</button>}</div></div>}
+ @if(savedReport;as saved){<p-panel header="گزارش ذخیره‌شده"><strong>{{saved.name}}</strong><p role="status">{{saved.schemas.length}} مجموعه داده تأیید و ذخیره شد. پیش‌نمایش و فهرست گزارش‌ها در مرحله بعد متصل می‌شوند.</p></p-panel>}
  @if(!available){<p role="alert">این قابلیت در دسترس نیست.</p>}
  @else{
  <p-panel header="۱. انتخاب طرح ذخیره‌شده">
@@ -37,13 +41,14 @@
  </p-panel>
  @if(draft){
  <p-panel header="۳. پیش‌نویس منابع">
-  <p role="status">منابع ثبت شده‌اند؛ هنوز گزارش ذخیره نشده و داده‌ای اجرا نشده است.</p>
+  <p role="status">{{saveAttempted?'نتیجه ذخیره نامشخص است؛ از ثبت دوباره خودداری کنید.':'منابع ثبت شده‌اند؛ هنوز گزارش ذخیره نشده و داده‌ای اجرا نشده است.'}}</p>
   @for(d of draft.manifest.datasets;track d.datasetGuid){
    <section class="target-group"><strong>{{d.label}}</strong>
     @for(t of draft.targets;track $index){@if(t.datasetGuid===d.datasetGuid){<div>{{t.target.label}} <small>{{t.target.system?'سیستمی':t.target.required?'الزامی':'اختیاری'}}</small></div>}}
    </section>
   }
-  <div class="actions"><button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="refresh()">بازخوانی پیش‌نویس</button><button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="editSources()">لغو پیش‌نویس و تغییر منابع</button>@if(error){<button type="button" [disabled]="busy||confirmClose" (click)="abandonDraft()">کنار گذاشتن پیش‌نویس محلی و ثبت مجدد</button>}</div>
+  <div class="actions"><button pButton type="button" class="independent-parameters" [disabled]="!canOpenParameters" (click)="openParameters()">طراحی پارامترها و ذخیره گزارش</button><button pButton type="button" severity="secondary" [disabled]="busy||confirmClose||saveAttempted" (click)="refresh()">بازخوانی پیش‌نویس</button><button pButton type="button" severity="secondary" [disabled]="busy||confirmClose||saveAttempted" (click)="editSources()">لغو پیش‌نویس و تغییر منابع</button>@if(error){<button type="button" [disabled]="busy||confirmClose||saveAttempted" (click)="abandonDraft()">کنار گذاشتن پیش‌نویس محلی و ثبت مجدد</button>}</div>
  </p-panel>}
  }
 </div>
+}

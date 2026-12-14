@@ -10,6 +10,7 @@ import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown
 import {ProfileScalarInputComponent} from './profile-scalar-input.component';
 import {ParameterProfileService,ProfileDesignKind,ParameterTarget,ParameterDefinition,ParameterDocument,ParameterInput,
  ParameterSource,ParameterVisibility,ParameterProfile,ProfilePreview,ProfileValidationRequest,bindingKey,validTargets,scalarControl,ParameterOption,supportsTableOptions,validTableSource,validQuerySource,QueryLookupInputDeclaration,QueryLookupInput,ParameterQueryBinding,ParameterLookupSuggestion} from './parameter-profile.service';
+import {IndependentDraft,IndependentReportService,IndependentDatasetSchema,IndependentSaved} from './independent-report.service';
 import {cascadeOrder,ancestorIds,descendantIds} from './parameter-cascade';
 import {validCompositionColumns} from './composition-author.service';
 import {QueryParameterType,queryParameterTypes} from './custom-query-draft';
@@ -31,6 +32,10 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  @Input({required:true}) designKind:ProfileDesignKind='query';
  @Input({required:true}) designGuid='';
  @Input() designName='';
+ @Input() independentDraft:IndependentDraft|null=null;
+ @Output() independentSaved=new EventEmitter<IndependentSaved>();
+ @Output() independentSaveStarted=new EventEmitter<void>();
+ independentSaveUncertain=false;
  @Input() catalogGuid='';
  @Input() tableOptionsEnabled=false;
  @Input() viewOptionsEnabled=false;
@@ -56,16 +61,16 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  private verified='';private pending?:Subscription;
  readonly visibilityOptions=[{value:'visible',label:'قابل ورود'},{value:'readonly',label:'فقط‌خواندنی'},{value:'hidden',label:'مخفی'}];
  readonly baseModes=[{value:'omit',label:'بدون مقدار / پیش‌فرض'},{value:'value',label:'مقدار مشخص'}];
- constructor(private api:ParameterProfileService,private sourcesApi:SemanticSourceService,private queryApi:CustomQueryAuthorService){}
+ constructor(private api:ParameterProfileService,private sourcesApi:SemanticSourceService,private queryApi:CustomQueryAuthorService,private independentApi:IndependentReportService){}
  ngOnInit(){this.loadTargets();}
  ngOnDestroy(){this.pending?.unsubscribe();}
- get locked(){return this.busy||!!this.active||this.confirmDiscard;}
+ get locked(){return this.busy||!!this.active||this.confirmDiscard||this.independentSaveUncertain;}
  private run<T>(request:Observable<T>,accept:(data:T)=>void,message:string){
   if(this.busy||this.confirmDiscard)return;
   this.busy=true;this.error='';this.notice='';
   this.pending=request.subscribe({next:data=>{this.busy=false;accept(data);},error:()=>{this.busy=false;this.error=message;}});
  }
- cancel(){this.pending?.unsubscribe();this.pending=undefined;this.busy=false;this.notice='درخواست لغو شد.';}
+ cancel(){if(this.independentSaveUncertain&&this.busy)return;this.pending?.unsubscribe();this.pending=undefined;this.busy=false;this.notice='درخواست لغو شد.';}
  private protect(action:()=>void){
   if(this.busy||this.confirmDiscard)return;
   if(this.dirty){this.action=action;this.confirmDiscard=true;return;}action();
@@ -73,10 +78,19 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  requestClose(){this.protect(()=>this.close.emit());}
  discard(){const action=this.action;this.action=null;this.confirmDiscard=false;action?.();}
  keepEditing(){this.action=null;this.confirmDiscard=false;}
- newProfile(){this.protect(()=>{this.parameters=[];this.fkResults={};this.inputs={};this.lookups={};this.queryLookups={};this.dependencyParent={};this.dependencyField={};this.name='';this.active=null;this.result=null;this.verified='';this.dirty=false;this.error='';this.notice='';});}
+ newProfile(){if(this.independentSaveUncertain)return;this.protect(()=>{this.parameters=[];this.fkResults={};this.inputs={};this.lookups={};this.queryLookups={};this.dependencyParent={};this.dependencyField={};this.name='';this.active=null;this.result=null;this.verified='';this.dirty=false;this.error='';this.notice='';});}
  loadTargets(){
   if(this.parameters.length||this.active)return;
   this.targetsReady=false;
+  if(this.independentDraft){
+   const draft=this.independentDraft;
+   if(draft.catalogGuid!==this.catalogGuid||draft.metadataVerified!==false||draft.executionAllowed!==false||
+    !validTargets(draft.targets.map(t=>t.target))||draft.targets.some(t=>!draft.manifest.datasets.some(d=>d.datasetGuid===t.datasetGuid))){
+    this.error='ساختار پارامترهای پیش‌نویس معتبر نیست.';return;
+   }
+   this.targets=draft.targets.map(t=>({...clone(t.target),sourceLabel:draft.manifest.datasets.find(d=>d.datasetGuid===t.datasetGuid)!.label}));
+   this.targetsReady=true;return;
+  }
   this.run(this.api.targets(this.designKind,this.designGuid),d=>{
    if(!d||d.designKind!==this.designKind||d.designGuid!==this.designGuid||d.metadataVerified!==false||!validTargets(d.targets)){
     this.error='ساختار پارامترهای منابع معتبر نیست.';return;
@@ -114,7 +128,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  remove(p:ParameterDefinition){if(!this.canEdit)return;this.resetDescendants(p.id);this.parameters=this.parameters.filter(x=>x.id!==p.id);for(const child of this.parameters){if(child.dependencies?.some(e=>e.parentParameterId===p.id)){child.dependencies=child.dependencies.filter(e=>e.parentParameterId!==p.id);}const state=this.queryLookups[child.id];if(state?.parents&&Object.values(state.parents).includes(p.id)){for(const key of Object.keys(state.parents))if(state.parents[key]===p.id)delete state.parents[key];this.invalidateQueryOutput(child,state);}else if(child.queryBindings?.some(e=>e.parentParameterId===p.id)){delete child.queryBindings;delete child.querySource;}}delete this.fkResults[p.id];delete this.dependencyParent[p.id];delete this.dependencyField[p.id];delete this.inputs[p.id];delete this.lookups[p.id];delete this.queryLookups[p.id];this.reorder();this.changed();}
  move(i:number,delta:number){if(!this.canEdit||i+delta<0||i+delta>=this.parameters.length)return;const a=this.parameters;[a[i],a[i+delta]]=[a[i+delta],a[i]];this.reorder();this.changed();}
  private reorder(){this.parameters.forEach((p,i)=>p.presentation.order=i);}
- sources(p:ParameterDefinition){return [{value:'free',label:'ورودی آزاد'},{value:'manual',label:'گزینه‌های دستی'},...(p.type==='identifier'?[{value:'organization',label:'سازمان جاری (سیستمی)'}]:[]),...(this.tableOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'table',label:this.viewOptionsEnabled?'دریافت از ستون جدول یا نما':'دریافت از ستون جدول'}]:[]),...(this.queryOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'query',label:'دریافت از خروجی کوئری'}]:[])];}
+ sources(p:ParameterDefinition){return [{value:'free',label:'ورودی آزاد'},{value:'manual',label:'گزینه‌های دستی'},...(p.type==='identifier'?[{value:'organization',label:'سازمان جاری (سیستمی)'}]:[]),...(!this.independentDraft&&this.tableOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'table',label:this.viewOptionsEnabled?'دریافت از ستون جدول یا نما':'دریافت از ستون جدول'}]:[]),...(!this.independentDraft&&this.queryOptionsEnabled&&!!this.catalogGuid&&supportsTableOptions(p.type)?[{value:'query',label:'دریافت از خروجی کوئری'}]:[])];}
  setSource(p:ParameterDefinition,source:ParameterSource){
   if(!this.canEdit||!this.sources(p).some(x=>x.value===source)||source===p.valueSource)return;
   delete this.fkResults[p.id];this.resetDescendants(p.id);this.clearEdges(p);p.valueSource=source;p.presentation.control=scalarControl(p.type,source);p.options=[];p.default=null;delete p.tableSource;delete p.querySource;delete this.inputs[p.id];delete this.lookups[p.id];delete this.queryLookups[p.id];
@@ -122,7 +136,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   this.changed();
  }
  private fkContext(p:ParameterDefinition):string|null{
-  if(!this.fkSuggestionsEnabled||!this.tableOptionsEnabled||!this.catalogGuid||this.active||!this.targetsReady||
+  if(this.independentDraft||!this.fkSuggestionsEnabled||!this.tableOptionsEnabled||!this.catalogGuid||this.active||!this.targetsReady||
    !this.parameters.includes(p)||p.bindings.length!==1||!['integer','identifier'].includes(p.type)||
    !['free','table'].includes(p.valueSource)||!this.boundTargets(p).some(t=>t.type===p.type))return null;
   return JSON.stringify([this.designKind,this.designGuid,this.catalogGuid,p.type,p.valueSource,bindingKey(p.bindings[0])]);
@@ -184,7 +198,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   this.resetDescendants(p.id);this.clearEdges(p);p.default=null;delete this.inputs[p.id];delete p.tableSource;this.changed();
  }
  loadLookupTables(){
-  if(!this.tableOptionsEnabled||!this.catalogGuid||this.locked)return;
+  if(this.independentDraft||!this.tableOptionsEnabled||!this.catalogGuid||this.locked)return;
   this.lookupTablesReady=false;this.lookupTables=[];
   this.run(this.sourcesApi.sources(this.catalogGuid),items=>{
    if(!Array.isArray(items)||items.some(x=>!x||typeof x.guid!=='string'||!x.guid||typeof x.name!=='string')||
@@ -553,13 +567,13 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  setDefault(p:ParameterDefinition,value:string|null){if(!this.canEdit||p.default?.mode!=='value'||this.isDynamic(p)&&(!this.canLoadOptions(p)||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;p.default={mode:'value',values:value===null?[]:[value]};this.resetDescendants(p.id);this.changed();}
  runtimeMode(p:ParameterDefinition):ValueMode{return this.inputs[p.id]?.mode??'omit';}
  setRuntimeMode(p:ParameterDefinition,mode:ValueMode){
-  if(this.busy||this.confirmDiscard||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode)||this.hasDependencies(p)&&!this.tableReady(p))return;
+  if(this.busy||this.confirmDiscard||this.independentSaveUncertain||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode)||this.hasDependencies(p)&&!this.tableReady(p))return;
   if(this.runtimeMode(p)===mode)return;
   if(mode==='omit')delete this.inputs[p.id];else this.inputs[p.id]={mode,value:mode==='value'&&p.type==='text'&&p.valueSource==='free'?'':null};
   this.resetDescendants(p.id);
  }
  setRuntime(p:ParameterDefinition,value:string|null){
-  if(this.busy||this.confirmDiscard||this.runtimeMode(p)!=='value'||p.presentation.visibility!=='visible'||this.isDynamic(p)&&(!this.canLoadOptions(p)||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;
+  if(this.busy||this.confirmDiscard||this.independentSaveUncertain||this.runtimeMode(p)!=='value'||p.presentation.visibility!=='visible'||this.isDynamic(p)&&(!this.canLoadOptions(p)||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;
   if(this.inputs[p.id]?.value===value)return;
   this.inputs[p.id]={mode:'value',value};this.resetDescendants(p.id);
  }
@@ -571,7 +585,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   return [{parameterId:p.id,value:v.mode==='null'?{mode:'null' as const,values:[]}:{mode:'value' as const,values:v.value===null?[]:[v.value]}}];
  });}
  private request():ProfileValidationRequest{return {designKind:this.designKind,designGuid:this.designGuid,document:this.document(),sampleInputs:this.sampleInputs()};}
- private signature(){return JSON.stringify(this.request());}
+ private signature(){return JSON.stringify(this.independentDraft?{draftGuid:this.independentDraft.draftGuid,document:this.document(),sampleInputs:this.sampleInputs()}:this.request());}
  private runtimeReady(){
   return !!cascadeOrder(this.parameters)&&this.parameters.every(p=>{
    if(!this.tableReady(p))return false;
@@ -582,7 +596,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
    return !p.required||p.default?.mode==='value'&&p.default.values.length===1;
   });
  }
- get canValidate(){return this.canEdit&&this.parameters.length>0&&this.parameters.filter(p=>this.isDynamic(p)).length<=16&&this.unbound.length===0&&this.runtimeReady()&&this.parameters.every(p=>
+ get canValidate(){return this.canEdit&&(this.parameters.length>0||!!this.independentDraft&&this.userTargets.length===0)&&this.parameters.filter(p=>this.isDynamic(p)).length<=16&&this.unbound.length===0&&this.runtimeReady()&&this.parameters.every(p=>
   !!p.presentation.label.trim()&&/^[a-z_][a-z_0-9]{0,63}$/i.test(p.key)&&p.bindings.length>0&&
   (p.valueSource!=='manual'||p.options.length>0&&p.options.every(o=>!!o.label.trim()))&&
   (p.valueSource==='organization'||p.presentation.visibility==='visible'||p.default!==null)&&
@@ -591,11 +605,25 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  get canSave(){return this.canValidate&&this.validated&&!!this.name.trim()&&this.name.trim().length<=256;}
  validate(){
   if(!this.canValidate)return;
-  this.verified='';const request=this.request(),signature=JSON.stringify(request);
+  this.verified='';const request=this.request(),signature=this.signature();
+  if(this.independentDraft){
+   this.run(this.independentApi.validate(this.independentDraft.draftGuid,request.document,request.sampleInputs),d=>{
+    if(d?.metadataVerified!==true||d.executionAllowed!==false||!this.validIndependentSchemas(d.schemas)||this.signature()!==signature){
+     this.error='پاسخ اعتبارسنجی مجموعه‌ها معتبر نیست.';return;
+    }
+    this.verified=signature;this.notice='تعریف پارامترها و ساختار همه مجموعه‌ها تأیید شد.';
+   },'اعتبارسنجی ناموفق بود؛ نوع داده، مقادیر و اتصال‌ها را بررسی کنید.');
+   return;
+  }
   this.run(this.api.validate(request),d=>{
    if(d?.valid!==true||d.metadataVerified!==true||this.signature()!==signature){this.error='پاسخ اعتبارسنجی معتبر نیست.';return;}
    this.verified=signature;this.notice='تعریف پارامترها و متادیتا تأیید شد.';
   },'اعتبارسنجی ناموفق بود؛ نوع داده، مقادیر و اتصال‌ها را بررسی کنید.');
+ }
+ private validIndependentSchemas(schemas:IndependentDatasetSchema[]){
+  const manifest=this.independentDraft?.manifest;
+  return !!manifest&&Array.isArray(schemas)&&schemas.length===manifest.datasets.length&&
+   schemas.every((s,i)=>s?.datasetGuid===manifest.datasets[i].datasetGuid&&validCompositionColumns(s.columns));
  }
  private validDocument(d:ParameterDocument){
   if(!d||d.contractVersion!==1||!Array.isArray(d.parameters)||d.parameters.length<1||d.parameters.length>100)return false;
@@ -631,13 +659,26 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  save(){
   if(!this.canSave)return;
   const request={...this.request(),name:this.name.trim()};
+  if(this.independentDraft){
+   // A transport failure can occur after commit. Never automatically repeat a potentially committed write.
+   this.independentSaveUncertain=true;
+   this.independentSaveStarted.emit();
+   this.run(this.independentApi.create(this.independentDraft.draftGuid,request.name,request.document,request.sampleInputs),d=>{
+    if(!d||typeof d.guid!=='string'||!d.guid||d.name!==request.name||d.metadataVerified!==true||
+     d.executionAllowed!==false||!this.validIndependentSchemas(d.schemas)){
+     this.error='پاسخ ذخیره معتبر نیست؛ ممکن است گزارش ثبت شده باشد. از ثبت مجدد خودداری کنید.';return;
+    }
+    this.dirty=false;this.independentSaved.emit(d);
+   },'نتیجه ذخیره قطعی نیست؛ ممکن است گزارش ثبت شده باشد. از ثبت مجدد خودداری کنید.');
+   return;
+  }
   this.run(this.api.create(request),d=>{
    if(d?.name!==request.name){this.error='عنوان پروفایل دریافتی معتبر نیست.';return;}
    if(this.acceptProfile(d))this.notice='پروفایل ذخیره شد؛ برای پیش‌نمایش، مقادیر اجرایی را انتخاب کنید.';
   },'ذخیره پروفایل ناموفق بود؛ تغییرات محفوظ‌اند.');
  }
  loadProfiles(page=1){
-  if(!this.targetsReady||page<1)return;
+  if(this.independentDraft||!this.targetsReady||page<1)return;
   this.run(this.api.list(this.designKind,this.designGuid,page),p=>{
    if(!p||p.page!==page||typeof p.hasMore!=='boolean'||!Array.isArray(p.items)||p.items.length>50||
     p.items.some(i=>!i||typeof i.guid!=='string'||!i.guid||typeof i.name!=='string')||new Set(p.items.map(i=>i.guid)).size!==p.items.length){
@@ -647,12 +688,12 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   },'دریافت پروفایل‌ها ناموفق بود.');
  }
  open(id:string){
-  if(!this.targetsReady||!this.items.some(i=>i.guid===id))return;
+  if(this.independentDraft||!this.targetsReady||!this.items.some(i=>i.guid===id))return;
   this.protect(()=>this.run(this.api.open(id),d=>{
    if(this.acceptProfile(d,id))this.notice='پروفایل باز شد؛ تعریف ثابت است و مقادیر اجرا قابل تغییرند.';
   },'بازکردن پروفایل ناموفق بود.'));
  }
- get canPreview(){return !!this.active&&!this.busy&&!this.confirmDiscard&&this.runtimeReady();}
+ get canPreview(){return !this.independentDraft&&!!this.active&&!this.busy&&!this.confirmDiscard&&this.runtimeReady();}
  preview(){
   const profile=this.active;if(!profile||!this.canPreview)return;
   this.result=null;

@@ -8,6 +8,8 @@ import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown
 import {CustomQueryAuthorService,CustomQueryDraftItem} from './custom-query-author.service';
 import {CompositionAuthorService} from './composition-author.service';
 import {IndependentReportService,IndependentDatasetManifest,IndependentDatasetReference,IndependentDraft,IndependentSourceKind} from './independent-report.service';
+import {ParameterDesignerComponent} from './parameter-designer.component';
+import {IndependentSaved} from './independent-report.service';
 import {validTargets} from './parameter-profile.service';
 
 type Item={guid:string;name:string};
@@ -25,7 +27,7 @@ function sameManifest(a:IndependentDatasetManifest,b:IndependentDatasetManifest)
  a.datasets.every((d,i)=>d?.datasetGuid===b.datasets[i].datasetGuid&&d.designGuid===b.datasets[i].designGuid&&
  d.sourceKind===b.datasets[i].sourceKind&&d.label===b.datasets[i].label);
 }
-@Component({selector:'app-independent-draft-workspace',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent],
+@Component({selector:'app-independent-draft-workspace',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ParameterDesignerComponent],
  templateUrl:'./independent-draft-workspace.component.html',styleUrl:'./independent-draft-workspace.component.scss'})
 export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  @Input({required:true}) catalogGuid='';
@@ -36,6 +38,9 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  @Output() close=new EventEmitter<void>();
  datasets:IndependentDatasetReference[]=[];
  draft:IndependentDraft|null=null;
+ parameterOpen=false;
+ saveAttempted=false;
+ savedReport:IndependentSaved|null=null;
  kind:IndependentSourceKind='query';
  queries:CustomQueryDraftItem[]=[];history:CustomQueryDraftItem[]=[];designs:Item[]=[];
  queryPage=1;queryMore=false;historyPage=1;historyMore=false;designPage=1;designMore=false;
@@ -45,7 +50,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  private cleanup?:Subscription;
  constructor(private queryApi:CustomQueryAuthorService,private compositionApi:CompositionAuthorService,private api:IndependentReportService){}
  get available(){return this.enabled&&(this.queryEnabled||this.compositionEnabled);}
- get locked(){return !this.available||this.busy||!!this.draft||this.confirmClose;}
+ get locked(){return !this.available||this.busy||!!this.draft||this.confirmClose||this.parameterOpen||this.saveAttempted;}
  get kindOptions(){return [...(this.queryEnabled?[{value:'query',label:'گزارش کوئری'}]:[]),...(this.compositionEnabled?[{value:'composition',label:'گزارش ترکیبی'}]:[])];}
  get queryOptions(){return this.queries.map(q=>({value:q.queryGuid,label:q.title+' · نسخه '+q.version}));}
  get historyOptions(){return this.history.map(q=>({value:q.revisionGuid,label:'نسخه '+q.version+' · '+q.title}));}
@@ -54,7 +59,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  ngOnChanges(){
   if(!this.allows(this.kind)){this.cancel();this.clearPicker();this.kind=this.queryEnabled?'query':'composition';}
   if(!this.available||this.datasets.some(d=>!this.allows(d.sourceKind))){
-   this.cancel();this.datasets=[];this.draft=null;this.clearPicker();this.confirmClose=false;
+   this.cancel();this.datasets=[];this.draft=null;this.parameterOpen=false;this.savedReport=null;this.clearPicker();this.confirmClose=false;
   }
  }
  ngOnDestroy(){this.pending?.unsubscribe();this.cleanup?.unsubscribe();}
@@ -146,11 +151,25 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
     if(guid(d?.draftGuid)){this.cleanup?.unsubscribe();this.cleanup=this.api.discard(d.draftGuid).subscribe({error:()=>{}});}
     return;
    }
-   this.datasets=manifest.datasets;this.draft=d;this.notice='منابع ثبت شدند. ساختار پیش‌نویس تا زمان لغو ثابت است.';
+   this.datasets=manifest.datasets;this.draft=d;this.savedReport=null;this.notice='منابع ثبت شدند. ساختار پیش‌نویس تا زمان لغو ثابت است.';
   },'ثبت منابع ناموفق بود؛ دسترسی و یکسان بودن مجموعه اطلاعات را بررسی کنید.');
  }
+ get canOpenParameters(){return this.available&&!this.busy&&!!this.draft&&!this.confirmClose&&!this.parameterOpen&&!this.saveAttempted;}
+ openParameters(){if(this.canOpenParameters)this.parameterOpen=true;}
+ markSaveStarted(){this.saveAttempted=true;}
+ closeParameters(){
+  this.parameterOpen=false;
+  if(this.saveAttempted)this.error='نتیجه ذخیره نامشخص است؛ این پیش‌نویس دوباره قابل ذخیره نیست. پیش از ساخت گزارش جدید، وجود گزارش را بررسی کنید.';
+ }
+ acceptSaved(saved:IndependentSaved){
+  if(!this.parameterOpen||!this.draft||!this.saveAttempted)return;
+  const id=this.draft.draftGuid;
+  this.savedReport=saved;this.parameterOpen=false;this.saveAttempted=false;this.draft=null;this.datasets=[];this.clearPicker();
+  this.notice='گزارش با موفقیت ذخیره شد.';this.error='';
+  this.cleanup?.unsubscribe();this.cleanup=this.api.discard(id).subscribe({error:()=>{this.notice='گزارش ذخیره شد؛ پیش‌نویس قبلی خودکار منقضی می‌شود.';}});
+ }
  refresh(){
-  if(this.busy||!this.available||!this.draft||this.confirmClose)return;
+  if(this.busy||!this.available||!this.draft||this.confirmClose||this.parameterOpen||this.saveAttempted)return;
   const previous=this.draft;
   this.run(this.api.readDraft(previous.draftGuid),d=>{
    if(!this.validDraft(d,previous.manifest)||d.draftGuid!==previous.draftGuid||JSON.stringify(d.targets)!==JSON.stringify(previous.targets)){
@@ -160,7 +179,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   },'بازخوانی پیش‌نویس ناموفق بود؛ ممکن است منقضی شده باشد.');
  }
  editSources(){
-  if(this.busy||!this.available||!this.draft||this.confirmClose)return;
+  if(this.busy||!this.available||!this.draft||this.confirmClose||this.parameterOpen||this.saveAttempted)return;
   this.run(this.api.discard(this.draft.draftGuid),ok=>{
    if(ok!==true){this.error='لغو پیش‌نویس تأیید نشد.';return;}
    this.draft=null;this.notice='پیش‌نویس لغو شد؛ منابع قابل تغییر هستند.';
@@ -168,10 +187,10 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  }
  abandonDraft(){
   // Explicit recovery after failed refresh/discard. The old server draft expires automatically.
-  if(this.busy||!this.available||!this.draft||!this.error||this.confirmClose)return;
+  if(this.busy||!this.available||!this.draft||!this.error||this.confirmClose||this.parameterOpen||this.saveAttempted)return;
   this.draft=null;this.error='';this.notice='پیش‌نویس محلی کنار گذاشته شد؛ پیش‌نویس قبلی خودکار منقضی می‌شود.';
  }
- requestClose(){if(this.busy)return;if(this.datasets.length||this.draft)this.confirmClose=true;else this.close.emit();}
+ requestClose(){if(this.busy||this.parameterOpen)return;if(this.datasets.length||this.draft)this.confirmClose=true;else this.close.emit();}
  confirmExit(){
   if(!this.confirmClose||this.busy)return;
   if(!this.draft){this.close.emit();return;}

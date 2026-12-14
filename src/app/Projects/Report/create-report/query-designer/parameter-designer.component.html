@@ -1,7 +1,7 @@
 <div class="parameter-workspace" dir="rtl">
  <header class="workspace-header"><div><h2>طراحی پارامترها</h2><small>{{designName}}</small></div><div class="actions">
-  @if(busy){<button pButton type="button" severity="secondary" (click)="cancel()">لغو درخواست</button>}
-  <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard" (click)="newProfile()">پروفایل جدید</button>
+  @if(busy&&!independentSaveUncertain){<button pButton type="button" severity="secondary" (click)="cancel()">لغو درخواست</button>}
+  <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||independentSaveUncertain" (click)="newProfile()">{{independentDraft?'بازنشانی پارامترها':'پروفایل جدید'}}</button>
   <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard" (click)="requestClose()">بازگشت</button>
  </div></header>
  @if(confirmDiscard){<div class="actions" role="alert">از تغییرات ذخیره‌نشده صرف‌نظر می‌کنید؟ <button pButton type="button" severity="danger" (click)="discard()">صرف‌نظر و ادامه</button><button pButton type="button" severity="secondary" (click)="keepEditing()">ادامه طراحی</button></div>}
@@ -10,14 +10,15 @@
  @if(busy){<p role="status" class="muted">در حال دریافت اطلاعات...</p>}
  @if(!targetsReady&&!busy){<button pButton type="button" (click)="loadTargets()">بازخوانی پارامترهای منابع</button>}
  @if(targetsReady){
-  <p-panel header="پروفایل‌های ذخیره‌شده">
+  @if(!independentDraft){<p-panel header="پروفایل‌های ذخیره‌شده">
    <button pButton type="button" class="profile-list" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard" (click)="loadProfiles()">نمایش پروفایل‌ها</button>
    @if(listOpen){
     <div class="saved-list">@for(item of items;track item.guid){<button type="button" class="profile-open" [class.active]="active?.guid===item.guid" [disabled]="busy||confirmDiscard" (click)="open(item.guid)">{{item.name}}</button>}@empty{<p class="muted">پروفایلی ذخیره نشده است.</p>}</div>
     <div class="actions"><button type="button" [disabled]="busy||confirmDiscard||page<=1" (click)="loadProfiles(page-1)">قبلی</button><small>صفحه {{page}}</small><button type="button" [disabled]="busy||confirmDiscard||!hasMore" (click)="loadProfiles(page+1)">بعدی</button></div>
    }
    @if(active){<p class="notice">پروفایل «{{active.name}}» باز است؛ تعریف ذخیره‌شده ثابت است.</p>}
-  </p-panel>
+  </p-panel>}
+  @if(independentDraft){<p class="muted">پارامتر مشترک را به ورودی‌های هم‌نوع در چند مجموعه متصل کنید. منابع داینامیک مقادیر در این مرحله در دسترس نیستند.</p>}
   <p-panel header="پارامترهای منابع">
    <small class="muted">از یک پارامتر منبع شروع کنید و سایر ورودی‌های هم‌نوع را به آن متصل کنید.</small>
    <div class="target-list">@for(t of unbound;track targetKey(t)){
@@ -26,7 +27,7 @@
    @for(t of systemTargets;track targetKey(t)){<div class="target-row system-target"><div><strong>{{t.label}}</strong><small>{{t.sourceLabel}}</small></div><span>سیستمی؛ بدون ورودی کاربر</span></div>}
   </p-panel>
   <p-panel header="تعریف پارامترها">
-   <label for="profile-name">عنوان پروفایل</label><input pInputText id="profile-name" [(ngModel)]="name" (ngModelChange)="changed()" [readonly]="locked" maxlength="256"/>
+   <label for="profile-name">{{independentDraft?'عنوان گزارش':'عنوان پروفایل'}}</label><input pInputText id="profile-name" [(ngModel)]="name" (ngModelChange)="changed()" [readonly]="locked" maxlength="256"/>
    @for(p of parameters;track p.id;let i=$index){
     <section class="parameter-card">
      <header class="target-row"><strong>{{i+1}}. {{p.presentation.label||'پارامتر'}} · {{typeLabel(p.type)}}</strong>
@@ -216,23 +217,23 @@
     </section>
    }@empty{<p class="muted">برای تعریف پارامتر از فهرست منابع شروع کنید.</p>}
   </p-panel>
-  @if(parameters.length){
-   <p-panel header="مقادیر نمونه و پیش‌نمایش">
-    <small class="muted">این مقادیر اجرایی ذخیره نمی‌شوند. پیش‌فرض‌ها فقط در تعریف پروفایل ثبت می‌شوند.</small>
+  @if(parameters.length||independentDraft){
+   <p-panel [header]="independentDraft?'مقادیر نمونه و اعتبارسنجی':'مقادیر نمونه و پیش‌نمایش'">
+    <small class="muted">این مقادیر اجرایی ذخیره نمی‌شوند. پیش‌فرض‌ها فقط در تعریف {{independentDraft?'گزارش':'پروفایل'}} ثبت می‌شوند.</small>
     @for(p of runtimeParameters;track p.id){
      <div class="runtime-row"><div><strong>{{p.presentation.label}}</strong><small>{{p.presentation.help}}</small>@if(hasDependencies(p)){<small class="muted">ابتدا والدها را انتخاب کنید و گزینه‌ها را دریافت کنید.</small>}</div>
       @if(p.presentation.visibility==='visible'&&p.valueSource!=='organization'){
-       <app-dropdown [ValueMode]="true" [Options]="modes(p)" DataIdName="value" OptionName="label" [Data]="runtimeMode(p)" (DataValueChange)="setRuntimeMode(p,$event)" [ReadOnly]="busy||confirmDiscard" [AriaLabel]="p.presentation.label+' حالت مقدار'"/>
+       <app-dropdown [ValueMode]="true" [Options]="modes(p)" DataIdName="value" OptionName="label" [Data]="runtimeMode(p)" (DataValueChange)="setRuntimeMode(p,$event)" [ReadOnly]="busy||confirmDiscard||independentSaveUncertain" [AriaLabel]="p.presentation.label+' حالت مقدار'"/>
        @if(runtimeMode(p)==='value'){<div>
         @if(isDynamic(p)&&selectedOutsidePage(p,inputs[p.id]?.value)){<small class="retained-value">انتخاب فعلی: <bdi>{{optionLabel(p,inputs[p.id]!.value!)}}</bdi> (خارج از صفحه جاری؛ آخرین عنوان دریافتی یا مقدار ذخیره‌شده)</small>}
-        <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="isDynamic(p)&&selectedOutsidePage(p,inputs[p.id]?.value)?null:inputs[p.id]?.value??null" [disabled]="busy||confirmDiscard||(isDynamic(p)&&(!canLoadOptions(p)||!lookupState(p)?.loaded))" [label]="p.presentation.label" (valueChange)="setRuntime(p,$event)"/></div>}
+        <app-profile-scalar-input [type]="p.type" [options]="options(p)" [value]="isDynamic(p)&&selectedOutsidePage(p,inputs[p.id]?.value)?null:inputs[p.id]?.value??null" [disabled]="busy||confirmDiscard||independentSaveUncertain||(isDynamic(p)&&(!canLoadOptions(p)||!lookupState(p)?.loaded))" [label]="p.presentation.label" (valueChange)="setRuntime(p,$event)"/></div>}
       }@else{<small class="muted">مقدار ثابت یا سیستمی</small>}
      </div>
     }
     <div class="actions">
      @if(!active){
       <button pButton type="button" class="profile-validate" [disabled]="!canValidate" (click)="validate()">اعتبارسنجی تعریف</button>
-      <button pButton type="button" class="profile-save" [disabled]="!canSave" (click)="save()">ذخیره پروفایل</button>
+      <button pButton type="button" class="profile-save" [disabled]="!canSave" (click)="save()">{{independentDraft?'ذخیره گزارش':'ذخیره پروفایل'}}</button>
      }@else{<button pButton type="button" class="profile-preview" [disabled]="!canPreview" (click)="preview()">پیش‌نمایش گزارش</button>}
      @if(validated){<small class="notice">متادیتا تأیید شد.</small>}
     </div>

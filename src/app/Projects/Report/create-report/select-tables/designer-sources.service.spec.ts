@@ -1,3 +1,4 @@
+import {By} from '@angular/platform-browser';
 import {IndependentDraftWorkspaceComponent} from '../query-designer/independent-draft-workspace.component';
 import {IndependentDraft} from '../query-designer/independent-report.service';
 import {newQueryDraft,queryDraftErrors,CustomQueryParameter,CustomQueryDraftSnapshot,saveQueryDraftRequest} from '../query-designer/custom-query-draft';
@@ -1645,7 +1646,8 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
  const id=(n:number)=>'10000000-0000-4000-8000-'+n.toString(16).padStart(12,'0');
  const catalog=id(1),query=id(2),revision=id(3),older=id(4),design=id(5),composition=id(6),draftId=id(7);
  beforeEach(()=>TestBed.configureTestingModule({imports:[IndependentDraftWorkspaceComponent],
-  providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
+  providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base},
+  {provide:DateAdapter,useClass:MaterialPersianDateAdapter},{provide:MAT_DATE_FORMATS,useValue:PERSIAN_DATE_FORMATS}]}));
  afterEach(()=>TestBed.inject(HttpTestingController).verify());
  function setup(){
   const fixture=TestBed.createComponent(IndependentDraftWorkspaceComponent);
@@ -1705,5 +1707,77 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
   c.chooseDesign(composition);c.add();let closed=false;c.close.subscribe(()=>closed=true);
   c.requestClose();expect(c.confirmClose).toBeTrue();expect(closed).toBeFalse();
   c.confirmExit();expect(closed).toBeTrue();fixture.destroy();
+ });
+
+ it('reuses parameter designer for one shared parameter, validates every schema and saves without legacy profile calls',()=>{
+  const {fixture,c,http}=setup();
+  c.datasets=[
+   {datasetGuid:id(11),designGuid:design,label:'مجموعه اول',sourceKind:'query'},
+   {datasetGuid:id(12),designGuid:design,label:'مجموعه دوم',sourceKind:'query'}
+  ];
+  const expected=response(c);
+  expected.targets=c.datasets.map(d=>({datasetGuid:d.datasetGuid,target:{
+   binding:{datasetGuid:d.datasetGuid,kind:'sql',revisionGuid:revision,sqlParameter:'@min',filterGuid:null,fieldGuid:null},
+   label:'حداقل',sourceLabel:'عنوان منبع',type:'integer',cardinality:'single',operator:'sql',required:true,system:false,allowedValues:null
+  }}));
+  c.draft=expected;c.openParameters();fixture.detectChanges(false);
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  expect(editor.targetsReady).toBeTrue();
+  expect(editor.userTargets.map(t=>t.sourceLabel)).toEqual(['مجموعه اول','مجموعه دوم']);
+  expect((fixture.nativeElement as HTMLElement).querySelector('.profile-list')).toBeNull();
+  http.expectNone(r=>r.url.includes('/ParameterProfiles'));
+  editor.add(editor.userTargets[0]);const p=editor.parameters[0];
+  editor.toggleBinding(p,editor.userTargets[1],true);expect(p.bindings.length).toBe(2);
+  editor.setSource(p,'manual');editor.addOption(p);editor.addOption(p);
+  p.options[0]={value:'0',label:'همه'};p.options[1]={value:'10',label:'ده'};editor.changed();
+  editor.setDefaultMode(p,'value');editor.setDefault(p,'0');
+  editor.name='گزارش مشترک';editor.changed();
+  expect(editor.canValidate).toBeTrue();
+  const columns=[{ordinal:1,label:'نتیجه',sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:true}];
+  const schemas=c.datasets.map(d=>({datasetGuid:d.datasetGuid,columns}));
+  editor.validate();
+  let req=http.expectOne(root+'/IndependentReports/Draft/Validate');
+  expect(req.request.body.draftGuid).toBe(draftId);
+  expect(req.request.body.document.parameters[0].bindings).toEqual(p.bindings);
+  req.flush({schemas:[...schemas].reverse(),metadataVerified:true,executionAllowed:false});
+  expect(editor.canSave).toBeFalse();
+  editor.validate();http.expectOne(root+'/IndependentReports/Draft/Validate').flush({schemas,metadataVerified:true,executionAllowed:false});
+  expect(editor.canSave).toBeTrue();
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,'10');expect(editor.canSave).toBeFalse();
+  editor.validate();req=http.expectOne(root+'/IndependentReports/Draft/Validate');
+  expect(req.request.body.sampleInputs).toEqual([{parameterId:p.id,value:{mode:'value',values:['10']}}]);
+  req.flush({schemas,metadataVerified:true,executionAllowed:false});
+  editor.save();const create=http.expectOne(root+'/IndependentReports/Create');
+  expect(c.saveAttempted).toBeTrue();editor.save();editor.cancel();
+  expect(create.cancelled).toBeFalse();http.expectNone(root+'/IndependentReports/Create');
+  expect(create.request.body).toEqual({draftGuid:draftId,name:'گزارش مشترک',
+   document:{contractVersion:1,parameters:[p]},sampleInputs:[{parameterId:p.id,value:{mode:'value',values:['10']}}]});
+  const saved={guid:id(20),name:'گزارش مشترک',schemas,metadataVerified:true as const,executionAllowed:false as const};
+  create.flush(saved);const cleanup=http.expectOne(root+'/IndependentReports/Draft/Discard');
+  expect(cleanup.request.body).toEqual({draftGuid:draftId});
+  cleanup.flush({}, {status:400,statusText:'Bad Request'});
+  fixture.detectChanges(false);
+  expect(c.savedReport).toEqual(saved);expect(c.draft).toBeNull();expect(c.parameterOpen).toBeFalse();
+  expect((fixture.nativeElement as HTMLElement).textContent).toContain('گزارش مشترک');
+  http.expectNone(r=>r.url.includes('/ParameterProfiles'));fixture.destroy();
+ });
+ it('allows an empty independent parameter document and prevents a second save after an ambiguous write',()=>{
+  const {fixture,c,http}=setup();
+  c.datasets=[{datasetGuid:id(11),designGuid:design,label:'مجموعه اول',sourceKind:'query'}];
+  c.draft=response(c);c.openParameters();fixture.detectChanges(false);
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  editor.name='گزارش بدون ورودی';editor.changed();fixture.detectChanges(false);
+  expect(editor.canValidate).toBeTrue();
+  const schemas=[{datasetGuid:id(11),columns:[{ordinal:1,label:'نتیجه',sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:true}]}];
+  editor.validate();const req=http.expectOne(root+'/IndependentReports/Draft/Validate');
+  expect(req.request.body).toEqual({draftGuid:draftId,document:{contractVersion:1,parameters:[]},sampleInputs:[]});
+  req.flush({schemas,metadataVerified:true,executionAllowed:false});
+  editor.save();http.expectOne(root+'/IndependentReports/Create').flush({}, {status:500,statusText:'Server Error'});
+  expect(editor.canSave).toBeFalse();editor.save();editor.newProfile();
+  http.expectNone(root+'/IndependentReports/Create');expect(editor.name).toBe('گزارش بدون ورودی');
+  editor.requestClose();expect(editor.confirmDiscard).toBeTrue();editor.discard();
+  expect(c.parameterOpen).toBeFalse();expect(c.canOpenParameters).toBeFalse();
+  expect(c.error).toContain('نامشخص');c.openParameters();expect(c.parameterOpen).toBeFalse();
+  http.expectNone(r=>r.url.includes('/ParameterProfiles'));fixture.destroy();
  });
 });
