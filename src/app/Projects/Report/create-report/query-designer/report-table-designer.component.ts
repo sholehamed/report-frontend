@@ -12,6 +12,7 @@ export class ReportTableDesignerComponent implements OnChanges{
  readonly alignments:{value:TableAlignment;label:string}[]=[{value:'start',label:'ابتدا'},{value:'center',label:'وسط'},{value:'end',label:'انتها'}];
  ngOnChanges(){this.close();}
  get layout(){return this.compiled?.layout;}
+ get tableWidth(){return this.layout?.columns.reduce((sum,c)=>sum+c.width,0)??0;}
  get headerRows(){const c=this.compiled;return c?Array.from({length:c.headerRows},(_,i)=>c.headerCells.filter(h=>h.row===i)):[];}
  get fieldOptions(){return this.dataset?.columns.map(c=>({value:c.ordinal,label:c.label}))??[];}
  get activeHeader(){return this.layout&&this.selected.length===1?findHeader(this.layout.headers,this.selected[0]):undefined;}
