@@ -1,5 +1,7 @@
 @if(parameterOpen&&draft){
  <app-parameter-designer designKind="query" [designGuid]="draft.draftGuid" [designName]="catalogName" [catalogGuid]="catalogGuid" [independentDraft]="draft" [independentLookupsEnabled]="independentLookupsEnabled" [tableOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled" [viewOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&viewOptionsEnabled" [cascadesEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&cascadesEnabled" [queryOptionsEnabled]="independentLookupsEnabled&&queryOptionsEnabled" [queryInputBindingsEnabled]="independentLookupsEnabled&&queryOptionsEnabled&&queryInputBindingsEnabled" (independentSaveStarted)="markSaveStarted()" (independentSaved)="acceptSaved($event)" (close)="closeParameters()"/>
+}@else if(previewOpen&&savedDefinition){
+ <app-parameter-designer designKind="query" [designGuid]="savedDefinition.guid" [designName]="savedDefinition.name" [catalogGuid]="catalogGuid" [independentDefinition]="savedDefinition" [independentLookupsEnabled]="independentLookupsEnabled" [tableOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled" [viewOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&viewOptionsEnabled" [cascadesEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&cascadesEnabled" [queryOptionsEnabled]="independentLookupsEnabled&&queryOptionsEnabled" [queryInputBindingsEnabled]="independentLookupsEnabled&&queryOptionsEnabled&&queryInputBindingsEnabled" (close)="closePreview()"/>
 }@else{
 <div class="independent-workspace" dir="rtl">
  <header class="workspace-header"><div><h2>گزارش چند مجموعه داده</h2><small>{{catalogName}} · هر مجموعه خروجی مستقل دارد.</small></div>
@@ -23,7 +25,7 @@
   }
   @if(savedDefinition;as definition){
    <section class="saved-definition target-group" aria-label="تعریف گزارش ذخیره‌شده">
-    <div class="workspace-header"><h2>{{definition.name}}</h2><button pButton type="button" severity="secondary" [disabled]="busy" (click)="closeSaved()">بستن تعریف</button></div>
+    <div class="workspace-header"><h2>{{definition.name}}</h2><div class="actions"><button pButton type="button" class="open-independent-preview" [disabled]="!canOpenPreview" (click)="openPreview()">پیش‌نمایش گزارش</button><button pButton type="button" severity="secondary" [disabled]="busy" (click)="closeSaved()">بستن تعریف</button></div></div>
     <p role="status">تعریف ذخیره‌شده فقط‌خواندنی است؛ متادیتا هنوز در لحظه تأیید نشده و داده‌ای اجرا نشده است.</p>
     <h3>مجموعه‌های داده ({{definition.manifest.datasets.length}})</h3>
     @for(d of definition.manifest.datasets;track d.datasetGuid;let i=$index){
