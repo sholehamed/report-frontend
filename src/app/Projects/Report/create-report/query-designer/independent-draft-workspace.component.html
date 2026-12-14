@@ -43,7 +43,7 @@
     @for(t of draft.targets;track $index){@if(t.datasetGuid===d.datasetGuid){<div>{{t.target.label}} <small>{{t.target.system?'سیستمی':t.target.required?'الزامی':'اختیاری'}}</small></div>}}
    </section>
   }
-  <div class="actions"><button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="refresh()">بازخوانی پیش‌نویس</button><button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="editSources()">لغو پیش‌نویس و تغییر منابع</button></div>
+  <div class="actions"><button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="refresh()">بازخوانی پیش‌نویس</button><button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="editSources()">لغو پیش‌نویس و تغییر منابع</button>@if(error){<button type="button" [disabled]="busy||confirmClose" (click)="abandonDraft()">کنار گذاشتن پیش‌نویس محلی و ثبت مجدد</button>}</div>
  </p-panel>}
  }
 </div>
