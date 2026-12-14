@@ -34,6 +34,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  @Input() designName='';
  @Input() independentDraft:IndependentDraft|null=null;
  @Output() independentSaved=new EventEmitter<IndependentSaved>();
+ @Output() independentSaveStarted=new EventEmitter<void>();
  independentSaveUncertain=false;
  @Input() catalogGuid='';
  @Input() tableOptionsEnabled=false;
@@ -197,7 +198,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   this.resetDescendants(p.id);this.clearEdges(p);p.default=null;delete this.inputs[p.id];delete p.tableSource;this.changed();
  }
  loadLookupTables(){
-  if(!this.tableOptionsEnabled||!this.catalogGuid||this.locked)return;
+  if(this.independentDraft||!this.tableOptionsEnabled||!this.catalogGuid||this.locked)return;
   this.lookupTablesReady=false;this.lookupTables=[];
   this.run(this.sourcesApi.sources(this.catalogGuid),items=>{
    if(!Array.isArray(items)||items.some(x=>!x||typeof x.guid!=='string'||!x.guid||typeof x.name!=='string')||
@@ -566,13 +567,13 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
  setDefault(p:ParameterDefinition,value:string|null){if(!this.canEdit||p.default?.mode!=='value'||this.isDynamic(p)&&(!this.canLoadOptions(p)||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;p.default={mode:'value',values:value===null?[]:[value]};this.resetDescendants(p.id);this.changed();}
  runtimeMode(p:ParameterDefinition):ValueMode{return this.inputs[p.id]?.mode??'omit';}
  setRuntimeMode(p:ParameterDefinition,mode:ValueMode){
-  if(this.busy||this.confirmDiscard||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode)||this.hasDependencies(p)&&!this.tableReady(p))return;
+  if(this.busy||this.confirmDiscard||this.independentSaveUncertain||p.presentation.visibility!=='visible'||p.valueSource==='organization'||!this.modes(p).some(m=>m.value===mode)||this.hasDependencies(p)&&!this.tableReady(p))return;
   if(this.runtimeMode(p)===mode)return;
   if(mode==='omit')delete this.inputs[p.id];else this.inputs[p.id]={mode,value:mode==='value'&&p.type==='text'&&p.valueSource==='free'?'':null};
   this.resetDescendants(p.id);
  }
  setRuntime(p:ParameterDefinition,value:string|null){
-  if(this.busy||this.confirmDiscard||this.runtimeMode(p)!=='value'||p.presentation.visibility!=='visible'||this.isDynamic(p)&&(!this.canLoadOptions(p)||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;
+  if(this.busy||this.confirmDiscard||this.independentSaveUncertain||this.runtimeMode(p)!=='value'||p.presentation.visibility!=='visible'||this.isDynamic(p)&&(!this.canLoadOptions(p)||value!==null&&!this.currentOptions(p).some(o=>o.value===value)))return;
   if(this.inputs[p.id]?.value===value)return;
   this.inputs[p.id]={mode:'value',value};this.resetDescendants(p.id);
  }
@@ -661,6 +662,7 @@ export class ParameterDesignerComponent implements OnInit,OnDestroy{
   if(this.independentDraft){
    // A transport failure can occur after commit. Never automatically repeat a potentially committed write.
    this.independentSaveUncertain=true;
+   this.independentSaveStarted.emit();
    this.run(this.independentApi.create(this.independentDraft.draftGuid,request.name,request.document,request.sampleInputs),d=>{
     if(!d||typeof d.guid!=='string'||!d.guid||d.name!==request.name||d.metadataVerified!==true||
      d.executionAllowed!==false||!this.validIndependentSchemas(d.schemas)){
