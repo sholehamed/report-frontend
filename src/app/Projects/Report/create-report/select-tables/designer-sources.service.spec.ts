@@ -95,8 +95,9 @@ describe('RPT-30B contextual source details in Chrome',()=>{
  });
  it('requires author and table lookup capabilities before enabling view lookup',async()=>{
   for(const [author,table,view,expected] of [[true,true,true,true],[true,false,true,false],[true,true,false,false],[false,true,true,false]]){
-   const {fixture,http}=await setup(author,true,{canPreview:true,canDesign:true,canManageParameters:true,canUseTableOptions:table,canUseViewOptions:view});
+   const {fixture,http}=await setup(author,true,{canPreview:true,canDesign:true,canManageParameters:true,canUseTableOptions:table,canUseViewOptions:view,canUseFkSuggestions:view});
    expect(fixture.componentInstance.canUseViewOptions).toBe(expected);
+   expect(fixture.componentInstance.canUseFkSuggestions).toBe(expected);
    fixture.destroy();http.verify();
   }
  });
@@ -1418,6 +1419,63 @@ describe('RPT-33C1 parameter designer in Chrome',()=>{
   editor.open('view-profile');http.expectOne(url+'/Open').flush(profile);
   expect(editor.parameters[0].tableSource).toEqual(source as any);
   expect(editor.currentOptions(editor.parameters[0])).toEqual([]);
+  fixture.destroy();http.verify();
+ });
+ it('applies a verified FK suggestion only explicitly and retains the draft on denied destination',()=>{
+  const fixture=TestBed.createComponent(ParameterDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  fixture.componentRef.setInput('designGuid','design');fixture.componentRef.setInput('catalogGuid','catalog');
+  fixture.componentRef.setInput('tableOptionsEnabled',true);fixture.detectChanges(false);
+  http.expectOne(url+'/Targets').flush({designKind:'query',designGuid:'design',targets:[targets[0],targets[1]],metadataVerified:false});
+  editor.add(targets[0]);editor.add(targets[1]);const [p,child]=editor.parameters;
+  const designer=base+'/Report/Report/Designer';
+  expect(editor.canSuggestFk(p)).toBeFalse();editor.loadFkSuggestions(p);http.expectNone(url+'/FkSuggestions');
+  fixture.componentRef.setInput('fkSuggestionsEnabled',true);fixture.detectChanges(false);
+  expect(editor.canSuggestFk(p)).toBeTrue();
+  const host=fixture.nativeElement as HTMLElement;
+  const response={designKind:'query',designGuid:'design',binding:p.bindings[0],executionAllowed:false,suggestions:[
+   {source:{tableGuid:'parent',fieldGuid:'id',type:'integer'},sourceLabel:'پروژه‌ها',valueLabel:'شناسه'}]};
+  editor.loadFkSuggestions(p);const late=http.expectOne(url+'/FkSuggestions');
+  expect(late.request.body).toEqual({designKind:'query',designGuid:'design',binding:p.bindings[0]});
+  fixture.componentRef.setInput('fkSuggestionsEnabled',false);fixture.detectChanges(false);late.flush(response);
+  expect(editor.fkSuggestions(p)).toBeUndefined();expect(p.valueSource).toBe('free');
+  fixture.componentRef.setInput('fkSuggestionsEnabled',true);fixture.detectChanges(false);
+  editor.loadFkSuggestions(p);http.expectOne(url+'/FkSuggestions').flush({...response,binding:{...p.bindings[0],revisionGuid:'wrong'}});
+  expect(editor.fkSuggestions(p)).toBeUndefined();
+  editor.loadFkSuggestions(p);http.expectOne(url+'/FkSuggestions').flush(response);
+  expect(p.valueSource).toBe('free');expect(p.tableSource).toBeUndefined();
+  fixture.detectChanges(false);expect(host.querySelector('.apply-fk-suggestion')?.textContent).toContain('انتخاب');
+  const suggestion=editor.fkSuggestions(p)![0];
+  editor.applyFkSuggestion(p,{...suggestion});http.expectNone(designer+'/Sources/catalog');
+  editor.applyFkSuggestion(p,suggestion);
+  http.expectOne(designer+'/Sources/catalog').flush([{guid:'parent',name:'پروژه‌ها'}]);
+  const descriptor={contractVersion:1,guid:'parent',name:'پروژه‌ها',kind:'table',fields:[
+   {guid:'id',name:'شناسه',fieldType:'number',available:true,nullable:false},
+   {guid:'title',name:'عنوان',fieldType:'text',available:true,nullable:false},
+   {guid:'denied',name:'غیرمجاز',fieldType:'text',available:false,nullable:false}]};
+  http.expectOne(designer+'/SourceDescriptor/parent').flush({...descriptor,fields:[]});
+  expect(p.valueSource).toBe('free');expect(p.tableSource).toBeUndefined();
+  editor.applyFkSuggestion(p,suggestion);
+  http.expectOne(designer+'/Sources/catalog').flush([{guid:'parent',name:'پروژه‌ها'}]);
+  http.expectOne(designer+'/SourceDescriptor/parent').flush(descriptor);
+  expect(p.valueSource).toBe('table');expect(p.presentation.control).toBe('select');
+  expect(p.tableSource).toEqual(response.suggestions[0].source as any);
+  expect(editor.fkSuggestions(p)).toBeUndefined();
+  expect(editor.lookupState(p)?.displayFields.map(f=>f.guid)).toEqual(['title']);
+  editor.chooseDisplayField(p,'title');editor.loadOptions(p);
+  const options=http.expectOne(url+'/Options');
+  expect(options.request.body.source).toEqual({...response.suggestions[0].source,displayFieldGuid:'title'});
+  options.flush({page:1,hasMore:false,options:[{value:'1',label:'پروژه اول'}]});
+  editor.setRuntimeMode(p,'value');editor.setRuntime(p,'1');
+  editor.setRuntimeMode(child,'value');editor.setRuntime(child,'2');
+  editor.name='پروفایل رابطه';editor.validate();
+  const validate=http.expectOne(url+'/Validate');
+  expect(validate.request.body.document.parameters[0].tableSource).toEqual(options.request.body.source);
+  expect(validate.request.body.document.parameters[0].options).toEqual([]);
+  expect(validate.request.body.sampleInputs).toContain({parameterId:p.id,value:{mode:'value',values:['1']}});
+  validate.flush({valid:true,metadataVerified:true});
+  editor.save();const create=http.expectOne(url);const document=create.request.body.document;
+  create.flush({guid:'fk-profile',name:editor.name,designKind:'query',designGuid:'design',document,metadataVerified:false});
+  expect(editor.active?.guid).toBe('fk-profile');expect(editor.canSuggestFk(editor.parameters[0])).toBeFalse();
   fixture.destroy();http.verify();
  });
  it('authors a pinned bound query using typed parent dropdowns and metadata-only samples',()=>{
