@@ -74,6 +74,6 @@
 
 @if(independentOpen&&canUseIndependentReports){
  <p-dialog header="طراحی گزارش چند مجموعه داده" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(76rem,96vw)'}">
-  <app-independent-draft-workspace [catalogGuid]="independentCatalog" [catalogName]="independentCatalogName" [enabled]="canUseIndependentReports&&!locked" [queryEnabled]="canDesignQueries" [compositionEnabled]="canComposeQueries" [independentLookupsEnabled]="canUseIndependentLookups" [tableOptionsEnabled]="canUseTableOptions" [viewOptionsEnabled]="canUseViewOptions" [cascadesEnabled]="canUseParameterCascades" (close)="closeIndependent()"/>
+  <app-independent-draft-workspace [catalogGuid]="independentCatalog" [catalogName]="independentCatalogName" [enabled]="canUseIndependentReports&&!locked" [queryEnabled]="canDesignQueries" [compositionEnabled]="canComposeQueries" [independentLookupsEnabled]="canUseIndependentLookups" [tableOptionsEnabled]="canUseTableOptions" [viewOptionsEnabled]="canUseViewOptions" [cascadesEnabled]="canUseParameterCascades" [queryOptionsEnabled]="canUseQueryOptions" [queryInputBindingsEnabled]="canUseQueryInputBindings" (close)="closeIndependent()"/>
  </p-dialog>
 }
