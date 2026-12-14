@@ -10,7 +10,7 @@
     <label class="repeat-option"><input type="checkbox" [checked]="view.layout.repeatHeader" (change)="repeat($any($event.target).checked)"/> تکرار سربرگ در صفحات (تنظیم طرح)</label>
    </div>
    <div class="designer-toolbar">
-    <small>برای انتخاب گروه یا ستون، روی عنوان سربرگ کلیک کنید. چند سربرگ هم‌سطح و مجاور را برای ادغام انتخاب کنید.</small>
+    <small>برای انتخاب گروه یا ستون، روی عنوان سربرگ کلیک کنید. چند سربرگ هم‌سطح و مجاور را برای ادغام انتخاب کنید. برای جابه‌جایی، عنوان را در همان گروه بکشید؛ دستگیره کنار ستون برای تغییر عرض است.</small>
     <span role="status">{{selected.length}} انتخاب</span>
     <button type="button" (click)="clearSelection()" [disabled]="!selected.length">لغو انتخاب</button>
    </div>
@@ -21,8 +21,8 @@
      @if(activeHeader;as header){
       <button class="table-rename" type="button" [disabled]="!title.trim()" (click)="rename()">تغییر عنوان</button>
       @if(header.children.length){<button class="table-split" type="button" (click)="split()">تفکیک گروه</button>}
-      <button class="table-move-earlier" type="button" [disabled]="!!footerDesign" (click)="move(-1)">انتقال به ابتدا</button>
-      <button class="table-move-later" type="button" [disabled]="!!footerDesign" (click)="move(1)">انتقال به انتها</button>
+      <button class="table-move-earlier" type="button" [disabled]="!canMove(header.headerGuid,-1)" (click)="move(-1)">انتقال به ابتدا</button>
+      <button class="table-move-later" type="button" [disabled]="!canMove(header.headerGuid,1)" (click)="move(1)">انتقال به انتها</button>
      }
      @if(activeColumn;as col){
       <label>عرض (px) <input type="number" class="table-column-width" min="24" max="1200" step="1" [value]="col.width" (change)="resize($any($event.target).value)"/></label>
@@ -80,10 +80,22 @@
    }
    <div class="table-design-scroll" tabindex="0" aria-label="پیش‌نمایش طراحی جدول">
     <table class="designed-table" [style.width.px]="tableWidth">
-     <colgroup>@for(col of view.layout.columns;track col.columnGuid){<col [style.width.px]="col.width"/>}</colgroup>
+     <colgroup>@for(col of view.layout.columns;track col.columnGuid){<col [style.width.px]="displayWidth(col.columnGuid,col.width)"/>}</colgroup>
      <thead>@for(headers of headerRows;track $index){<tr>@for(cell of headers;track cell.headerGuid){
-      <th [attr.rowspan]="cell.rowSpan" [attr.colspan]="cell.colSpan" [attr.scope]="cell.columnGuid?'col':'colgroup'">
-       <button class="header-select" type="button" [attr.aria-pressed]="selected.includes(cell.headerGuid)" (click)="toggle(cell.headerGuid)">{{cell.label}}</button>
+      <th [attr.rowspan]="cell.rowSpan" [attr.colspan]="cell.colSpan" [attr.scope]="cell.columnGuid?'col':'colgroup'"
+       [class.drop-before]="dropTarget?.id===cell.headerGuid&&dropTarget?.side==='before'"
+       [class.drop-after]="dropTarget?.id===cell.headerGuid&&dropTarget?.side==='after'"
+       (dragover)="dragOver($event,cell.headerGuid)" (dragleave)="dragLeave($event,cell.headerGuid)" (drop)="dropHeader($event,cell.headerGuid)">
+       <button class="header-select" type="button" [attr.draggable]="canDrag(cell.headerGuid)" [class.header-draggable]="canDrag(cell.headerGuid)"
+        [attr.aria-pressed]="selected.includes(cell.headerGuid)" (click)="toggle(cell.headerGuid)"
+        (dragstart)="startDrag($event,cell.headerGuid)" (dragend)="endDrag()">{{cell.label}}</button>
+       @if(cell.columnGuid;as columnGuid){
+        <button type="button" class="column-resize-handle" role="separator" aria-orientation="vertical"
+         [attr.aria-label]="'تغییر عرض '+cell.label" [attr.aria-valuemin]="24" [attr.aria-valuemax]="1200" [attr.aria-valuenow]="columnWidth(columnGuid)"
+         (pointerdown)="startResize($event,columnGuid)" (pointermove)="moveResize($event)" (pointerup)="finishResize($event)"
+         (pointercancel)="cancelResize($event)" (lostpointercapture)="cancelResize($event)" (keydown)="resizeKey($event,columnGuid)"
+         (click)="$event.stopPropagation()"></button>
+       }
       </th>
      }</tr>}</thead>
      <tbody>@for(row of dataset.rows;track $index){<tr>@for(col of view.layout.columns;track col.columnGuid){<td [style.text-align]="col.alignment">
