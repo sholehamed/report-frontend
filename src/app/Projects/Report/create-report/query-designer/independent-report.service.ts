@@ -1,0 +1,73 @@
+import {Injectable,Inject} from '@angular/core';
+import {HttpClient} from '@angular/common/http';
+import {Report_BASE_URL} from '../../../../Services/Report-client';
+import {CustomQueryVerifiedColumn} from './custom-query-author.service';
+import {ParameterDocument,ParameterInput,ParameterLookupPage,ParameterTarget} from './parameter-profile.service';
+
+export type IndependentSourceKind='query'|'composition';
+export interface IndependentDatasetReference {
+ datasetGuid:string;label:string;sourceKind:IndependentSourceKind;designGuid:string;
+}
+export interface IndependentDatasetManifest {contractVersion:1;datasets:IndependentDatasetReference[]}
+export interface IndependentDraftTarget {datasetGuid:string;target:ParameterTarget}
+export interface IndependentDraft {
+ draftGuid:string;expiresAt:string;catalogGuid:string;manifest:IndependentDatasetManifest;
+ targets:IndependentDraftTarget[];metadataVerified:false;executionAllowed:false;
+}
+export interface IndependentDatasetSchema {datasetGuid:string;columns:CustomQueryVerifiedColumn[]}
+export interface IndependentValidation {schemas:IndependentDatasetSchema[];metadataVerified:true;executionAllowed:false}
+export interface IndependentSaved extends IndependentValidation {guid:string;name:string}
+export interface IndependentReportItem {guid:string;name:string}
+export interface IndependentReportPage {page:number;hasMore:boolean;items:IndependentReportItem[]}
+export interface IndependentSavedDefinition {
+ guid:string;name:string;catalogGuid:string;manifest:IndependentDatasetManifest;targets:IndependentDraftTarget[];
+ parameters:ParameterDocument;metadataVerified:false;executionAllowed:false;
+}
+export interface IndependentDatasetPreview {
+ datasetGuid:string;label:string;columns:CustomQueryVerifiedColumn[];rows:(string|null)[][];hasMore:boolean;previewLimit:100;
+}
+export interface IndependentReportPreview {
+ guid:string;name:string;datasets:IndependentDatasetPreview[];
+ metadataVerified:true;previewLimitPerDataset:100;totalPreviewLimit:800;
+}
+
+@Injectable({providedIn:'root'})
+export class IndependentReportService {
+ constructor(private http:HttpClient,@Inject(Report_BASE_URL) private base:string){}
+ private get url(){return this.base.replace(/\/$/,'')+'/Report/Report/Designer/IndependentReports';}
+
+ capture(manifest:IndependentDatasetManifest){
+  return this.http.post<IndependentDraft>(this.url+'/Draft/Capture',{manifest});
+ }
+ readDraft(draftGuid:string){
+  return this.http.post<IndependentDraft>(this.url+'/Draft/Read',{draftGuid});
+ }
+ discard(draftGuid:string){
+  return this.http.post<boolean>(this.url+'/Draft/Discard',{draftGuid});
+ }
+ validate(draftGuid:string,document:ParameterDocument,sampleInputs?:ParameterInput[]|null){
+  return this.http.post<IndependentValidation>(this.url+'/Draft/Validate',
+   {draftGuid,document,...(sampleInputs!==undefined?{sampleInputs}:{})});
+ }
+ draftOptions(draftGuid:string,document:ParameterDocument,parameterId:string,page=1,search?:string,inputs?:ParameterInput[]|null){
+  return this.http.post<ParameterLookupPage>(this.url+'/Draft/Options',
+   {draftGuid,document,parameterId,page,...(search!==undefined?{search}:{}),...(inputs!==undefined?{inputs}:{})});
+ }
+ create(draftGuid:string,name:string,document:ParameterDocument,sampleInputs?:ParameterInput[]|null){
+  return this.http.post<IndependentSaved>(this.url+'/Create',
+   {draftGuid,name,document,...(sampleInputs!==undefined?{sampleInputs}:{})});
+ }
+ list(page=1){
+  return this.http.post<IndependentReportPage>(this.url+'/List',{page});
+ }
+ definition(reportGuid:string){
+  return this.http.post<IndependentSavedDefinition>(this.url+'/Definition',{reportGuid});
+ }
+ options(reportGuid:string,parameterId:string,page=1,search?:string,inputs?:ParameterInput[]|null){
+  return this.http.post<ParameterLookupPage>(this.url+'/Options',
+   {reportGuid,parameterId,page,...(search!==undefined?{search}:{}),...(inputs!==undefined?{inputs}:{})});
+ }
+ preview(reportGuid:string,inputs?:ParameterInput[]|null){
+  return this.http.post<IndependentReportPreview>(this.url+'/Preview',{reportGuid,...(inputs!==undefined?{inputs}:{})});
+ }
+}
