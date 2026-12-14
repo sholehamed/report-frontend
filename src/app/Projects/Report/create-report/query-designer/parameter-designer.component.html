@@ -275,6 +275,7 @@
          <thead><tr>@for(col of dataset.columns;track col.ordinal){<th scope="col">{{col.label}}</th>}</tr></thead>
          <tbody>@for(row of dataset.rows;track $index){<tr>@for(cell of row;track $index){<td>@if(cell===null){<span class="muted">NULL</span>}@else if(cell===''){<span class="muted">متن خالی</span>}@else{<bdi>{{cell}}</bdi>}</td>}</tr>}</tbody>
         </table></div>
+        <app-report-table-designer [dataset]="dataset"/>
        </section>
       }
      </section>
