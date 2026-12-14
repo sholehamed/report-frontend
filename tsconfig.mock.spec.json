@@ -18,6 +18,7 @@
         "src/app/Projects/Report/create-report/query-designer/diagram-layout.spec.ts",
         "src/app/Projects/Report/create-report/query-designer/parameter-cascade-mixed.spec.ts",
         "src/app/Projects/Report/create-report/query-designer/independent-report.service.spec.ts",
+        "src/app/Projects/Report/create-report/query-designer/report-table-layout.spec.ts",
         "src/app/Projects/Report/create-report/query-designer/rpt34-binding-live.spec.ts",
         "src/app/Projects/Report/create-report/query-designer/related-selection.spec.ts",
         "src/app/Projects/Report/create-report/report-viewer/rpt29-live.spec.ts"
