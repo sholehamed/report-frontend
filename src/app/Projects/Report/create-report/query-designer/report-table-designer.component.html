@@ -6,7 +6,7 @@
    @if(error){<p role="alert" class="designer-error">{{error}}</p>}
    <div class="designer-toolbar">
     <div class="field-picker"><app-dropdown [ValueMode]="true" [Options]="fieldOptions" DataIdName="value" OptionName="label" [Data]="fieldOrdinal" (DataValueChange)="selectField($event)" AriaLabel="افزودن ستون از مجموعه داده" Placeholder="انتخاب ستون"/>
-     <button type="button" class="table-add-column" [disabled]="fieldOrdinal===null||view.layout.columns.length>=64" (click)="add()">افزودن ستون</button></div>
+     <button type="button" class="table-add-column" [disabled]="!!footerDesign||fieldOrdinal===null||view.layout.columns.length>=64" (click)="add()">افزودن ستون</button></div>
     <label class="repeat-option"><input type="checkbox" [checked]="view.layout.repeatHeader" (change)="repeat($any($event.target).checked)"/> تکرار سربرگ در صفحات (تنظیم طرح)</label>
    </div>
    <div class="designer-toolbar">
@@ -21,15 +21,62 @@
      @if(activeHeader;as header){
       <button class="table-rename" type="button" [disabled]="!title.trim()" (click)="rename()">تغییر عنوان</button>
       @if(header.children.length){<button class="table-split" type="button" (click)="split()">تفکیک گروه</button>}
-      <button class="table-move-earlier" type="button" (click)="move(-1)">انتقال به ابتدا</button>
-      <button class="table-move-later" type="button" (click)="move(1)">انتقال به انتها</button>
+      <button class="table-move-earlier" type="button" [disabled]="!!footerDesign" (click)="move(-1)">انتقال به ابتدا</button>
+      <button class="table-move-later" type="button" [disabled]="!!footerDesign" (click)="move(1)">انتقال به انتها</button>
      }
      @if(activeColumn;as col){
       <label>عرض (px) <input type="number" class="table-column-width" min="24" max="1200" step="1" [value]="col.width" (change)="resize($any($event.target).value)"/></label>
       <div class="align-actions" aria-label="تراز ستون">@for(option of alignments;track option.value){<button type="button" [attr.aria-pressed]="col.alignment===option.value" (click)="align(option.value)">{{option.label}}</button>}</div>
-      <button class="table-remove-column" type="button" [disabled]="view.layout.columns.length<=1" (click)="remove()">حذف ستون</button>
+      <button class="table-remove-column" type="button" [disabled]="!!footerDesign||view.layout.columns.length<=1" (click)="remove()">حذف ستون</button>
      }
     </div>
+   }
+   @if(footerDesign;as design){
+    <section class="footer-tools" aria-label="تنظیمات پابرگ">
+     <div class="designer-toolbar"><strong>پابرگ جدول</strong>
+      <button type="button" class="footer-add-row" [disabled]="design.footer.rows.length>=8" (click)="addFooterRow()">افزودن ردیف</button>
+      <button type="button" class="footer-delete-row" [disabled]="activeFooterRow<0||design.footer.rows.length<=1" (click)="deleteFooterRow()">حذف ردیف انتخابی</button>
+      <button type="button" class="footer-discard" (click)="discardFooter()">حذف پابرگ و تنظیمات آن</button>
+     </div>
+     <small>برای تغییر تعداد یا ترتیب ستون‌ها ابتدا پابرگ را حذف کنید. محاسبات در این مرحله صرفاً تعریف می‌شوند و مقدار واقعی نمایش داده نمی‌شود.</small>
+     <div class="designer-toolbar"><span>محدوده محاسبه</span>
+      <app-dropdown [ValueMode]="true" [Options]="footerScopes" DataIdName="value" OptionName="label" [Data]="design.footer.scope" (DataValueChange)="chooseFooterScope($event)" AriaLabel="محدوده محاسبه پابرگ"/>
+     </div>
+     @if(design.grouping;as grouping){
+      <div class="designer-toolbar"><span>کلیدهای گروه به ترتیب انتخاب (حداکثر ۴)</span>
+       @for(option of groupingOptions;track option.value){
+        <button type="button" class="footer-group-key" [attr.aria-pressed]="grouping.keyColumnGuids.includes(option.value)" (click)="toggleGroupKey(option.value)">{{option.label}} @if(grouping.keyColumnGuids.includes(option.value)){ · {{grouping.keyColumnGuids.indexOf(option.value)+1}}}</button>
+       }
+      </div>
+     }
+     @if(footerError){<p class="designer-error" role="alert">{{footerError}}</p>}
+     <div class="designer-toolbar"><small>سلول‌های پابرگ را از پایین جدول انتخاب کنید؛ ادغام تنها برای سلول‌های مجاور یک ردیف مجاز است.</small>
+      <span role="status">{{footerSelected.length}} انتخاب پابرگ</span>
+      <button type="button" [disabled]="!footerSelected.length" (click)="clearFooterSelection()">لغو انتخاب</button>
+      <button type="button" class="footer-merge" [disabled]="footerSelected.length<2" (click)="mergeFooter()">ادغام سلول‌ها</button>
+     </div>
+     @if(activeFooterCell;as cell){
+      <div class="designer-toolbar selection-toolbar">
+       <button type="button" class="footer-split" [disabled]="cell.colSpan<2" (click)="splitFooter()">تفکیک سلول</button>
+       <app-dropdown [ValueMode]="true" [Options]="footerKinds" DataIdName="value" OptionName="label" [Data]="footerKind" (DataValueChange)="chooseFooterKind($event)" AriaLabel="نوع سلول پابرگ"/>
+       @if(footerKind==='label'){
+        <label>عنوان <input type="text" class="footer-label" maxlength="256" [value]="footerLabel" (input)="footerLabel=$any($event.target).value"/></label>
+       }
+       @if(footerKind==='aggregate'){
+        <app-dropdown [ValueMode]="true" [Options]="footerOperations" DataIdName="value" OptionName="label" [Data]="footerOperation" (DataValueChange)="chooseFooterOperation($event)" AriaLabel="تابع محاسباتی"/>
+        @if(footerOperation!=='countRows'){
+         <app-dropdown [ValueMode]="true" [Options]="footerFieldOptions" DataIdName="value" OptionName="label" [Data]="footerValue" (DataValueChange)="chooseFooterValue($event)" AriaLabel="ستون مقدار" Placeholder="ستون مقدار"/>
+        }
+        @if(footerOperation==='percent'){
+         <app-dropdown [ValueMode]="true" [Options]="footerFieldOptions" DataIdName="value" OptionName="label" [Data]="footerDenominator" (DataValueChange)="chooseFooterValue($event,true)" AriaLabel="ستون مخرج" Placeholder="ستون مخرج"/>
+        }
+       }
+       <button type="button" class="footer-apply" (click)="applyFooterCell()">اعمال تنظیمات سلول</button>
+      </div>
+     }
+    </section>
+   }@else{
+    <div><button type="button" class="footer-create" (click)="addFooter()">افزودن پابرگ جدول</button></div>
    }
    <div class="table-design-scroll" tabindex="0" aria-label="پیش‌نمایش طراحی جدول">
     <table class="designed-table" [style.width.px]="tableWidth">
@@ -42,6 +89,11 @@
      <tbody>@for(row of dataset.rows;track $index){<tr>@for(col of view.layout.columns;track col.columnGuid){<td [style.text-align]="col.alignment">
       @if(row[col.field.ordinal-1]===null){<span class="sample-muted">NULL</span>}@else if(row[col.field.ordinal-1]===''){<span class="sample-muted">متن خالی</span>}@else{<bdi>{{row[col.field.ordinal-1]}}</bdi>}
      </td>}</tr>}</tbody>
+     @if(footerDesign;as design){
+      <tfoot>@for(row of design.footer.rows;track $index){<tr>@for(cell of row.cells;track cell.cellGuid){
+       <td [attr.colspan]="cell.colSpan"><button type="button" class="footer-select" [attr.aria-pressed]="footerSelected.includes(cell.cellGuid)" (click)="selectFooter(cell.cellGuid)">{{footerText(cell)}}</button></td>
+      }</tr>}</tfoot>
+     }
     </table>
    </div>
    <small>{{dataset.rows.length}} ردیف نمونه · {{view.layout.columns.length}} ستون · {{view.headerRows}} سطح سربرگ</small>
