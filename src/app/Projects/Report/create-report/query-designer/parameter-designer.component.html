@@ -18,7 +18,7 @@
    }
    @if(active){<p class="notice">پروفایل «{{active.name}}» باز است؛ تعریف ذخیره‌شده ثابت است.</p>}
   </p-panel>}
-  @if(independentDraft){<p class="muted">پارامتر مشترک را به ورودی‌های هم‌نوع در چند مجموعه متصل کنید. {{tableLookupAvailable?'مقادیر از جدول یا نمای مجاز قابل دریافت هستند.':'دریافت مقادیر از منابع اطلاعاتی در دسترس نیست.'}}</p>}
+  @if(independentDraft){<p class="muted">پارامتر مشترک را به ورودی‌های هم‌نوع در چند مجموعه متصل کنید. {{tableLookupAvailable||queryLookupAvailable?'مقادیر از منابع مجاز قابل دریافت هستند.':'دریافت مقادیر از منابع اطلاعاتی در دسترس نیست.'}}</p>}
   <p-panel header="پارامترهای منابع">
    <small class="muted">از یک پارامتر منبع شروع کنید و سایر ورودی‌های هم‌نوع را به آن متصل کنید.</small>
    <div class="target-list">@for(t of unbound;track targetKey(t)){
@@ -116,10 +116,10 @@
      @if(p.valueSource==='query'){
       <div class="table-option-source">
        <strong>منبع مقادیر از کوئری</strong>
-       @if(!queryOptionsEnabled){<p class="error" role="alert">دریافت مقادیر از کوئری در دسترس نیست.</p>}
+       @if(!queryLookupAvailable){<p class="error" role="alert">دریافت مقادیر از کوئری در دسترس نیست.</p>}
        @else if(active){<small class="muted">نسخه و ستون‌های خروجی از تعریف ثابت پروفایل خوانده می‌شوند. {{hasDisplay(p)?'عنوان نمایشی مستقل است.':'عنوان و مقدار از یک ستون دریافت می‌شوند.'}}</small>
         @if(p.queryBindings?.length){
-         @if(!queryInputBindingsEnabled){<p class="error" role="alert">پارامترهای وابسته به کوئری در دسترس نیستند.</p>}
+         @if(!queryBindingsAvailable){<p class="error" role="alert">پارامترهای وابسته به کوئری در دسترس نیستند.</p>}
          @else{<small class="muted">والدهای ورودی کوئری:</small>@for(edge of p.queryBindings??[];track edge.sqlParameter){<div class="target-row">{{parentLabel(edge.parentParameterId)}}</div>}}
         }
        }
@@ -147,15 +147,15 @@
          @if(q.declarations?.length){
           <section class="cascade-settings">
            <strong>اتصال ورودی‌های کوئری</strong>
-           @if(!queryInputBindingsEnabled){<p class="error" role="alert">تعریف وابستگی در دسترس نیست.</p>}
+           @if(!queryBindingsAvailable){<p class="error" role="alert">تعریف وابستگی در دسترس نیست.</p>}
            @for(input of q.declarations??[];track input.name){
             <div class="fields query-binding-row">
              <div><label>{{input.label}} · {{typeLabel(input.type)}} {{input.required?'· الزامی':''}}</label>
-              <app-dropdown [ValueMode]="true" [Options]="queryParentChoices(p,input)" DataIdName="value" OptionName="label" [Data]="q.parents?.[input.name]??null" (DataValueChange)="chooseQueryParent(p,input.name,$event)" [ReadOnly]="locked||!queryInputBindingsEnabled" [AriaLabel]="'والد '+input.label" Placeholder="انتخاب پارامتر والد"/>
+              <app-dropdown [ValueMode]="true" [Options]="queryParentChoices(p,input)" DataIdName="value" OptionName="label" [Data]="q.parents?.[input.name]??null" (DataValueChange)="chooseQueryParent(p,input.name,$event)" [ReadOnly]="locked||!queryBindingsAvailable" [AriaLabel]="'والد '+input.label" Placeholder="انتخاب پارامتر والد"/>
              </div>
              <div><label>مقدار نمونه برای بررسی خروجی</label>
-              <app-profile-scalar-input [type]="input.type" [value]="q.samples?.[input.name]??null" [disabled]="locked||!queryInputBindingsEnabled" [label]="'نمونه '+input.label" (valueChange)="setQuerySample(p,input.name,$event)"/>
-              @if(!input.required){<button type="button" [disabled]="locked||!queryInputBindingsEnabled" (click)="setQuerySample(p,input.name,null)">مقدار NULL</button>}
+              <app-profile-scalar-input [type]="input.type" [value]="q.samples?.[input.name]??null" [disabled]="locked||!queryBindingsAvailable" [label]="'نمونه '+input.label" (valueChange)="setQuerySample(p,input.name,$event)"/>
+              @if(!input.required){<button type="button" [disabled]="locked||!queryBindingsAvailable" (click)="setQuerySample(p,input.name,null)">مقدار NULL</button>}
              </div>
             </div>
            }
@@ -172,7 +172,7 @@
           </div>
           @if(!queryValueChoices(p).length){<small class="muted">ستون خروجی سازگار با نوع پارامتر یافت نشد.</small>}
          }
-         <small class="muted">{{queryInputBindingsEnabled?'برای نسخه دارای ورودی کاربر، همه ورودی‌ها باید به پارامتر والد متصل شوند.':'فقط نسخه‌های تأییدشده بدون ورودی کاربر یا دارای ورودی سیستمی پشتیبانی می‌شوند.'}}</small>
+         <small class="muted">{{queryBindingsAvailable?'برای نسخه دارای ورودی کاربر، همه ورودی‌ها باید به پارامتر والد متصل شوند.':'فقط نسخه‌های تأییدشده بدون ورودی کاربر یا دارای ورودی سیستمی پشتیبانی می‌شوند.'}}</small>
         }
        }
       </div>
