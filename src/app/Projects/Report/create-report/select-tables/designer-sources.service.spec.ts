@@ -1,3 +1,5 @@
+import {IndependentDraftWorkspaceComponent} from '../query-designer/independent-draft-workspace.component';
+import {IndependentDraft} from '../query-designer/independent-report.service';
 import {newQueryDraft,queryDraftErrors,CustomQueryParameter,CustomQueryDraftSnapshot,saveQueryDraftRequest} from '../query-designer/custom-query-draft';
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
@@ -100,6 +102,23 @@ describe('RPT-30B contextual source details in Chrome',()=>{
    expect(fixture.componentInstance.canUseFkSuggestions).toBe(expected);
    fixture.destroy();http.verify();
   }
+ });
+ it('only exposes independent datasets for explicitly enabled author scope and supported designs',async()=>{
+  for(const [author,preview,design,compose,feature,expected] of [
+   [true,true,true,false,true,true],[true,true,false,true,true,true],[true,true,true,true,false,false],
+   [false,true,true,true,true,false],[true,false,true,true,true,false],[true,true,false,false,true,false]
+  ]){
+   const {fixture,http,host}=await setup(author,compose,{canPreview:preview,canDesign:design,canUseIndependentReports:feature,canUseIndependentLookups:true});
+   expect(!!host.querySelector('.independent-open')).toBe(expected);
+   expect(fixture.componentInstance.canUseIndependentLookups).toBe(expected);
+   http.expectNone(r=>r.url.includes('/IndependentReports/'));
+   fixture.componentInstance.locked=true;fixture.detectChanges(false);
+   fixture.componentInstance.openIndependent();expect(fixture.componentInstance.independentOpen).toBeFalse();
+   fixture.destroy();http.verify();
+  }
+  const {fixture,http,host}=await setup(true,true,{canPreview:true,canDesign:true});
+  expect(host.querySelector('.independent-open')).toBeNull();
+  fixture.destroy();http.verify();
  });
  it('gates the composition entry independently of legacy report sources',async()=>{
   const {fixture,http,host}=await setup(true,true);
@@ -1617,5 +1636,74 @@ describe('RPT-34E.4D1 query binding metadata HTTP contract',()=>{
   const metadata={queryGuid:'query',revisionGuid:'revision',columns:[],metadataVerified:true,executionAllowed:false};
   request.flush(metadata);
   expect(await result).toEqual(jasmine.objectContaining(metadata));
+ });
+});
+
+
+describe('RPT-35F.8 independent dataset draft workspace',()=>{
+ const base='http://127.0.0.1:1006',root=base+'/Report/Report/Designer';
+ const id=(n:number)=>'10000000-0000-4000-8000-'+n.toString(16).padStart(12,'0');
+ const catalog=id(1),query=id(2),revision=id(3),older=id(4),design=id(5),composition=id(6),draftId=id(7);
+ beforeEach(()=>TestBed.configureTestingModule({imports:[IndependentDraftWorkspaceComponent],
+  providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
+ afterEach(()=>TestBed.inject(HttpTestingController).verify());
+ function setup(){
+  const fixture=TestBed.createComponent(IndependentDraftWorkspaceComponent);
+  fixture.componentRef.setInput('catalogGuid',catalog);fixture.componentRef.setInput('catalogName','مجموعه آزمایشی');
+  fixture.componentRef.setInput('enabled',true);fixture.componentRef.setInput('queryEnabled',true);fixture.componentRef.setInput('compositionEnabled',true);
+  fixture.detectChanges(false);
+  return {fixture,c:fixture.componentInstance,http:TestBed.inject(HttpTestingController)};
+ }
+ function queryItem(revisionGuid:string,version:number){return {queryGuid:query,revisionGuid,version,title:'کوئری مجاز',created:'2026-01-01T00:00:00Z'};}
+ function response(c:IndependentDraftWorkspaceComponent):IndependentDraft{
+  return {draftGuid:draftId,catalogGuid:catalog,expiresAt:'2026-12-14T12:00:00Z',
+   manifest:{contractVersion:1,datasets:c.datasets.map(d=>({...d,label:d.label.trim()}))},
+   targets:[],metadataVerified:false,executionAllowed:false};
+ }
+ it('selects a pinned historical query design, repeats it with unique occurrence IDs and captures in explicit order',()=>{
+  const {fixture,c,http}=setup();
+  http.expectNone(()=>true);
+  c.loadQueries();
+  http.expectOne(r=>r.url===root+'/CustomQueries/Catalog/'+catalog&&r.params.get('page')==='1').flush({page:1,hasMore:false,items:[queryItem(revision,2)]});
+  c.chooseQuery(query);c.loadHistory();
+  http.expectOne(r=>r.url===root+'/CustomQueries/'+query+'/History').flush({page:1,hasMore:false,items:[queryItem(older,1),queryItem(revision,2)]});
+  c.chooseRevision(older);c.loadDesigns();
+  const list=http.expectOne(root+'/QueryReports/List');
+  expect(list.request.body).toEqual({queryGuid:query,revisionGuid:older,page:1});
+  list.flush({page:1,hasMore:false,items:[{guid:design,name:'طرح مجاز'}]});
+  c.chooseDesign(design);c.add();c.chooseDesign(design);
+  expect(c.canAdd).toBeFalse();c.name='نسخه دوم';c.add();
+  expect(c.datasets.length).toBe(2);expect(c.datasets[0].datasetGuid).not.toBe(c.datasets[1].datasetGuid);
+  c.move(1,-1);expect(c.datasets[0].label).toBe('نسخه دوم');
+  const expected=response(c);c.capture();
+  const capture=http.expectOne(root+'/IndependentReports/Draft/Capture');
+  expect(capture.request.body).toEqual({manifest:expected.manifest});capture.flush(expected);
+  expect(c.draft).toEqual(expected);expect(c.locked).toBeTrue();
+  c.remove(c.datasets[0].datasetGuid);expect(c.datasets.length).toBe(2);
+  c.refresh();http.expectOne(root+'/IndependentReports/Draft/Read').flush(expected);expect(c.draft).toEqual(expected);
+  c.editSources();http.expectOne(root+'/IndependentReports/Draft/Discard').flush(true);
+  expect(c.draft).toBeNull();expect(c.locked).toBeFalse();
+  fixture.destroy();
+ });
+ it('rejects a mismatched catalog and never adopts an unauthorized draft',()=>{
+  const {fixture,c,http}=setup();c.changeKind('composition');c.loadDesigns();
+  http.expectOne(root+'/ComposedReports/List').flush({page:1,hasMore:false,items:[{guid:composition,name:'طرح ترکیبی'}]});
+  c.chooseDesign(composition);c.add();const expected=response(c);c.capture();
+  http.expectOne(root+'/IndependentReports/Draft/Capture').flush({...expected,catalogGuid:id(99)});
+  http.expectOne(root+'/IndependentReports/Draft/Discard').flush(true);
+  expect(c.draft).toBeNull();expect(c.error).toContain('سازگار نیست');
+  fixture.destroy();
+ });
+ it('cancels pending source requests when capability disappears and confirms unsaved exit',()=>{
+  const {fixture,c,http}=setup();c.changeKind('composition');c.loadDesigns();
+  const pending=http.expectOne(root+'/ComposedReports/List');
+  fixture.componentRef.setInput('enabled',false);fixture.detectChanges(false);
+  expect(pending.cancelled).toBeTrue();expect(c.available).toBeFalse();
+  fixture.componentRef.setInput('enabled',true);fixture.detectChanges(false);
+  c.changeKind('composition');c.loadDesigns();
+  http.expectOne(root+'/ComposedReports/List').flush({page:1,hasMore:false,items:[{guid:composition,name:'طرح ترکیبی'}]});
+  c.chooseDesign(composition);c.add();let closed=false;c.close.subscribe(()=>closed=true);
+  c.requestClose();expect(c.confirmClose).toBeTrue();expect(closed).toBeFalse();
+  c.confirmExit();expect(closed).toBeTrue();fixture.destroy();
  });
 });

@@ -1,0 +1,49 @@
+<div class="independent-workspace" dir="rtl">
+ <header class="workspace-header"><div><h2>گزارش چند مجموعه داده</h2><small>{{catalogName}} · هر مجموعه خروجی مستقل دارد.</small></div>
+ <div class="actions">@if(busy){<button pButton type="button" severity="secondary" (click)="cancel()">لغو درخواست</button>}<button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="requestClose()">بستن</button></div></header>
+ @if(error){<p class="error" role="alert">{{error}}</p>}
+ @if(notice){<p role="status">{{notice}}</p>}
+ @if(confirmClose){<div class="confirm" role="alert">از انتخاب‌ها و پیش‌نویس فعلی صرف‌نظر می‌کنید؟
+  <div class="actions"><button pButton type="button" severity="danger" [disabled]="busy" (click)="confirmExit()">صرف‌نظر و خروج</button><button type="button" [disabled]="busy" (click)="confirmClose=false">ادامه طراحی</button>
+  @if(draft&&error){<button type="button" [disabled]="busy" (click)="exitWithoutDiscard()">خروج بدون لغو پیش‌نویس</button>}</div></div>}
+ @if(!available){<p role="alert">این قابلیت در دسترس نیست.</p>}
+ @else{
+ <p-panel header="۱. انتخاب طرح ذخیره‌شده">
+  <div class="picker">
+   <label>نوع منبع</label><app-dropdown [ValueMode]="true" [Options]="kindOptions" DataIdName="value" OptionName="label" [Data]="kind" (DataValueChange)="changeKind($event)" [ReadOnly]="locked" AriaLabel="نوع منبع مستقل"/>
+   @if(kind==='query'){
+    <div class="actions"><button pButton type="button" [disabled]="locked" (click)="loadQueries()">دریافت کوئری‌ها</button><button type="button" [disabled]="locked||queryPage<=1" (click)="loadQueries(queryPage-1)">قبلی</button><small>صفحه {{queryPage}}</small><button type="button" [disabled]="locked||!queryMore" (click)="loadQueries(queryPage+1)">بعدی</button></div>
+    <app-dropdown [ValueMode]="true" [Options]="queryOptions" DataIdName="value" OptionName="label" [Data]="queryGuid" (DataValueChange)="chooseQuery($event)" [ReadOnly]="locked" AriaLabel="کوئری ذخیره‌شده" Placeholder="انتخاب کوئری"/>
+    @if(queryGuid){
+     <div class="actions"><button type="button" [disabled]="locked" (click)="loadHistory()">نسخه‌های قبلی</button><button type="button" [disabled]="locked||historyPage<=1" (click)="loadHistory(historyPage-1)">قبلی</button><button type="button" [disabled]="locked||!historyMore" (click)="loadHistory(historyPage+1)">بعدی</button></div>
+     <app-dropdown [ValueMode]="true" [Options]="historyOptions" DataIdName="value" OptionName="label" [Data]="revisionGuid" (DataValueChange)="chooseRevision($event)" [ReadOnly]="locked" AriaLabel="نسخه کوئری"/>
+    }
+   }@else{<small>طرح‌های ترکیبی مجاز نمایش داده می‌شوند؛ مجموعه اطلاعات در زمان ثبت بررسی می‌شود.</small>}
+   <div class="actions"><button pButton type="button" [disabled]="locked||(kind==='query'&&(!queryGuid||!revisionGuid))" (click)="loadDesigns()">دریافت طرح‌ها</button><button type="button" [disabled]="locked||designPage<=1" (click)="loadDesigns(designPage-1)">قبلی</button><small>صفحه {{designPage}}</small><button type="button" [disabled]="locked||!designMore" (click)="loadDesigns(designPage+1)">بعدی</button></div>
+   <app-dropdown [ValueMode]="true" [Options]="designOptions" DataIdName="value" OptionName="label" [Data]="designGuid" (DataValueChange)="chooseDesign($event)" [ReadOnly]="locked" AriaLabel="طرح ذخیره‌شده" Placeholder="انتخاب طرح"/>
+   <label for="independent-label">عنوان مجموعه داده</label><input id="independent-label" pInputText [(ngModel)]="name" [readonly]="locked" maxlength="256"/>
+   <button pButton type="button" class="add-dataset" [disabled]="!canAdd" (click)="add()">افزودن مجموعه داده</button>
+  </div>
+ </p-panel>
+ <p-panel header="۲. مجموعه‌های داده">
+  <p>{{datasets.length}} از ۸ مجموعه</p>
+  @for(d of datasets;track d.datasetGuid;let i=$index){
+   <div class="dataset-row">
+    <div class="dataset-label"><small>{{i+1}} · {{d.sourceKind==='query'?'گزارش کوئری':'گزارش ترکیبی'}}</small><input pInputText [ngModel]="d.label" (ngModelChange)="rename(d.datasetGuid,$event)" [readonly]="locked" maxlength="256" [attr.aria-label]="'عنوان مجموعه '+(i+1)"/></div>
+    <div class="actions"><button type="button" [disabled]="locked||i===0" (click)="move(i,-1)" aria-label="انتقال به بالا">بالا</button><button type="button" [disabled]="locked||i===datasets.length-1" (click)="move(i,1)" aria-label="انتقال به پایین">پایین</button><button type="button" [disabled]="locked" (click)="remove(d.datasetGuid)" aria-label="حذف مجموعه">حذف</button></div>
+   </div>
+  }@empty{<p>هنوز مجموعه‌ای انتخاب نشده است.</p>}
+  @if(!draft){<button pButton type="button" class="capture-draft" [disabled]="!canCapture" (click)="capture()">ثبت منابع و ایجاد پیش‌نویس</button>}
+ </p-panel>
+ @if(draft){
+ <p-panel header="۳. پیش‌نویس منابع">
+  <p role="status">منابع ثبت شده‌اند؛ هنوز گزارش ذخیره نشده و داده‌ای اجرا نشده است.</p>
+  @for(d of draft.manifest.datasets;track d.datasetGuid){
+   <section class="target-group"><strong>{{d.label}}</strong>
+    @for(t of draft.targets;track $index){@if(t.datasetGuid===d.datasetGuid){<div>{{t.target.label}} <small>{{t.target.system?'سیستمی':t.target.required?'الزامی':'اختیاری'}}</small></div>}}
+   </section>
+  }
+  <div class="actions"><button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="refresh()">بازخوانی پیش‌نویس</button><button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="editSources()">لغو پیش‌نویس و تغییر منابع</button>@if(error){<button type="button" [disabled]="busy||confirmClose" (click)="abandonDraft()">کنار گذاشتن پیش‌نویس محلی و ثبت مجدد</button>}</div>
+ </p-panel>}
+ }
+</div>
