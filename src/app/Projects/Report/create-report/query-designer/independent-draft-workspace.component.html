@@ -1,5 +1,5 @@
 @if(parameterOpen&&draft){
- <app-parameter-designer designKind="query" [designGuid]="draft.draftGuid" [designName]="catalogName" [catalogGuid]="catalogGuid" [independentDraft]="draft" (independentSaveStarted)="markSaveStarted()" (independentSaved)="acceptSaved($event)" (close)="closeParameters()"/>
+ <app-parameter-designer designKind="query" [designGuid]="draft.draftGuid" [designName]="catalogName" [catalogGuid]="catalogGuid" [independentDraft]="draft" [independentLookupsEnabled]="independentLookupsEnabled" [tableOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled" [viewOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&viewOptionsEnabled" [cascadesEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&cascadesEnabled" (independentSaveStarted)="markSaveStarted()" (independentSaved)="acceptSaved($event)" (close)="closeParameters()"/>
 }@else{
 <div class="independent-workspace" dir="rtl">
  <header class="workspace-header"><div><h2>گزارش چند مجموعه داده</h2><small>{{catalogName}} · هر مجموعه خروجی مستقل دارد.</small></div>
