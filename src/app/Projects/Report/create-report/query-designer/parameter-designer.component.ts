@@ -84,6 +84,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  ngOnInit(){this.loadTargets();}
  ngOnChanges(changes:SimpleChanges){
   if(changes['independentTableLayoutsEnabled']||changes['independentDefinition']||changes['catalogGuid']||changes['designGuid']){
+   if(this.renderedLayout)this.independentResult=null;
    this.renderedLayout=null;this.lookupEpoch++;
   }
   if(this.layoutSessionOpen&&(!this.independentTableLayoutsEnabled||changes['independentDefinition']||changes['catalogGuid']||changes['designGuid'])){this.closeLayout();this.independentResult=null;}
