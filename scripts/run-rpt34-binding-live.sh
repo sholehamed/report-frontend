@@ -63,6 +63,16 @@ if(!view||!guid(view.designGuid)||!table(view.tableSource)||!guid(view.tableSour
  !Array.isArray(fk.cases)||fk.cases.length!==2||fk.cases.map(c=>c.kind).sort().join(',')!=='composition,query'||
  fk.cases.some(c=>!guid(c.designGuid)||c.selected!=='1'))
  throw new Error('Invalid extended View/FK fixture metadata');
+const independent=data.independent;
+if(!independent||!['cascadeReportGuid','cascadeDesignGuid','mixedReportGuid'].every(k=>guid(independent[k]))||
+ independent.cascadeDesignGuid!==data.designGuid||independent.cascadeReportGuid===independent.mixedReportGuid||
+ !['cascadeReportName','mixedReportName'].every(k=>typeof independent[k]==='string'&&independent[k].trim())||
+ !Array.isArray(independent.mixedSources)||independent.mixedSources.length!==3||
+ independent.mixedSources.map(s=>s.sourceKind).sort().join(',')!=='composition,composition,query'||
+ independent.mixedSources.some(s=>!guid(s.designGuid)||typeof s.label!=='string'||!s.label.trim())||
+ independent.first?.region!=='1'||independent.first?.area!=='5'||independent.first?.child!=='105'||
+ independent.alternate?.region!=='2'||independent.alternate?.area!=='6'||independent.alternate?.child!=='100'||independent.deniedChild!=='900')
+ throw new Error('Invalid independent browser fixture metadata');
 fs.writeFileSync(process.argv[3],'export const bindingFixture='+JSON.stringify(data)+';\n');
 NODE
 npx ng test --configuration=binding-live --watch=false --browsers=ChromeHeadless
