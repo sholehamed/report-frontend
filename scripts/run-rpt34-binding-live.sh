@@ -9,6 +9,7 @@ cp "$fixture" "$work/original.ts"
 export REPORT_BINDING_BROWSER_READY_FILE="$work/ready.json"
 export REPORT_BINDING_BROWSER_DONE_FILE="$work/done"
 export REPORT_BINDING_BROWSER_EXTENDED=true
+export REPORT_BINDING_BROWSER_LAYOUTS=true
 pid=""
 cleanup(){
   local status=$?
@@ -73,6 +74,14 @@ if(!independent||!['cascadeReportGuid','cascadeDesignGuid','mixedReportGuid'].ev
  independent.first?.region!=='1'||independent.first?.area!=='5'||independent.first?.child!=='105'||
  independent.alternate?.region!=='2'||independent.alternate?.area!=='6'||independent.alternate?.child!=='100'||independent.deniedChild!=='900')
  throw new Error('Invalid independent browser fixture metadata');
+const layout=data.layout;
+if(!layout||!['reportGuid','queryDatasetGuid','compositionDatasetGuid','sharedParameterId','rightParameterId'].every(k=>guid(layout[k]))||
+ layout.queryDatasetGuid===layout.compositionDatasetGuid||layout.sharedParameterId===layout.rightParameterId||
+ [independent.cascadeReportGuid,independent.mixedReportGuid].includes(layout.reportGuid)||
+ typeof layout.reportName!=='string'||!layout.reportName.trim()||layout.sampleLimit!==100||layout.completeRowCount!==104||
+ layout.decimalValue!=='12.34'||layout.completeSum!=='1283.36'||layout.visibleSum!=='1234'||
+ layout.alternateRight!=='0.1'||layout.emptyShared!=='13')
+ throw new Error('Invalid isolated layout browser fixture metadata');
 fs.writeFileSync(process.argv[3],'export const bindingFixture='+JSON.stringify(data)+';\n');
 NODE
 npx ng test --configuration=binding-live --watch=false --browsers=ChromeHeadless
