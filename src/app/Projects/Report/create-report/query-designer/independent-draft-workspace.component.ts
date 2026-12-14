@@ -42,6 +42,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  queryGuid='';revisionGuid='';designGuid='';name='';
  busy=false;error='';notice='';confirmClose=false;
  private pending?:Subscription;
+ private cleanup?:Subscription;
  constructor(private queryApi:CustomQueryAuthorService,private compositionApi:CompositionAuthorService,private api:IndependentReportService){}
  get available(){return this.enabled&&(this.queryEnabled||this.compositionEnabled);}
  get locked(){return !this.available||this.busy||!!this.draft||this.confirmClose;}
@@ -56,7 +57,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
    this.cancel();this.datasets=[];this.draft=null;this.clearPicker();this.confirmClose=false;
   }
  }
- ngOnDestroy(){this.pending?.unsubscribe();}
+ ngOnDestroy(){this.pending?.unsubscribe();this.cleanup?.unsubscribe();}
  private run<T>(request:Observable<T>,accept:(data:T)=>void,message:string){
   if(this.busy||!this.available)return;
   this.busy=true;this.error='';this.notice='';
@@ -142,7 +143,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
    if(!this.validDraft(d,manifest)){
     this.error='پیش‌نویس با مجموعه اطلاعات یا منابع انتخابی سازگار نیست.';
     // A server-created but mismatched draft is not adopted; cleanup is best effort.
-    if(guid(d?.draftGuid))this.api.discard(d.draftGuid).subscribe({error:()=>{}});
+    if(guid(d?.draftGuid)){this.cleanup?.unsubscribe();this.cleanup=this.api.discard(d.draftGuid).subscribe({error:()=>{}});}
     return;
    }
    this.datasets=manifest.datasets;this.draft=d;this.notice='منابع ثبت شدند. ساختار پیش‌نویس تا زمان لغو ثابت است.';
@@ -164,6 +165,11 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
    if(ok!==true){this.error='لغو پیش‌نویس تأیید نشد.';return;}
    this.draft=null;this.notice='پیش‌نویس لغو شد؛ منابع قابل تغییر هستند.';
   },'لغو پیش‌نویس ناموفق بود.');
+ }
+ abandonDraft(){
+  // Explicit recovery after failed refresh/discard. The old server draft expires automatically.
+  if(this.busy||!this.available||!this.draft||!this.error||this.confirmClose)return;
+  this.draft=null;this.error='';this.notice='پیش‌نویس محلی کنار گذاشته شد؛ پیش‌نویس قبلی خودکار منقضی می‌شود.';
  }
  requestClose(){if(this.busy)return;if(this.datasets.length||this.draft)this.confirmClose=true;else this.close.emit();}
  confirmExit(){
