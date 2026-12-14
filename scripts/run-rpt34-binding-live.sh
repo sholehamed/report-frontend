@@ -8,6 +8,7 @@ work="$(mktemp -d)"
 cp "$fixture" "$work/original.ts"
 export REPORT_BINDING_BROWSER_READY_FILE="$work/ready.json"
 export REPORT_BINDING_BROWSER_DONE_FILE="$work/done"
+export REPORT_BINDING_BROWSER_EXTENDED=true
 pid=""
 cleanup(){
   local status=$?
@@ -33,7 +34,7 @@ trap 'exit 143' TERM
 dotnet test "$backend/tests/Report.Engine.Tests/Report.Engine.Tests.csproj" --configuration Release \
   --filter 'FullyQualifiedName~CustomQueryMetadataTests.VerifiesSavedRevisionWithRestrictedLoginAndLiveMetadata' > "$work/backend.log" 2>&1 &
 pid=$!
-for ((i=0;i<240;i++)); do
+for ((i=0;i<360;i++)); do
   [[ -f "$REPORT_BINDING_BROWSER_READY_FILE" ]] && break
   kill -0 "$pid" 2>/dev/null || { echo "Backend fixture exited before readiness" >&2; exit 1; }
   sleep 1
@@ -44,6 +45,15 @@ const fs=require('node:fs');
 const data=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
 if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(data.baseUrl)||!['catalogGuid','designGuid','profileGuid','queryGuid','revisionGuid','regionId','areaId','childId'].every(k=>/^[0-9a-f-]{36}$/i.test(data[k])))
  throw new Error('Invalid loopback fixture metadata');
+const guid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+if(!Array.isArray(data.scalars)||data.scalars.length!==4||
+ data.scalars.map(s=>s.type).sort().join(',')!=='boolean,datetime,decimal,text'||
+ data.scalars.some(s=>!guid(s.designGuid)||!guid(s.tableSource?.tableGuid)||!guid(s.tableSource?.fieldGuid)||
+ !guid(s.querySource?.queryGuid)||!guid(s.querySource?.revisionGuid)||s.querySource.valueOrdinal!==1||
+ s.tableSource.type!==s.type||s.querySource.type!==s.type||!Array.isArray(s.values)||s.values.length<2||s.values.length>50||
+ s.values.some(v=>typeof v!=='string')||new Set(s.values).size!==s.values.length||!s.values.includes(s.selected)||
+ typeof s.search!=='string'||!s.search))
+ throw new Error('Invalid extended scalar fixture metadata');
 fs.writeFileSync(process.argv[3],'export const bindingFixture='+JSON.stringify(data)+';\n');
 NODE
 npx ng test --configuration=binding-live --watch=false --browsers=ChromeHeadless
