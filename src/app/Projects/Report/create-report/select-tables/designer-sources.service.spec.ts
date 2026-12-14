@@ -95,8 +95,9 @@ describe('RPT-30B contextual source details in Chrome',()=>{
  });
  it('requires author and table lookup capabilities before enabling view lookup',async()=>{
   for(const [author,table,view,expected] of [[true,true,true,true],[true,false,true,false],[true,true,false,false],[false,true,true,false]]){
-   const {fixture,http}=await setup(author,true,{canPreview:true,canDesign:true,canManageParameters:true,canUseTableOptions:table,canUseViewOptions:view});
+   const {fixture,http}=await setup(author,true,{canPreview:true,canDesign:true,canManageParameters:true,canUseTableOptions:table,canUseViewOptions:view,canUseFkSuggestions:view});
    expect(fixture.componentInstance.canUseViewOptions).toBe(expected);
+   expect(fixture.componentInstance.canUseFkSuggestions).toBe(expected);
    fixture.destroy();http.verify();
   }
  });
