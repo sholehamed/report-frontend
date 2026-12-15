@@ -3,14 +3,19 @@ import {Observable,Subscription} from 'rxjs';
 import {IndependentReportPreview,IndependentReportService} from './independent-report.service';
 import type {ParameterInput} from './parameter-profile.service';
 import {IndependentLayoutState,IndependentLayoutDocument,IndependentTableDesign,emptyLayout,freezeLayoutState,freezeLayoutDocument,sameLayout} from './independent-layout';
+import {IndependentPrintWorkspaceComponent} from './independent-print-workspace.component';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 
-@Component({selector:'app-independent-layout-workspace',standalone:true,imports:[ReportTableDesignerComponent],
+@Component({selector:'app-independent-layout-workspace',standalone:true,imports:[ReportTableDesignerComponent,IndependentPrintWorkspaceComponent],
  templateUrl:'./independent-layout-workspace.component.html',styleUrl:'./independent-layout-workspace.component.scss'})
 export class IndependentLayoutWorkspaceComponent implements OnInit,OnDestroy{
  @Input({required:true}) preview!:IndependentReportPreview;
  @Input({required:true}) inputs:ParameterInput[]=[];
  @Output() close=new EventEmitter<void>();
+ printOpen=false;
+ get canOpenPrint(){return this.editable&&!this.dirty&&!this.editing&&!this.printOpen;}
+ openPrint(){if(this.canOpenPrint)this.printOpen=true;}
+ closePrint(){this.printOpen=false;this.baseline=null;this.draft=emptyLayout();this.reload();}
  baseline:IndependentLayoutState|null=null;
  draft:IndependentLayoutDocument=emptyLayout();
  remote:IndependentLayoutState|null=null;
