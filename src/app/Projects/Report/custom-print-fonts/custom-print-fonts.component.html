@@ -1,0 +1,37 @@
+<section dir="rtl" aria-label="مدیریت فونت‌های چاپ">
+ <p-panel header="مدیریت فونت‌های اختصاصی">
+  <p>فونت‌های ثبت‌شده نسخه‌بندی می‌شوند. افزودن نسخه جدید، فونت گزارش‌های قبلی را تغییر نمی‌دهد.</p>
+  <button type="button" class="p-button p-component" [disabled]="busy" (click)="reload()">بازخوانی فهرست</button>
+  @if(busy){<p role="status">در حال پردازش…</p>}
+  @if(error){<p role="alert" class="font-error">{{error}}</p>}
+  @if(notice){<p role="status">{{notice}}</p>}
+  @if(available){
+   <div class="font-table-wrap">
+    <table class="font-table">
+     <thead><tr><th>نام فونت</th><th>نسخه</th><th>معمولی</th><th>ضخیم</th><th>مجوز استفاده</th><th>عملیات</th></tr></thead>
+     <tbody>
+      @for(font of fonts;track key(font.reference)){
+       <tr><td>{{font.displayName}}</td><td dir="ltr">{{font.reference.versionId.slice(0,12)}}</td>
+        <td>{{font.regularFormat}}</td><td>{{font.hasBold?font.boldFormat:'ندارد'}}</td><td>{{font.licenseDeclaration}}</td>
+        <td><button type="button" class="p-button p-component" [disabled]="!editable" (click)="startVersion(font,regularInput,boldInput)">ثبت نسخه جدید</button></td></tr>
+      }@empty{<tr><td colspan="6">فونت اختصاصی ثبت نشده است.</td></tr>}
+     </tbody>
+    </table>
+   </div>
+  }
+ </p-panel>
+ <p-panel [header]="previous?'ثبت نسخه جدید · '+previous.displayName:'ثبت فونت اختصاصی'">
+  <div class="font-fields">
+   <label>نام نمایشی<input class="p-inputtext p-component" maxlength="256" [(ngModel)]="displayName" [disabled]="!editable"/></label>
+   <label>مجوز استفاده و جاسازی در PDF<textarea class="p-inputtext p-component" maxlength="2048" rows="3" [(ngModel)]="licenseDeclaration" [disabled]="!editable"></textarea></label>
+   <label>فایل معمولی (الزامی)<input #regularInput type="file" accept=".ttf,.otf,.woff,.woff2" [disabled]="!editable" (change)="choose($event,false)"/></label>
+   <label>فایل ضخیم (اختیاری)<input #boldInput type="file" accept=".ttf,.otf,.woff,.woff2" [disabled]="!editable" (change)="choose($event,true)"/></label>
+   <label class="font-check"><input type="checkbox" [(ngModel)]="confirmsEmbeddingRights" [disabled]="!editable"/>حق استفاده و جاسازی این فونت در خروجی گزارش را دارم.</label>
+  </div>
+  <small>فایل‌ها برای اعتبارسنجی به سرور ارسال می‌شوند. محدودیت حجم نهایی مطابق تنظیمات سرور است.</small>
+  <div class="font-actions">
+   <button type="button" class="p-button p-component" [disabled]="!canUpload" (click)="submit(regularInput,boldInput)">ثبت فونت</button>
+   <button type="button" class="p-button p-component p-button-secondary" [disabled]="busy||!available" (click)="newFamily(regularInput,boldInput)">{{uncertain?'تأیید بررسی نتیجه و شروع ثبت جدید':'شروع ثبت فونت جدید'}}</button>
+  </div>
+ </p-panel>
+</section>
