@@ -5,6 +5,7 @@ import {provideHttpClientTesting,HttpTestingController} from '@angular/common/ht
 import {firstValueFrom,Observable} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {IndependentReportService,IndependentDatasetManifest,IndependentDraft,IndependentSavedDefinition,IndependentReportPreview} from './independent-report.service';
+import {defaultPrintSettings} from './independent-print-settings';
 import {ParameterDocument,ParameterInput} from './parameter-profile.service';
 
 describe('RPT-35F.6 independent report HTTP contract',()=>{
@@ -62,6 +63,20 @@ describe('RPT-35F.6 independent report HTTP contract',()=>{
   const api=TestBed.inject(IndependentReportService);
   await check(api.layoutPreview('report',inputs),'Layout/Preview',{reportGuid:'report',inputs},
    {reportGuid:'report',revisionGuid:null,preview,tables:[]});
+ });
+ it('sends exact revision, proposed print settings and explicit reset without scope fields',async()=>{
+  const api=TestBed.inject(IndependentReportService),settings=defaultPrintSettings();
+  const reference={familyId:'vazirmatn',versionId:'a'.repeat(64)};
+  await check(api.printSave('report',null,settings,inputs),'Print/Save',{reportGuid:'report',expectedRevisionGuid:null,settings,inputs},
+   {reportGuid:'report',revisionGuid:'revision',document:{contractVersion:1,tables:[],printSettings:settings}});
+  await check(api.printSave('report','revision',null,inputs),'Print/Save',{reportGuid:'report',expectedRevisionGuid:'revision',settings:null,inputs},
+   {reportGuid:'report',revisionGuid:'revision2',document:{contractVersion:1,tables:[]}});
+  await check(api.printFonts('report',inputs),'Print/Fonts',{reportGuid:'report',inputs},{fonts:[]});
+  await check(api.printFontPreview('report',reference,inputs),'Print/FontPreview',{reportGuid:'report',reference,inputs},
+   {reference,regularFormat:'woff2',regularBase64:'AA==',hasBold:false,boldFormat:null,boldBase64:null});
+  await check(api.printPdfPreview('report','revision',settings,inputs),'Print/PdfPreview',
+   {reportGuid:'report',expectedRevisionGuid:'revision',settings,inputs},
+   {reportGuid:'report',revisionGuid:'revision',pdfBase64:'JVBERi0=',sampleOnly:true});
  });
  it('propagates denied writes without retry or fallback',async()=>{
   const api=TestBed.inject(IndependentReportService),http=TestBed.inject(HttpTestingController);

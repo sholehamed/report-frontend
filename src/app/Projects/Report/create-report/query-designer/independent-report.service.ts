@@ -6,6 +6,7 @@ import {ParameterDocument,ParameterInput,ParameterLookupPage,ParameterTarget,Que
 
 import type {IndependentLayoutDocument,IndependentLayoutState} from './independent-layout';
 
+import type {IndependentPrintSettings,PrintFontReference,PrintFontCatalog,PrintFontPreview,PrintPdfPreview} from './independent-print-settings';
 import type {IndependentLayoutPreview} from './independent-layout-preview';
 
 export type IndependentSourceKind='query'|'composition';
@@ -88,6 +89,18 @@ export class IndependentReportService {
  }
  layoutPreview(reportGuid:string,inputs:ParameterInput[]){
   return this.http.post<IndependentLayoutPreview>(this.url+'/Layout/Preview',{reportGuid,inputs});
+ }
+ printSave(reportGuid:string,expectedRevisionGuid:string|null,settings:IndependentPrintSettings|null,inputs:ParameterInput[]){
+  return this.http.post<IndependentLayoutState>(this.url+'/Print/Save',{reportGuid,expectedRevisionGuid,settings,inputs});
+ }
+ printFonts(reportGuid:string,inputs:ParameterInput[]){
+  return this.http.post<PrintFontCatalog>(this.url+'/Print/Fonts',{reportGuid,inputs});
+ }
+ printFontPreview(reportGuid:string,reference:PrintFontReference,inputs:ParameterInput[]){
+  return this.http.post<PrintFontPreview>(this.url+'/Print/FontPreview',{reportGuid,reference,inputs});
+ }
+ printPdfPreview(reportGuid:string,expectedRevisionGuid:string|null,settings:IndependentPrintSettings|null,inputs:ParameterInput[]){
+  return this.http.post<PrintPdfPreview>(this.url+'/Print/PdfPreview',{reportGuid,expectedRevisionGuid,settings,inputs});
  }
  preview(reportGuid:string,inputs?:ParameterInput[]|null){
   return this.http.post<IndependentReportPreview>(this.url+'/Preview',{reportGuid,...(inputs!==undefined?{inputs}:{})});

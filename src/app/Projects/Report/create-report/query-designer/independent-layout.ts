@@ -1,9 +1,10 @@
+import type {IndependentPrintSettings} from './independent-print-settings';
 import type {IndependentReportPreview} from './independent-report.service';
 import {compileTable,ReportTableLayout} from './report-table-layout';
 import {compileFooter,ReportTableFooter,TableGrouping} from './report-table-footer';
 
 export interface IndependentTableDesign{table:ReportTableLayout;footer:ReportTableFooter|null;grouping:TableGrouping|null}
-export interface IndependentLayoutDocument{contractVersion:1;tables:IndependentTableDesign[]}
+export interface IndependentLayoutDocument{contractVersion:1;tables:IndependentTableDesign[];printSettings?:IndependentPrintSettings|null}
 export interface IndependentLayoutState{reportGuid:string;revisionGuid:string|null;document:IndependentLayoutDocument|null}
 const guid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
 const invalid=()=>new Error('ساختار طرح گزارش معتبر نیست.');
