@@ -10,6 +10,9 @@ export REPORT_BINDING_BROWSER_READY_FILE="$work/ready.json"
 export REPORT_BINDING_BROWSER_DONE_FILE="$work/done"
 export REPORT_BINDING_BROWSER_EXTENDED=true
 export REPORT_BINDING_BROWSER_LAYOUTS=true
+export REPORT_BINDING_BROWSER_PRINT=true
+: "${REPORT_PDF_BUNDLE_ROOT:?Provision the reviewed offline PDF bundle before live acceptance}"
+[[ -f "$REPORT_PDF_BUNDLE_ROOT/pdf-bundle.json" ]] || { echo "Missing PDF bundle manifest" >&2; exit 1; }
 pid=""
 cleanup(){
   local status=$?
@@ -35,7 +38,7 @@ trap 'exit 143' TERM
 dotnet test "$backend/tests/Report.Engine.Tests/Report.Engine.Tests.csproj" --configuration Release \
   --filter 'FullyQualifiedName~CustomQueryMetadataTests.VerifiesSavedRevisionWithRestrictedLoginAndLiveMetadata' > "$work/backend.log" 2>&1 &
 pid=$!
-for ((i=0;i<360;i++)); do
+for ((i=0;i<600;i++)); do
   [[ -f "$REPORT_BINDING_BROWSER_READY_FILE" ]] && break
   kill -0 "$pid" 2>/dev/null || { echo "Backend fixture exited before readiness" >&2; exit 1; }
   sleep 1
@@ -74,6 +77,7 @@ if(!independent||!['cascadeReportGuid','cascadeDesignGuid','mixedReportGuid'].ev
  independent.first?.region!=='1'||independent.first?.area!=='5'||independent.first?.child!=='105'||
  independent.alternate?.region!=='2'||independent.alternate?.area!=='6'||independent.alternate?.child!=='100'||independent.deniedChild!=='900')
  throw new Error('Invalid independent browser fixture metadata');
+if(data.printEnabled!==true)throw new Error('Required real print fixture was not enabled');
 const layout=data.layout;
 if(!layout||!['reportGuid','queryDatasetGuid','compositionDatasetGuid','sharedParameterId','rightParameterId'].every(k=>guid(layout[k]))||
  layout.queryDatasetGuid===layout.compositionDatasetGuid||layout.sharedParameterId===layout.rightParameterId||

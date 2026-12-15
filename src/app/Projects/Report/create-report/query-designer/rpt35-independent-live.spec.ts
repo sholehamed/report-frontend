@@ -14,6 +14,8 @@ import {CustomQueryAuthorService} from './custom-query-author.service';
 import {IndependentReportService,type IndependentSavedDefinition} from './independent-report.service';
 import type {ParameterDefinition} from './parameter-profile.service';
 import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
+import {IndependentPrintWorkspaceComponent} from './independent-print-workspace.component';
+import {fontKey} from './independent-print-settings';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 import {updateFooterCell,setFooterScope} from './report-table-footer';
 import {bindingFixture as data} from './rpt34-binding-live-fixture';
@@ -62,12 +64,14 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
   fixture.detectChanges();
   function editor(){return fixture.debugElement.query(By.directive(ParameterDesignerComponent))?.componentInstance as ParameterDesignerComponent|undefined;}
   async function settled(description:string,allowError=false){
-   const deadline=performance.now()+35000;
+   const deadline=performance.now()+60000;
    do{
     fixture.detectChanges();const e=editor();
     const l=fixture.debugElement.query(By.directive(IndependentLayoutWorkspaceComponent))?.componentInstance as IndependentLayoutWorkspaceComponent|undefined;
-    if(!workspace.busy&&!e?.busy&&!l?.busy){
-     if(!allowError&&(workspace.error||e?.error||l?.error))throw new Error(description+': '+(workspace.error||e?.error||l?.error));
+    const p=fixture.debugElement.query(By.directive(IndependentPrintWorkspaceComponent))?.componentInstance as IndependentPrintWorkspaceComponent|undefined;
+    if(!workspace.busy&&!e?.busy&&!l?.busy&&!p?.busy){
+     const error=workspace.error||e?.error||l?.error||p?.error;
+     if(!allowError&&error)throw new Error(description+': '+error);
      return;
     }
     await new Promise<void>(resolve=>setTimeout(resolve,30));
@@ -207,7 +211,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    await assertPreview(e,labels,'1');assertIsolatedRoutes();
   }finally{fixture.destroy();}
  },120000);
- it('persists real layouts, renders scoped totals, denies wrong roles and reconciles stale revisions with grouped results',async()=>{
+ it('persists real layouts, reconciles grouped results and exercises authorized print settings and actual PDF',async()=>{
   const {fixture,host,requests,setRole,settled,click,requireEditor,openSaved,assertIsolatedRoutes}=await setup();
   const workspace=()=>{
    const c=fixture.debugElement.query(By.directive(IndependentLayoutWorkspaceComponent))?.componentInstance as IndependentLayoutWorkspaceComponent|undefined;
@@ -347,7 +351,98 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(host.querySelector('.group-results')?.textContent).toContain('گروهی برای این مجموعه داده وجود ندارد');
    for(const suffix of ['Layout/Open','Layout/Save','Layout/Preview'])
     expect(requests.some(r=>r.route.endsWith('/IndependentReports/'+suffix))).withContext(suffix).toBeTrue();
+   // Extend this same disposable report journey; no dependency on Jasmine execution order.
+   if(data.printEnabled!==true)throw new Error('Missing required real print fixture');
+   e.setRuntimeMode(shared,'omit');e.setRuntimeMode(right,'omit');
+   click('.profile-layout-preview');await settled('default data before print');
+   click('.open-persistent-layout');await settled('open layout for print');
+   expect(workspace().baseline?.revisionGuid).toBe(groupedRevision);
+   const print=()=>{
+    const p=fixture.debugElement.query(By.directive(IndependentPrintWorkspaceComponent))?.componentInstance as IndependentPrintWorkspaceComponent|undefined;
+    if(!p)throw new Error('Missing print workspace');return p;
+   };
+   click('.open-print-designer');await settled('open real print settings');
+   let p=print();expect(p.baseline?.revisionGuid).toBe(groupedRevision);expect(p.savedSettings).toBeNull();
+   expect(host.querySelector('.print-workspace')?.getAttribute('dir')).toBe('rtl');
+   expect(host.textContent).toContain('خروجی کامل نیست');
+   const font=p.catalog.find(f=>f.reference.familyId==='vazirmatn');
+   if(!font||!font.builtIn||!font.hasBold)throw new Error('Missing real bundled font');
+   const choosePrint=(index:number,value:string)=>{
+    const node=fixture.debugElement.query(By.directive(IndependentPrintWorkspaceComponent));
+    const d=node.queryAll(By.directive(DropdownComponent))[index]?.componentInstance as DropdownComponent|undefined;
+    if(!d||d.ReadOnly||!d.Options.some(o=>Object.is(o[d.DataIdName],value)))throw new Error('Missing print option '+value);
+    d.valueChanged(value);fixture.detectChanges();
+   };
+   choosePrint(0,'A5');choosePrint(1,'portrait');choosePrint(2,fontKey(font.reference));
+   expect(p.settings.font).toEqual(font.reference);
+   const size=host.querySelector<HTMLInputElement>('.font-select')?.parentElement?.querySelector<HTMLInputElement>('input[type=number]');
+   if(!size)throw new Error('Missing typography control');
+   size.value='12';size.dispatchEvent(new Event('input',{bubbles:true}));fixture.detectChanges();
+   expect(p.settings.bodySizePt).toBe(12);
+   click('.print-font-preview');await settled('real WOFF2 FontFace');
+   const family=p.fontFamily;
+   if(!family)throw new Error('FontFace did not load');
+   const sample=host.querySelector<HTMLElement>('.font-sample');
+   expect(sample?.textContent).toContain('سلام');expect(sample?.style.fontFamily).toContain(family);
+   expect(document.fonts.check('400 12px '+family,'سلام')).toBeTrue();
+   expect(document.fonts.check('700 12px '+family,'متن ضخیم')).toBeTrue();
+   const proposed=clone(p.draft!);expect(p.dirty).toBeTrue();
+   click('.print-generate');await settled('real PDF Blob from Chromium');
+   const url=p.pdfUrl;if(!url)throw new Error('Missing real PDF URL');
+   expect(host.querySelector<HTMLIFrameElement>('.print-pdf-viewer')?.getAttribute('src')).toBe(url);
+   const pdf=await (await fetch(url)).blob();
+   expect(pdf.type).toBe('application/pdf');expect(pdf.size).toBeGreaterThan(1024);
+   expect(await pdf.slice(0,5).text()).toBe('%PDF-');
+   let persisted=await firstValueFrom(api.layoutOpen(layout.reportGuid,[]));
+   expect(persisted.revisionGuid).toBe(groupedRevision);
+   expect(persisted.document?.printSettings??null).toBeNull();
+   click('.print-save');await settled('persist real print settings');
+   const printRevision=p.baseline?.revisionGuid;
+   if(!printRevision||printRevision===groupedRevision)throw new Error('Print save did not advance revision');
+   expect(p.dirty).toBeFalse();expect(p.savedSettings).toEqual(proposed);
+   expect(p.pdfUrl).toBeNull();expect(p.fontFamily).toBeNull();
+   persisted=await firstValueFrom(api.layoutOpen(layout.reportGuid,[]));
+   expect(persisted.document?.tables).toEqual(localDocument.tables);
+   expect(persisted.document?.printSettings).toEqual(proposed);
+   click('.print-close');await settled('return to table editor');
+   expect(workspace().baseline?.revisionGuid).toBe(printRevision);
+   expect(workspace().draft).toEqual(localDocument);
+   click('.open-print-designer');await settled('reopen saved print settings');
+   p=print();expect(p.savedSettings).toEqual(proposed);expect(p.settings.font).toEqual(font.reference);
+   setRole('102');click('.print-generate');await settled('wrong role PDF denied',true);
+   expect(p.error).toBeTruthy();expect(p.pdfUrl).toBeNull();
+   expect(requests.some(r=>r.route.endsWith('/IndependentReports/Print/PdfPreview')&&r.status===400)).toBeTrue();
+   setRole('101');click('.print-generate');await settled('authorized PDF recovery');
+   expect(p.pdfUrl).toMatch(/^blob:/);
+   choosePrint(0,'A4');
+   expect(p.pdfUrl).toBeNull();
+   const stale=clone(p.draft!);
+   const changed=await firstValueFrom(api.printSave(layout.reportGuid,printRevision,{...proposed,bodySizePt:14},[]));
+   if(!changed.revisionGuid||changed.revisionGuid===printRevision)throw new Error('Second print client did not advance revision');
+   click('.print-save');await settled('actual stale print save denied',true);
+   expect(p.uncertain).toBeTrue();expect(p.draft).toEqual(stale);expect(p.canSave).toBeFalse();
+   expect(requests.some(r=>r.route.endsWith('/IndependentReports/Print/Save')&&r.status===400)).toBeTrue();
+   click('.print-reload');await settled('reconcile stale print revision',true);
+   expect(p.uncertain).toBeTrue();expect(p.draft).toEqual(stale);
+   const discard=Array.from(host.querySelectorAll<HTMLButtonElement>('.print-actions button')).find(b=>b.textContent?.includes('صرف‌نظر از پیش‌نویس'));
+   if(!discard||discard.disabled)throw new Error('Missing explicit print reconciliation control');
+   discard.click();await settled('explicit remote print settings adoption');
+   expect(p.savedSettings?.bodySizePt).toBe(14);expect(p.baseline?.revisionGuid).toBe(changed.revisionGuid);
+   click('.print-reset');expect(p.draft).toBeNull();
+   click('.print-save');await settled('persist explicit legacy reset');
+   const resetRevision=p.baseline?.revisionGuid;
+   if(!resetRevision||resetRevision===changed.revisionGuid)throw new Error('Print reset did not advance revision');
+   persisted=await firstValueFrom(api.layoutOpen(layout.reportGuid,[]));
+   expect(persisted.revisionGuid).toBe(resetRevision);
+   expect(persisted.document?.printSettings??null).toBeNull();
+   expect(persisted.document?.tables).toEqual(localDocument.tables);
+   click('.print-close');await settled('return after print reset');
+   expect(workspace().baseline?.revisionGuid).toBe(resetRevision);
+   click('.layout-close');click('.profile-layout-preview');await settled('group results after print reset');
+   expect(e.renderedLayout?.revisionGuid).toBe(resetRevision);assertGroup(null);
+   for(const suffix of ['Print/Fonts','Print/FontPreview','Print/PdfPreview','Print/Save'])
+    expect(requests.some(r=>r.route.endsWith('/IndependentReports/'+suffix))).withContext(suffix).toBeTrue();
    assertIsolatedRoutes();
   }finally{fixture.destroy();}
- },240000);
+ },300000);
 });
