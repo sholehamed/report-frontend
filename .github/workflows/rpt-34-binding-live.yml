@@ -8,7 +8,7 @@ permissions:
 jobs:
   binding-live:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       REPORT_TEST_SQL: "Server=127.0.0.1,1433;Database=tempdb;User Id=sa;Password=Report_CI_Local!42;TrustServerCertificate=True"
     services:
@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sholehamed/report-backend
-          ref: 5e5361de0c1b39ee407b6e043cb6c4acafa9c15f
+          ref: 09db4c543ecb462388b2954d8f8d5d44a21fbe0e
           path: backend
           persist-credentials: false
       - name: Record paired revisions
@@ -54,6 +54,15 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
+      - name: Provision reviewed offline Chromium and Persian font bundle
+        working-directory: backend
+        shell: pwsh
+        run: ./scripts/publish-offline-pdf.ps1 -Output (Join-Path $env:RUNNER_TEMP 'report-publish')
       - name: Real Angular browser with HTTP and SQL Server
         working-directory: frontend
-        run: bash scripts/run-rpt34-binding-live.sh ../backend
+        env:
+          REPORT_BINDING_BROWSER_PRINT: 'true'
+          REPORT_PDF_SANDBOX: 'false'
+        run: |
+          export REPORT_PDF_BUNDLE_ROOT="$RUNNER_TEMP/report-publish/Resources"
+          bash scripts/run-rpt34-binding-live.sh ../backend
