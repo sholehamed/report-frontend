@@ -14,6 +14,7 @@ export default [
     { path:'SourceRelations',canActivate:[authGuardGuard],loadComponent:()=>import('./source-relations/source-relations.component').then(m=>m.SourceRelationsComponent),data:{animation:StaticFunctions.GetUUID()}},
     { path: 'FieldPermissions', canActivate: [authGuardGuard], loadComponent: () => import('./field-permissions/field-permissions.component').then(m => m.FieldPermissionsComponent), data: { animation: StaticFunctions.GetUUID() } },
     { path: 'ReportCategories', loadChildren: () => import('./ReportCategory/ReportCategory.routes') },
+    { path:'CustomPrintFonts',canActivate:[authGuardGuard],loadComponent:()=>import('./custom-print-fonts/custom-print-fonts.component').then(m=>m.CustomPrintFontsComponent),data:{animation:StaticFunctions.GetUUID()}},
     { path: '**', redirectTo: '/notfound' }
 ] as Routes;
 

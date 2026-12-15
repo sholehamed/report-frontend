@@ -1,0 +1,11 @@
+:host{display:block}
+section{display:grid;gap:1rem}
+.font-table-wrap{overflow:auto;margin-top:1rem}
+.font-table{width:100%;border-collapse:collapse;text-align:start}
+.font-table th,.font-table td{padding:.75rem;border-bottom:1px solid var(--p-content-border-color,#ddd);overflow-wrap:anywhere}
+.font-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem}
+.font-fields label{display:flex;flex-direction:column;gap:.5rem;min-width:0}
+.font-fields .font-check{flex-direction:row;align-items:center;grid-column:1/-1}
+.font-actions{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1rem}
+.font-error{color:var(--p-red-600,#b91c1c)}
+small{display:block;margin-top:.75rem}
