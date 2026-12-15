@@ -1,0 +1,59 @@
+<section class="print-workspace" dir="rtl" aria-label="طراحی چاپ گزارش">
+ <header><div><h3>طراحی چاپ · {{preview.name}}</h3><small>پیش‌نمایش با نمونه داده‌های گزارش تولید می‌شود و خروجی کامل نیست.</small></div>
+  <button type="button" class="print-close" [disabled]="busy" (click)="requestClose()">بازگشت به طراحی ساختار</button>
+ </header>
+ @if(error){<p class="print-error" role="alert">{{error}}</p>}
+ @if(notice){<p role="status">{{notice}}</p>}
+ @if(busy){<p role="status">در حال پردازش…</p>}
+ @if(confirmClose){
+  <div class="print-actions" role="alert">از تغییرات ذخیره‌نشده صرف‌نظر می‌کنید؟
+   <button type="button" (click)="close.emit()">صرف‌نظر و خروج</button>
+   <button type="button" (click)="confirmClose=false">ادامه طراحی</button>
+  </div>
+ }@else{
+  <div class="print-actions">
+   <button type="button" class="print-reload" [disabled]="busy||(dirty&&!uncertain)" (click)="reload()">بازخوانی و بررسی نسخه</button>
+   @if(uncertain){<button type="button" [disabled]="busy" (click)="reload(true)">صرف‌نظر از پیش‌نویس و دریافت نسخه سرور</button>}
+   <button type="button" class="print-reset" [disabled]="!editable" (click)="reset()">بازگشت به پیش‌فرض</button>
+   <button type="button" class="print-save" [disabled]="!canSave" (click)="save()">ذخیره تنظیمات چاپ</button>
+   <button type="button" class="print-generate" [disabled]="!canPreview" (click)="generate()">تولید پیش‌نمایش PDF</button>
+   @if(baseline){<small>{{dirty?'تغییرات ذخیره‌نشده':useDefaults?'تنظیمات پیش‌فرض':'تنظیمات ذخیره‌شده'}}</small>}
+  </div>
+  @if(baseline){
+   <div class="print-grid">
+    <p-panel header="کاغذ و جهت چاپ">
+     <div class="print-fields">
+      <label>اندازه کاغذ<app-dropdown [ValueMode]="true" [Options]="papers" DataIdName="value" OptionName="label" [Data]="settings.paper" [ReadOnly]="!editable" (DataValueChange)="paper($event)" AriaLabel="اندازه کاغذ"/></label>
+      <label>جهت<app-dropdown [ValueMode]="true" [Options]="orientations" DataIdName="value" OptionName="label" [Data]="settings.orientation" [ReadOnly]="!editable" (DataValueChange)="orientation($event)" AriaLabel="جهت چاپ"/></label>
+      @if(settings.paper==='custom'){
+       <label>عرض (میلی‌متر)<input type="number" min="50" max="1000" [disabled]="!editable" [(ngModel)]="settings.customWidthMm" (ngModelChange)="changed()"/></label>
+       <label>ارتفاع (میلی‌متر)<input type="number" min="50" max="1000" [disabled]="!editable" [(ngModel)]="settings.customHeightMm" (ngModelChange)="changed()"/></label>
+      }
+     </div>
+    </p-panel>
+    <p-panel header="حاشیه صفحات (میلی‌متر)">
+     <div class="print-fields">@for(field of marginFields;track field.key){
+      <label>{{field.label}}<input type="number" min="0" max="100" [disabled]="!editable" [(ngModel)]="settings.margins[field.key]" (ngModelChange)="changed()"/></label>
+     }</div>
+    </p-panel>
+    <p-panel header="فونت و اندازه متن">
+     <div class="print-fields">
+      <label class="font-select">فونت<app-dropdown [ValueMode]="true" [Options]="fontOptions" DataIdName="value" OptionName="label" [Data]="selectedKey" [ReadOnly]="!editable" (DataValueChange)="selectFont($event)" AriaLabel="فونت چاپ"/></label>
+      <button type="button" class="print-font-preview" [disabled]="!editable||!settings.font" (click)="loadFont()">نمایش نمونه فونت</button>
+      @for(field of sizeFields;track field.key){
+       <label>{{field.label}} (pt)<input type="number" min="6" max="72" [disabled]="!editable" [(ngModel)]="settings[field.key]" (ngModelChange)="changed()"/></label>
+      }
+     </div>
+     @if(fontFamily){<div class="font-sample" [style.font-family]="fontFamily" [style.font-size.pt]="settings.bodySizePt">سلام، گزارش نمونه ۱۲۳۴۵۶۷۸۹۰ · Report 123 <strong>متن ضخیم</strong></div>}
+    </p-panel>
+   </div>
+   @if(!valid){<p role="alert" class="print-error">اندازه‌ها یا حاشیه‌های چاپ معتبر نیستند. فضای قابل چاپ باید در هر جهت حداقل ۲۵ میلی‌متر باشد.</p>}
+   @if(pdfResource){
+    <p-panel header="پیش‌نمایش واقعی PDF">
+     <a [href]="pdfUrl" target="_blank" rel="noopener noreferrer">باز کردن PDF در تب جداگانه</a>
+     <iframe class="print-pdf-viewer" title="پیش‌نمایش نمونه PDF گزارش" [src]="pdfResource"></iframe>
+    </p-panel>
+   }
+  }
+ }
+</section>
