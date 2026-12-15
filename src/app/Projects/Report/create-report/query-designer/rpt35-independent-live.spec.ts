@@ -431,7 +431,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    click('.print-reset');expect(p.draft).toBeNull();
    click('.print-save');await settled('persist explicit legacy reset');
    const resetRevision=p.baseline?.revisionGuid;
-   expect(resetRevision).not.toBe(changed.revisionGuid);
+   if(!resetRevision||resetRevision===changed.revisionGuid)throw new Error('Print reset did not advance revision');
    persisted=await firstValueFrom(api.layoutOpen(layout.reportGuid,[]));
    expect(persisted.revisionGuid).toBe(resetRevision);
    expect(persisted.document?.printSettings??null).toBeNull();
