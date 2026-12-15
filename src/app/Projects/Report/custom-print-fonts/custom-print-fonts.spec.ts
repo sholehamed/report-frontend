@@ -30,7 +30,8 @@ describe('RPT-36E font management transport',()=>{
   expect(r.request.body instanceof FormData).toBeTrue();
   expect(r.request.headers.has('Content-Type')).toBeFalse();
   const body=r.request.body as FormData;
-  expect(Array.from(body.keys()).sort()).toEqual(['confirmsEmbeddingRights','displayName','licenseDeclaration','regular']);
+  const keys:string[]=[];body.forEach((_,key)=>keys.push(key));
+  expect(keys.sort()).toEqual(['confirmsEmbeddingRights','displayName','licenseDeclaration','regular']);
   expect(body.get('confirmsEmbeddingRights')).toBe('true');r.flush(font);
   service.upload({...upload,bold:new File(['bold'],'bold.otf')},font.reference).subscribe();
   const version=http.expectOne({method:'POST',url:url+'/'+font.reference.familyId+'/'+font.reference.versionId+'/Versions'});
