@@ -113,8 +113,8 @@ export class IndependentPrintWorkspaceComponent implements OnInit,OnDestroy{
    if(!validFontReference(response.reference)||fontKey(response.reference)!==fontKey(ref)||
       response.regularFormat!=='woff2'||(response.hasBold&&response.boldFormat!=='woff2'))throw new Error('invalid font');
    const family='ReportPrintPreview_'+ref.versionId.slice(0,20);
-   const regular=new FontFace(family,decodePrintBytes(response.regularBase64,32_000_000).buffer,{weight:'400'});
-   const bold=response.hasBold?new FontFace(family,decodePrintBytes(response.boldBase64!,32_000_000).buffer,{weight:'700'}):null;
+   const regular=new FontFace(family,decodePrintBytes(response.regularBase64,32_000_000),{weight:'400'});
+   const bold=response.hasBold?new FontFace(family,decodePrintBytes(response.boldBase64!,32_000_000),{weight:'700'}):null;
    const loaded=await Promise.all(bold?[regular.load(),bold.load()]:[regular.load()]);
    if(this.destroyed||fontKey(this.settings.font)!==fontKey(ref))return;
    this.faces=loaded;for(const face of loaded)document.fonts.add(face);
