@@ -57,3 +57,36 @@ export function decodePrintBytes(value:string,maxChars:number):Uint8Array{
  for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
  return bytes;
 }
+
+const hash=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
+export function freezePrintFontCatalog(value:PrintFontCatalog):PrintFontDescriptor[]{
+ if(!Array.isArray(value?.fonts))throw new Error('invalid font catalog');
+ const seen=new Set<string>();
+ return value.fonts.map(f=>{
+  if(!f||!validFontReference(f.reference)||typeof f.displayName!=='string'||!f.displayName.trim()||
+     typeof f.builtIn!=='boolean'||typeof f.hasBold!=='boolean'||!hash(f.regularSha256)||
+     (f.hasBold?!hash(f.boldSha256):f.boldSha256!=='')||
+     (f.builtIn?(!f.hasBold||f.reference.familyId.startsWith('custom-')):
+       !/^custom-[0-9a-f]{32}$/.test(f.reference.familyId)))throw new Error('invalid font descriptor');
+  const key=fontKey(f.reference);
+  if(seen.has(key))throw new Error('duplicate font version');seen.add(key);
+  return {...f,reference:{...f.reference}};
+ });
+}
+export function decodeFontPreview(response:PrintFontPreview,descriptor:PrintFontDescriptor){
+ const allowed=(format:string|null)=>descriptor.builtIn?format==='woff2':format==='ttf'||format==='otf';
+ if(!response||!validFontReference(response.reference)||fontKey(response.reference)!==fontKey(descriptor.reference)||
+    response.hasBold!==descriptor.hasBold||!allowed(response.regularFormat)||
+    (response.hasBold?!allowed(response.boldFormat):(response.boldFormat!==null||response.boldBase64!==null))||
+    typeof response.regularBase64!=='string'||(response.hasBold&&typeof response.boldBase64!=='string')||
+    response.regularBase64.length+(response.boldBase64?.length??0)>32_000_000)throw new Error('invalid font preview');
+ const decode=(value:string,format:string)=>{
+  const bytes=decodePrintBytes(value,32_000_000);
+  const magic=Array.from(bytes.slice(0,4)).join(',');
+  const expected=format==='woff2'?'119,79,70,50':format==='ttf'?'0,1,0,0':'79,84,84,79';
+  if(magic!==expected)throw new Error('invalid font signature');
+  return bytes;
+ };
+ return {regular:decode(response.regularBase64,response.regularFormat),
+  bold:response.hasBold?decode(response.boldBase64!,response.boldFormat!):null};
+}

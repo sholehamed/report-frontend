@@ -7,7 +7,7 @@ import {of,throwError} from 'rxjs';
 import {IndependentPrintWorkspaceComponent} from './independent-print-workspace.component';
 import {IndependentReportService,IndependentReportPreview} from './independent-report.service';
 import {IndependentLayoutState} from './independent-layout';
-import {defaultPrintSettings,freezePrintSettings} from './independent-print-settings';
+import {defaultPrintSettings,freezePrintSettings,freezePrintFontCatalog,decodeFontPreview,PrintFontDescriptor,PrintFontPreview,fontKey} from './independent-print-settings';
 
 describe('RPT-36E print designer',()=>{
  const reportGuid='ea072bd7-9fc8-46ae-bbef-a6df7290898a',revision='8cdb21e1-138f-484d-b889-033c71df5311',
@@ -62,4 +62,36 @@ describe('RPT-36E print designer',()=>{
   c.generate();await settle();const url=c.pdfUrl;expect(url).toMatch(/^blob:/);
   c.paper('A5');expect(c.pdfUrl).toBeNull();expect(revoke).toHaveBeenCalledWith(url!);c.ngOnDestroy();
  });
+ const custom:PrintFontDescriptor={reference:{familyId:'custom-'+'1'.repeat(32),versionId:'a'.repeat(64)},
+  displayName:'فونت سازمانی',builtIn:false,hasBold:false,regularSha256:'b'.repeat(64),boldSha256:''};
+ const response:PrintFontPreview={reference:custom.reference,regularFormat:'ttf',regularBase64:'AAEAAA==',
+  hasBold:false,boldFormat:null,boldBase64:null};
+ it('accepts custom catalog versions and saves the exact selected reference',async()=>{
+  const second={...custom,reference:{...custom.reference,versionId:'c'.repeat(64)}};
+  api.printFonts.and.returnValue(of({fonts:[custom,second]}));
+  const c=await component();
+  expect(c.catalog.length).toBe(2);expect(c.fontOptions[1].label).toContain('اختصاصی');
+  c.selectFont(fontKey(second.reference));expect(c.draft?.font).toEqual(second.reference);
+  const draft=c.draft!;
+  api.printSave.and.returnValue(of({...state,revisionGuid:nextRevision,document:{contractVersion:1,tables:[],printSettings:draft}}));
+  c.save();await settle();
+  expect(api.printSave).toHaveBeenCalledOnceWith(reportGuid,revision,draft,[]);
+  expect(c.savedSettings?.font).toEqual(second.reference);c.ngOnDestroy();
+ });
+ it('validates regular-only TTF and paired OTF/TTF before loading any browser font',()=>{
+  const regular=decodeFontPreview(response,custom);
+  expect(Array.from(regular.regular)).toEqual([0,1,0,0]);expect(regular.bold).toBeNull();
+  const paired={...custom,hasBold:true,boldSha256:'c'.repeat(64)};
+  const decoded=decodeFontPreview({...response,regularFormat:'otf',regularBase64:'T1RUTw==',
+   hasBold:true,boldFormat:'ttf',boldBase64:'AAEAAA=='},paired);
+  expect(Array.from(decoded.regular)).toEqual([79,84,84,79]);expect(decoded.bold).not.toBeNull();
+  expect(()=>decodeFontPreview({...response,regularFormat:'woff2'},custom)).toThrow();
+  expect(()=>decodeFontPreview({...response,regularBase64:'T1RUTw=='},custom)).toThrow();
+  expect(()=>decodeFontPreview({...response,reference:{...custom.reference,versionId:'d'.repeat(64)}},custom)).toThrow();
+  expect(()=>decodeFontPreview({...response,hasBold:true,boldFormat:'ttf',boldBase64:'AAEAAA=='},custom)).toThrow();
+  expect(()=>freezePrintFontCatalog({fonts:[custom,custom]})).toThrow();
+  expect(()=>freezePrintFontCatalog({fonts:[{...custom,builtIn:true}]})).toThrow();
+  expect(()=>freezePrintFontCatalog({fonts:[{...custom,boldSha256:'e'.repeat(64)}]})).toThrow();
+ });
+
 });
