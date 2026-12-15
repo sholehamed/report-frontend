@@ -9,6 +9,8 @@ import {IndependentReportService,IndependentReportPreview} from './independent-r
 import {IndependentLayoutState} from './independent-layout';
 import {defaultPrintSettings,freezePrintSettings,freezePrintFontCatalog,decodeFontPreview,PrintFontDescriptor,PrintFontPreview,fontKey} from './independent-print-settings';
 
+import {readFontBrowserFixture} from './custom-font-browser-fixture';
+
 describe('RPT-36E print designer',()=>{
  const reportGuid='ea072bd7-9fc8-46ae-bbef-a6df7290898a',revision='8cdb21e1-138f-484d-b889-033c71df5311',
   nextRevision='8cdb21e1-138f-484d-b889-033c71df5312';
@@ -93,5 +95,54 @@ describe('RPT-36E print designer',()=>{
   expect(()=>freezePrintFontCatalog({fonts:[{...custom,builtIn:true}]})).toThrow();
   expect(()=>freezePrintFontCatalog({fonts:[{...custom,boldSha256:'e'.repeat(64)}]})).toThrow();
  });
+
+ it('loads real sanitized custom TTF faces in Chrome and removes them on version change and close',async()=>{
+  const data=readFontBrowserFixture();
+  if(!data){pending('Run the CI font fixture generator to provision real TTF faces.');return;}
+  expect(data.entries.length).toBe(2);
+  api.printFonts.and.returnValue(of({fonts:data.entries.map(x=>x.descriptor)}));
+  const fixture=TestBed.createComponent(IndependentPrintWorkspaceComponent);
+  fixture.componentRef.setInput('preview',preview);fixture.componentRef.setInput('inputs',[]);
+  fixture.detectChanges();await fixture.whenStable();fixture.detectChanges();
+  const c=fixture.componentInstance,host=fixture.nativeElement as HTMLElement;
+  let previousFaces:FontFace[]=[];
+  try{
+   for(const entry of data.entries){
+    c.selectFont(fontKey(entry.descriptor.reference));fixture.detectChanges();
+    expect(c.draft?.font).toEqual(entry.descriptor.reference);
+    expect(previousFaces.every(face=>!document.fonts.has(face))).toBeTrue();
+    api.printFontPreview.and.returnValue(of(entry.preview));
+    const button=host.querySelector<HTMLButtonElement>('.print-font-preview');
+    if(!button||button.disabled)throw new Error('Font preview button unavailable');
+    button.click();fixture.detectChanges();
+    const deadline=Date.now()+6000;
+    while(c.busy&&Date.now()<deadline)await new Promise<void>(resolve=>setTimeout(resolve,25));
+    fixture.detectChanges();
+    expect(c.error).toBe('');
+    const family=c.fontFamily;
+    if(!family||c.busy)throw new Error('Real FontFace did not finish loading');
+    const sample=host.querySelector<HTMLElement>('.font-sample');
+    expect(sample?.textContent).toContain('سلام');expect(sample?.style.fontFamily).toContain(family);
+    expect(c.fontHasBold).toBe(entry.descriptor.hasBold);
+    const regular=await document.fonts.load('400 12px '+family,'سلام، ۱۲۳');
+    expect(regular.length).toBe(1);
+    expect(regular.every(face=>face.status==='loaded'&&document.fonts.has(face)&&face.weight==='400')).toBeTrue();
+    previousFaces=[...regular];
+    if(entry.descriptor.hasBold){
+     expect(sample?.querySelector('strong')?.textContent).toContain('متن ضخیم');
+     const bold=await document.fonts.load('700 12px '+family,'متن ضخیم');
+     expect(bold.length).toBe(1);
+     expect(bold.every(face=>face.status==='loaded'&&document.fonts.has(face)&&face.weight==='700')).toBeTrue();
+     previousFaces.push(...bold);
+    }else{
+     expect(sample?.textContent).toContain('نسخه ضخیم برای این فونت موجود نیست');
+     expect(sample?.querySelector('strong')).toBeNull();
+    }
+   }
+   expect(api.printFontPreview).toHaveBeenCalledTimes(2);
+   expect(api.printSave).not.toHaveBeenCalled();
+  }finally{fixture.destroy();}
+  expect(previousFaces.every(face=>!document.fonts.has(face))).toBeTrue();
+ },20000);
 
 });
