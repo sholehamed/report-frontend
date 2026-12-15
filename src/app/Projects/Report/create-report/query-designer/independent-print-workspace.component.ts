@@ -8,7 +8,7 @@ import {IndependentReportPreview,IndependentReportService} from './independent-r
 import type {ParameterInput} from './parameter-profile.service';
 import {IndependentLayoutState,freezeLayoutState} from './independent-layout';
 import {IndependentPrintSettings,PrintFontDescriptor,PrintFontReference,PrintPaper,PrintOrientation,
- defaultPrintSettings,freezePrintSettings,samePrintSettings,fontKey,validFontReference,decodePrintBytes} from './independent-print-settings';
+ defaultPrintSettings,freezePrintSettings,samePrintSettings,fontKey,freezePrintFontCatalog,decodeFontPreview,decodePrintBytes} from './independent-print-settings';
 
 @Component({selector:'app-independent-print-workspace',standalone:true,imports:[FormsModule,PanelModule,DropdownComponent],
  templateUrl:'./independent-print-workspace.component.html',styleUrl:'./independent-print-workspace.component.scss'})
@@ -24,6 +24,7 @@ export class IndependentPrintWorkspaceComponent implements OnInit,OnDestroy{
  busy=false;uncertain=false;confirmClose=false;error='';notice='';
  pdfUrl:string|null=null;pdfResource:SafeResourceUrl|null=null;
  fontFamily:string|null=null;
+ fontHasBold=false;
  private faces:FontFace[]=[];
  private frozenInputs:ParameterInput[]=[];
  private pending?:Subscription;
@@ -39,7 +40,7 @@ export class IndependentPrintWorkspaceComponent implements OnInit,OnDestroy{
  ngOnDestroy(){this.destroyed=true;this.pending?.unsubscribe();this.clearPdf();this.clearFont();}
  get selectedKey(){return fontKey(this.settings.font);}
  get fontOptions(){
-  const options=[{value:'default',label:'فونت پیش‌فرض سرور'},...this.catalog.map(f=>({value:fontKey(f.reference),label:f.displayName}))];
+  const options=[{value:'default',label:'فونت پیش‌فرض سرور'},...this.catalog.map(f=>({value:fontKey(f.reference),label:f.builtIn?f.displayName:f.displayName+' (اختصاصی · '+f.reference.versionId.slice(0,8)+')'}))];
   const r=this.settings.font;
   if(r&&!options.some(o=>o.value===fontKey(r)))options.push({value:fontKey(r),label:'نسخه ذخیره‌شده فونت'});
   return options;
@@ -51,7 +52,7 @@ export class IndependentPrintWorkspaceComponent implements OnInit,OnDestroy{
  get canPreview(){return this.editable&&this.valid;}
  get canSave(){return this.canPreview&&this.dirty;}
  private clearPdf(){if(this.pdfUrl)URL.revokeObjectURL(this.pdfUrl);this.pdfUrl=null;this.pdfResource=null;}
- private clearFont(){for(const face of this.faces)document.fonts.delete(face);this.faces=[];this.fontFamily=null;}
+ private clearFont(){for(const face of this.faces)document.fonts.delete(face);this.faces=[];this.fontFamily=null;this.fontHasBold=false;}
  private run<T>(request:Observable<T>,accept:(value:T)=>void|Promise<void>,failure:()=>void){
   if(this.busy||this.destroyed)return;
   this.busy=true;this.error='';this.notice='';
@@ -74,9 +75,7 @@ export class IndependentPrintWorkspaceComponent implements OnInit,OnDestroy{
   if(this.busy||(!discard&&this.dirty&&!this.uncertain))return;
   this.run(forkJoin({layout:this.api.layoutOpen(this.preview.guid,this.frozenInputs),catalog:this.api.printFonts(this.preview.guid,this.frozenInputs)}),result=>{
    const read=this.read(result.layout);
-   if(!Array.isArray(result.catalog?.fonts)||result.catalog.fonts.some(f=>!f||!f.builtIn||
-     !validFontReference(f.reference)||typeof f.displayName!=='string'))throw new Error('invalid catalog');
-   this.catalog=result.catalog.fonts;
+   this.catalog=freezePrintFontCatalog(result.catalog);
    if(this.uncertain&&!discard){
     if(this.sent!==undefined&&read.state.revisionGuid!==null&&read.state.revisionGuid!==this.baseline?.revisionGuid&&samePrintSettings(read.settings,this.sent)){
      this.adopt(read.state,read.settings);this.notice='تنظیمات در سرور ذخیره شده‌اند.';return;
@@ -110,15 +109,16 @@ export class IndependentPrintWorkspaceComponent implements OnInit,OnDestroy{
   const ref=this.settings.font;if(!this.editable||!ref)return;
   this.clearFont();
   this.run(this.api.printFontPreview(this.preview.guid,ref,this.frozenInputs),async response=>{
-   if(!validFontReference(response.reference)||fontKey(response.reference)!==fontKey(ref)||
-      response.regularFormat!=='woff2'||(response.hasBold&&response.boldFormat!=='woff2'))throw new Error('invalid font');
+   const descriptor=this.catalog.find(f=>fontKey(f.reference)===fontKey(ref));
+   if(!descriptor)throw new Error('unavailable font');
+   const bytes=decodeFontPreview(response,descriptor);
    const family='ReportPrintPreview_'+ref.versionId.slice(0,20);
-   const regular=new FontFace(family,decodePrintBytes(response.regularBase64,32_000_000),{weight:'400'});
-   const bold=response.hasBold?new FontFace(family,decodePrintBytes(response.boldBase64!,32_000_000),{weight:'700'}):null;
+   const regular=new FontFace(family,bytes.regular,{weight:'400'});
+   const bold=bytes.bold?new FontFace(family,bytes.bold,{weight:'700'}):null;
    const loaded=await Promise.all(bold?[regular.load(),bold.load()]:[regular.load()]);
    if(this.destroyed||fontKey(this.settings.font)!==fontKey(ref))return;
    this.faces=loaded;for(const face of loaded)document.fonts.add(face);
-   this.fontFamily=family;
+   this.fontFamily=family;this.fontHasBold=!!bold;
   },()=>{this.clearFont();this.error='دریافت یا نمایش نسخه فونت ناموفق بود.';});
  }
  generate(){
