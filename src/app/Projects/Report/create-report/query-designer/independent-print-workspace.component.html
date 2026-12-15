@@ -44,7 +44,7 @@
        <label>{{field.label}} (pt)<input type="number" min="6" max="72" [disabled]="!editable" [(ngModel)]="settings[field.key]" (ngModelChange)="changed()"/></label>
       }
      </div>
-     @if(fontFamily){<div class="font-sample" [style.font-family]="fontFamily" [style.font-size.pt]="settings.bodySizePt">سلام، گزارش نمونه ۱۲۳۴۵۶۷۸۹۰ · Report 123 <strong>متن ضخیم</strong></div>}
+     @if(fontFamily){<div class="font-sample" [style.font-family]="fontFamily" [style.font-size.pt]="settings.bodySizePt">سلام، گزارش نمونه ۱۲۳۴۵۶۷۸۹۰ · Report 123 @if(fontHasBold){<strong>متن ضخیم</strong>}@else{<small>نسخه ضخیم برای این فونت موجود نیست.</small>}</div>}
     </p-panel>
    </div>
    @if(!valid){<p role="alert" class="print-error">اندازه‌ها یا حاشیه‌های چاپ معتبر نیستند. فضای قابل چاپ باید در هر جهت حداقل ۲۵ میلی‌متر باشد.</p>}
