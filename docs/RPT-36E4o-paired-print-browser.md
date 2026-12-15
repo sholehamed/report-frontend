@@ -6,3 +6,5 @@
 - Verify save advances the common revision and preserves table/group definitions, close/reopen refreshes revision, role 102 cannot obtain PDF, authorized retry recovers, stale print save preserves draft and blocks retry until explicit remote adoption, and reset persists null print settings without clearing layout. Re-render actual group totals afterwards.
 - Existing mock and live journeys remain mandatory. Require exact-head mock/build and paired live CI before merge.
 - PDF signature and font-loading acceptance are automated; visual Persian shaping/page appearance still needs independent visual inspection. No custom-font upload, full PDF export job or production feature activation in this slice.
+
+- CI correction: initial live run 49481551407 failed TypeScript compilation (TS2345, optional reset revision in a Jasmine matcher). Require a nonempty new reset revision explicitly before assertions. The backend package/preflight passed; browser execution had not started. No assertions removed or production code changed.
