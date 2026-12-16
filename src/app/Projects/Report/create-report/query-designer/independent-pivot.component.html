@@ -28,7 +28,15 @@
       <div class="measure">
        <label>عنوان<input pInputText [ngModel]="m.label" (ngModelChange)="updateLabel(m,$event)" [readonly]="disabled" maxlength="256"/></label>
        <app-dropdown [ValueMode]="true" [Options]="operations" DataIdName="value" OptionName="label" [Data]="m.operation" (DataValueChange)="setOperation(m,$event)" [ReadOnly]="disabled" AriaLabel="نوع محاسبه"/>
-       @if(m.operation!=='countRows'){<app-dropdown [ValueMode]="true" [Options]="valueOptions(m)" DataIdName="ordinal" OptionName="label" [Data]="m.value?.ordinal??null" (DataValueChange)="setValue(m,$event)" [ReadOnly]="disabled" AriaLabel="فیلد مقدار" Placeholder="انتخاب فیلد"/>}
+       @if(m.operation!=='countRows'&&m.operation!=='formula'){<app-dropdown [ValueMode]="true" [Options]="valueOptions(m)" DataIdName="ordinal" OptionName="label" [Data]="m.value?.ordinal??null" (DataValueChange)="setValue(m,$event)" [ReadOnly]="disabled" AriaLabel="فیلد مقدار" Placeholder="انتخاب فیلد"/>}
+       @if(m.operation==='formula'&&m.formula;as root){
+        <section class="formula-editor" aria-label="طراحی فرمول ترکیبی">
+         <p class="muted">مقادیر پایه یا عدد ثابت را با عملگرها ترکیب کنید. محاسبه در سرور انجام می‌شود.</p>
+         <ng-container *ngTemplateOutlet="formulaNode;context:{$implicit:root,measure:m,depth:1}"/>
+         <div class="formula-expression"><strong>فرمول:</strong> <bdi dir="ltr">{{formulaText(m)}}</bdi></div>
+         @if(!formulaValid(m)){<small class="error" role="alert">فرمول ناقص است یا به مقدار نامعتبر ارجاع می‌دهد.</small>}
+        </section>
+       }
        <div class="pivot-item">
         <button type="button" [disabled]="disabled||i===0" (click)="moveMeasure(i,-1)" aria-label="انتقال مقدار به بالا">↑</button>
         <button type="button" [disabled]="disabled||i===measures.length-1" (click)="moveMeasure(i,1)" aria-label="انتقال مقدار به پایین">↓</button>
@@ -67,3 +75,19 @@
   }
  </section>
 </p-panel>
+
+<ng-template #formulaNode let-node let-m="measure" let-depth="depth">
+ <div class="formula-node">
+  <app-dropdown [ValueMode]="true" [Options]="kindOptions(m,node,depth)" DataIdName="value" OptionName="label" [Data]="node.kind" (DataValueChange)="changeKind(m,node,$event,depth)" [ReadOnly]="disabled" AriaLabel="نوع جزء فرمول"/>
+  @if(node.kind==='measure'){
+   <app-dropdown [ValueMode]="true" [Options]="baseMeasures" DataIdName="measureGuid" OptionName="label" [Data]="node.measureGuid??null" (DataValueChange)="changeReference(m,node,$event)" [ReadOnly]="disabled||!baseMeasures.length" AriaLabel="مقدار پایه فرمول" Placeholder="انتخاب مقدار"/>
+  }@else if(node.kind==='constant'){
+   <label>عدد ثابت<input pInputText dir="ltr" inputmode="decimal" maxlength="30" [ngModel]="node.constant??''" (ngModelChange)="changeConstant(m,node,$event)" [readonly]="disabled"/></label>
+  }@else if(binary(node)){
+   <div class="formula-operands">
+    <section><small>عملوند اول</small><ng-container *ngTemplateOutlet="formulaNode;context:{$implicit:node.left,measure:m,depth:depth+1}"/></section>
+    <section><small>عملوند دوم</small><ng-container *ngTemplateOutlet="formulaNode;context:{$implicit:node.right,measure:m,depth:depth+1}"/></section>
+   </div>
+  }
+ </div>
+</ng-template>
