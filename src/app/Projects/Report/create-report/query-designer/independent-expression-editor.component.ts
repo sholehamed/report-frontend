@@ -39,7 +39,7 @@ const bindingKey=(b:Omit<ExpressionBinding,'symbolGuid'>)=>JSON.stringify([b.sou
  .node{margin-block:.25rem}.operand{border-inline-start:2px solid var(--p-content-border-color,#aaa);padding-inline-start:.5rem;min-width:0}
  .muted{opacity:.8}.error{color:var(--p-red-500,#b42318)}.scroll{overflow:auto}
  table{border-collapse:collapse;width:100%}td,th{padding:.5rem;text-align:start;border-bottom:1px solid var(--p-content-border-color,#aaa)}
- input{max-width:100%;width:100%} label{display:grid;gap:.35rem}
+ input:not([type=checkbox]){max-width:100%;width:100%} label{display:grid;gap:.35rem}
  `]})
 export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy{
  @Input({required:true}) preview!:IndependentReportPreview;
@@ -112,7 +112,7 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
  functionFor(node:LayoutExpression,d:ExpressionDefinition,t:ExpressionType):FunctionOption|undefined{
   const options=this.functionOptions(t).filter(f=>f.kind===node.kind);
   const childTypes=slots.map(s=>node[s]?this.nodeType(node[s]!,d):null);
-  return options.find(f=>f.operands.every((v,i)=>childTypes[i]===v))??options[0];
+  return options.find(f=>f.operands.every((v,i)=>childTypes[i]===v))??options.find(f=>f.operands.every((v,i)=>childTypes[i]===null||childTypes[i]===v))??options[0];
  }
  kindValue(node:LayoutExpression,d:ExpressionDefinition,t:ExpressionType){return node.kind==='literal'||node.kind==='reference'?node.kind:this.functionFor(node,d,t)?.value??node.kind;}
  kindOptions(t:ExpressionType,depth:number):Option[]{
