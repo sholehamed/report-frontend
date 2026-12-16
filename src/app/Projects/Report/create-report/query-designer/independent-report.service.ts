@@ -4,6 +4,7 @@ import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {CustomQueryVerifiedColumn} from './custom-query-author.service';
 import {ParameterDocument,ParameterInput,ParameterLookupPage,ParameterTarget,QueryLookupInput,QueryLookupInputCatalog,ParameterQueryColumns} from './parameter-profile.service';
 
+import type {PivotDefinition,PivotResult} from './independent-pivot';
 import type {IndependentLayoutDocument,IndependentLayoutState} from './independent-layout';
 
 import type {IndependentPrintSettings,PrintFontReference,PrintFontCatalog,PrintFontPreview,PrintPdfPreview} from './independent-print-settings';
@@ -101,6 +102,9 @@ export class IndependentReportService {
  }
  printPdfPreview(reportGuid:string,expectedRevisionGuid:string|null,settings:IndependentPrintSettings|null,inputs:ParameterInput[]){
   return this.http.post<PrintPdfPreview>(this.url+'/Print/PdfPreview',{reportGuid,expectedRevisionGuid,settings,inputs});
+ }
+ advancedPivotPreview(reportGuid:string,definition:PivotDefinition,inputs:ParameterInput[]){
+  return this.http.post<PivotResult>(this.url+'/Pivot/AdvancedPreview',{reportGuid,definition:structuredClone(definition),inputs:structuredClone(inputs)});
  }
  preview(reportGuid:string,inputs?:ParameterInput[]|null){
   return this.http.post<IndependentReportPreview>(this.url+'/Preview',{reportGuid,...(inputs!==undefined?{inputs}:{})});
