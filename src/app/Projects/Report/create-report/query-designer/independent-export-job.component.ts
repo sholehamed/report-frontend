@@ -69,9 +69,14 @@ export class IndependentExportJobComponent implements OnInit,OnDestroy{
  }
  start(format:JobFormat){
   if(this.busy||this.job||this.request||this.destroyed)return;
-  if(typeof globalThis.crypto?.randomUUID!=='function'){this.error='ایجاد شناسه امن درخواست در این مرورگر ممکن نیست.';return;}
+  // getRandomValues also supports internal HTTP deployments; no weak fallback.
+  if(typeof globalThis.crypto?.getRandomValues!=='function'){this.error='ایجاد شناسه امن درخواست در این مرورگر ممکن نیست.';return;}
+  const bytes=globalThis.crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+  const hex=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  const key=[hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
   this.request={reportGuid:this.frozenReport,expectedRevision:this.frozenRevision,format,
-   idempotencyKey:globalThis.crypto.randomUUID(),inputs:structuredClone(this.frozenInputs)};
+   idempotencyKey:key,inputs:structuredClone(this.frozenInputs)};
   this.retry();
  }
  retry(){
