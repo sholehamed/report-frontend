@@ -21,7 +21,7 @@ export function freezeFormula(node:PivotFormula|null|undefined,baseIds:ReadonlyS
   }
   if(n.kind==='constant'){
    const v=n.constant;
-   if(typeof v!=='string'||! /^-?[0-9]+(?:\.[0-9]{1,8})?$/.test(v)||v.replace(/[-.]/g,'').length>28||
+   if(typeof v!=='string'||v.trim()!==v||! /^-?[0-9]+(?:\.[0-9]{1,8})?$/.test(v)||v.replace(/[-.]/g,'').length>28||
     n.measureGuid!=null||n.left!=null||n.right!=null)throw invalid();
    return {kind:n.kind,constant:v};
   }
