@@ -14,6 +14,7 @@ import {IndependentExportJobService,ExportJobRequest,ExportJobView,verifiedJob} 
 import {IndependentExportJobComponent} from './independent-export-job.component';
 import {IndependentExportHistoryComponent} from './independent-export-history.component';
 import {SimpleChange} from '@angular/core';
+import {provideNoopAnimations} from '@angular/platform-browser/animations';
 
 describe('RPT-35F.6 independent report HTTP contract',()=>{
  const base='http://127.0.0.1:1006/',root=base+'Report/Report/Designer/IndependentReports';
@@ -294,6 +295,29 @@ describe('RPT-38h typed expression editor',()=>{
   api.expressionValidate.and.returnValue(of({reportGuid,program:{...next,definitions:[{...next.definitions[0],label:'تغییر'}]},symbols:[],requiresComplete:false}));
   c.generate();expect(api.expressionPreview).not.toHaveBeenCalled();expect(c.error).not.toBe('');
   c.ngOnDestroy();
+ });
+
+ it('compiles the actual recursive template and displays nested operands and server values',()=>{
+  const api=jasmine.createSpyObj<IndependentReportService>('api',['expressionCatalog','expressionValidate','expressionPreview']);
+  api.expressionCatalog.and.returnValue(of(catalog));
+  TestBed.configureTestingModule({imports:[IndependentExpressionEditorComponent],
+   providers:[provideHttpClient(),provideNoopAnimations(),{provide:IndependentReportService,useValue:api}]});
+  const fixture=TestBed.createComponent(IndependentExpressionEditorComponent);
+  fixture.componentRef.setInput('preview',preview);fixture.componentRef.setInput('inputs',[]);fixture.detectChanges();
+  const c=fixture.componentInstance;c.toggle();c.chooseDataset(datasetGuid);c.addDefinition();
+  const d=c.definitions[0];c.setType(d,'text');c.changeKind(d,d.expression,'text','concat',1);
+  c.changeLiteral(d,d.expression.left!,'آزمایش ');c.changeLiteral(d,d.expression.right!,'خون');
+  fixture.detectChanges();
+  const el=fixture.nativeElement as HTMLElement;
+  expect(el.querySelectorAll('.operand').length).toBe(2);
+  expect(el.querySelectorAll('.node').length).toBe(3);
+  const p=c.program;
+  api.expressionValidate.and.returnValue(of({reportGuid,program:p,symbols:[],requiresComplete:false}));
+  api.expressionPreview.and.returnValue(of({reportGuid,datasetGuid,scope:'row',complete:true,rowsRead:1,hasMore:false,symbols:[],
+   rows:[[{cellGuid:d.cellGuid,valueType:'text',value:'آزمایش خون'}]],values:[]}));
+  c.generate();fixture.detectChanges();
+  expect(el.querySelector('.expression-result')?.textContent).toContain('آزمایش خون');
+  fixture.destroy();
  });
  it('prevents dangling cell references and prunes unused bindings from the request',()=>{
   const {c,d}=setup();
