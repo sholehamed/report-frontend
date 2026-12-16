@@ -76,7 +76,7 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
  }
  ngOnDestroy(){this.reset();this.resetStorage();}
  private invalidate(){this.epoch++;this.request?.unsubscribe();this.request=undefined;this.result=null;this.resultMode=null;this.busy=false;this.error='';}
- private reset(){this.invalidate();this.catalog=null;this.definitions=[];this.bindings=[];}
+ private reset(){this.invalidate();this.catalog=null;this.definitions=[];this.bindings=[];this.confirmDelete=false;this.notice='';}
  private resetStorage(){this.baseline=null;this.uncertain=false;this.confirmDelete=false;this.notice='';}
  private restoreSelected(){const p=this.savedProgram;this.definitions=p?structuredClone(p.definitions):[];this.bindings=p?structuredClone(p.bindings):[];this.confirmDelete=false;}
  toggle(){if(this.disabled||this.busy)return;this.reset();this.resetStorage();this.open=!this.open;this.datasetGuid=null;this.scope='row';}
@@ -219,7 +219,8 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
   this.invalidate();this.busy=true;this.uncertain=true;this.confirmDelete=false;this.notice='';
   const epoch=this.epoch,report=this.preview,inputs=structuredClone(this.inputs);
   let loaded=false;
-  this.request=this.api.layoutOpen(report.guid,inputs).subscribe({
+  const subscription=new Subscription();this.request=subscription;
+  subscription.add(this.api.layoutOpen(report.guid,inputs).subscribe({
    next:v=>{
     if(epoch!==this.epoch)return;
     try{
@@ -231,7 +232,7 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
    },
    error:()=>{if(epoch===this.epoch){this.busy=false;this.error='بازخوانی طرح ناموفق بود.';}},
    complete:()=>{if(epoch!==this.epoch)return;this.busy=false;if(loaded&&this.datasetGuid)this.loadCatalog();}
-  });
+  }));
  }
  discardDraft(){if(this.locked||!this.baseline||!this.catalog)return;this.invalidate();this.restoreSelected();this.notice='تغییرات محلی کنار گذاشته شد.';}
  save(){
