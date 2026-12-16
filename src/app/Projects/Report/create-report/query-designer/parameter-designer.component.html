@@ -280,6 +280,7 @@
       <p class="notice" role="status">@if(layoutResult.revisionGuid){پیش‌نمایش نسخه ذخیره‌شده طرح}@else{هنوز طرحی ذخیره نشده است. خروجی عادی نمایش داده می‌شود.}</p>
      }
      @if(independentPivotPreviewEnabled&&independentDefinition){<app-independent-pivot [preview]="sample" [inputs]="pivotInputs" [disabled]="busy||confirmDiscard" [persistenceEnabled]="independentTableLayoutsEnabled" [exportEnabled]="independentPivotExportEnabled"/>}
+     @if(independentExpressionEditorEnabled&&independentTableLayoutsEnabled&&independentDefinition){<app-independent-expression-editor [preview]="sample" [inputs]="pivotInputs" [disabled]="busy||confirmDiscard"/>}
      <section class="independent-preview-results" aria-label="خروجی مجموعه‌های داده">
       @for(dataset of sample.datasets;track dataset.datasetGuid){
        <section class="independent-preview-dataset">

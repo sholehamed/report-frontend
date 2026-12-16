@@ -2,9 +2,11 @@
 import {TestBed} from '@angular/core/testing';
 import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
-import {firstValueFrom,Observable} from 'rxjs';
+import {firstValueFrom,Observable,of,Subject} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {IndependentReportService,IndependentDatasetManifest,IndependentDraft,IndependentSavedDefinition,IndependentReportPreview} from './independent-report.service';
+import {IndependentExpressionEditorComponent} from './independent-expression-editor.component';
+import type {ExpressionCatalog,ExpressionValidation} from './independent-expression';
 import {defaultPrintSettings} from './independent-print-settings';
 import {ParameterDocument,ParameterInput} from './parameter-profile.service';
 
@@ -12,6 +14,7 @@ import {IndependentExportJobService,ExportJobRequest,ExportJobView,verifiedJob} 
 import {IndependentExportJobComponent} from './independent-export-job.component';
 import {IndependentExportHistoryComponent} from './independent-export-history.component';
 import {SimpleChange} from '@angular/core';
+import {provideNoopAnimations} from '@angular/platform-browser/animations';
 
 describe('RPT-35F.6 independent report HTTP contract',()=>{
  const base='http://127.0.0.1:1006/',root=base+'Report/Report/Designer/IndependentReports';
@@ -240,5 +243,91 @@ describe('RPT-36E.11b authorized history and resume',()=>{
   panel.reportGuid=id;panel.ngOnChanges({reportGuid:new SimpleChange(report,id,false)});
   expect(pending.cancelled).toBeTrue();expect(panel.open).toBeFalse();expect(panel.items).toEqual([]);
   panel.ngOnDestroy();
+ });
+});
+
+describe('RPT-38h typed expression editor',()=>{
+ const reportGuid='ea072bd7-9fc8-46ae-bbef-a6df7290898a',datasetGuid='e7fa7784-0255-4efa-b430-5291a3863190';
+ const field={ordinal:1,sqlType:231,maxLength:80,precision:0,scale:0,nullable:true};
+ const preview:IndependentReportPreview={guid:reportGuid,name:'گزارش',metadataVerified:true,previewLimitPerDataset:100,totalPreviewLimit:800,
+  datasets:[{datasetGuid,label:'آزمایش‌ها',columns:[{...field,label:'نام آزمایش',sqlTypeName:'nvarchar'}],rows:[['خون']],hasMore:false,previewLimit:100}]};
+ const catalog:ExpressionCatalog={reportGuid,datasetGuid,scope:'row',fields:[{field,label:'نام آزمایش',valueType:'text',aggregates:['count']}],
+  parameters:[],datasetAggregates:['countRows'],functions:[{kind:'concat',operands:['text','text'],resultType:'text'},{kind:'if',operands:['boolean','T','T'],resultType:'T'}],
+  maxSymbols:256,maxDefinitions:64,maxNodes:512,maxDepth:12,maxTextLength:4096};
+ function setup(){
+  const api=jasmine.createSpyObj<IndependentReportService>('api',['expressionCatalog','expressionValidate','expressionPreview']);
+  api.expressionCatalog.and.returnValue(of(catalog));
+  const c=new IndependentExpressionEditorComponent(api);c.preview=preview;c.toggle();c.chooseDataset(datasetGuid);c.addDefinition();
+  const d=c.definitions[0];c.setType(d,'text');return {api,c,d};
+ }
+ it('builds nested text expressions using catalog references and server-only computation',()=>{
+  const {api,c,d}=setup();
+  c.changeKind(d,d.expression,'text','concat',1);
+  c.changeKind(d,d.expression.left!,'text','reference',2);
+  expect(c.canPreview).toBeFalse();
+  const fieldOption=c.referenceOptions(d,'text')[0];
+  expect(fieldOption.label).toBe('فیلد: نام آزمایش');
+  c.changeReference(d,d.expression.left!,'text',fieldOption.value);
+  c.changeLiteral(d,d.expression.right!,' — نتیجه');
+  expect(c.canPreview).toBeTrue();
+  const p=c.program,symbolGuid=p.bindings[0].symbolGuid;
+  expect(p.bindings[0]).toEqual({symbolGuid,sourceKind:'field',field});
+  expect(p.definitions[0].expression).toEqual({kind:'concat',left:{kind:'reference',referenceGuid:symbolGuid},right:{kind:'literal',literalType:'text',literal:' — نتیجه'}});
+  const symbols=[{symbolGuid,sourceKind:'field' as const,valueType:'text' as const,label:'نام آزمایش'}];
+  api.expressionValidate.and.returnValue(of({reportGuid,program:p,symbols,requiresComplete:false}));
+  api.expressionPreview.and.returnValue(of({reportGuid,datasetGuid,scope:'row',complete:true,rowsRead:1,hasMore:false,symbols,
+   rows:[[{cellGuid:d.cellGuid,valueType:'text',value:'خون — نتیجه'}]],values:[]}));
+  c.generate();
+  expect(api.expressionValidate).toHaveBeenCalledWith(reportGuid,p,[]);
+  expect(api.expressionPreview).toHaveBeenCalledWith(reportGuid,p,[]);
+  expect(c.display(c.result!.rows[0],d.cellGuid)).toBe('خون — نتیجه');
+  c.ngOnDestroy();
+ });
+ it('does not execute invalid canonical responses and cancels validation when inputs change',()=>{
+  const {api,c,d}=setup();
+  const pending=new Subject<ExpressionValidation>();api.expressionValidate.and.returnValue(pending);
+  c.generate();expect(c.busy).toBeTrue();
+  const p=api.expressionValidate.calls.mostRecent().args[1];
+  c.inputs=[{parameterId:'p1',value:{mode:'null',values:[]}}];c.ngOnChanges({inputs:new SimpleChange([],c.inputs,false)});
+  pending.next({reportGuid,program:p,symbols:[],requiresComplete:false});expect(api.expressionPreview).not.toHaveBeenCalled();
+  expect(c.result).toBeNull();expect(c.open).toBeFalse();
+  c.toggle();c.chooseDataset(datasetGuid);c.addDefinition();const next=c.program;
+  api.expressionValidate.and.returnValue(of({reportGuid,program:{...next,definitions:[{...next.definitions[0],label:'تغییر'}]},symbols:[],requiresComplete:false}));
+  c.generate();expect(api.expressionPreview).not.toHaveBeenCalled();expect(c.error).not.toBe('');
+  c.ngOnDestroy();
+ });
+
+ it('compiles the actual recursive template and displays nested operands and server values',()=>{
+  const api=jasmine.createSpyObj<IndependentReportService>('api',['expressionCatalog','expressionValidate','expressionPreview']);
+  api.expressionCatalog.and.returnValue(of(catalog));
+  TestBed.configureTestingModule({imports:[IndependentExpressionEditorComponent],
+   providers:[provideHttpClient(),provideNoopAnimations(),{provide:IndependentReportService,useValue:api}]});
+  const fixture=TestBed.createComponent(IndependentExpressionEditorComponent);
+  fixture.componentRef.setInput('preview',preview);fixture.componentRef.setInput('inputs',[]);fixture.detectChanges();
+  const c=fixture.componentInstance;c.toggle();c.chooseDataset(datasetGuid);c.addDefinition();
+  const d=c.definitions[0];c.setType(d,'text');c.changeKind(d,d.expression,'text','concat',1);
+  c.changeLiteral(d,d.expression.left!,'آزمایش ');c.changeLiteral(d,d.expression.right!,'خون');
+  fixture.detectChanges();
+  const el=fixture.nativeElement as HTMLElement;
+  expect(el.querySelectorAll('.operand').length).toBe(2);
+  expect(el.querySelectorAll('.node').length).toBe(3);
+  const p=c.program;
+  api.expressionValidate.and.returnValue(of({reportGuid,program:p,symbols:[],requiresComplete:false}));
+  api.expressionPreview.and.returnValue(of({reportGuid,datasetGuid,scope:'row',complete:true,rowsRead:1,hasMore:false,symbols:[],
+   rows:[[{cellGuid:d.cellGuid,valueType:'text',value:'آزمایش خون'}]],values:[]}));
+  c.generate();fixture.detectChanges();
+  expect(el.querySelector('.expression-result')?.textContent).toContain('آزمایش خون');
+  fixture.destroy();
+ });
+ it('prevents dangling cell references and prunes unused bindings from the request',()=>{
+  const {c,d}=setup();
+  c.changeKind(d,d.expression,'text','reference',1);
+  c.changeReference(d,d.expression,'text',c.referenceOptions(d,'text')[0].value);
+  expect(c.program.bindings.length).toBe(1);
+  c.changeKind(d,d.expression,'text','literal',1);expect(c.program.bindings.length).toBe(0);
+  c.addDefinition();const dependent=c.definitions[1];c.setType(dependent,'text');
+  c.changeKind(dependent,dependent.expression,'text','reference',1);
+  c.changeReference(dependent,dependent.expression,'text','cell:'+d.cellGuid);expect(c.canPreview).toBeTrue();
+  c.removeDefinition(d);expect(c.canPreview).toBeFalse();c.ngOnDestroy();
  });
 });
