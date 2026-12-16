@@ -8,7 +8,7 @@ import {Subject,of} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {IndependentReportService,IndependentReportPreview} from './independent-report.service';
 import {IndependentPivotComponent} from './independent-pivot.component';
-import {PivotDefinition,PivotResult,pivotField,verifiedPivotResult} from './independent-pivot';
+import {PivotDefinition,PivotResult,SavedPivotPreview,pivotField,verifiedPivotResult} from './independent-pivot';
 
 import {readPivotBaseline} from './pivot-persistence';
 import type {IndependentLayoutState} from './independent-layout';
@@ -175,7 +175,7 @@ describe('RPT-37h pivot persistence',()=>{
  const other={...pivot,datasetGuid:secondGuid};
  const state=(rev:string,pivots:PivotDefinition[]):IndependentLayoutState=>({reportGuid,revisionGuid:rev,document:{contractVersion:1,tables:[],pivots}});
  function setup(){
-  const api=jasmine.createSpyObj<IndependentReportService>('api',['layoutOpen','pivotSave','advancedPivotPreview']);
+  const api=jasmine.createSpyObj<IndependentReportService>('api',['layoutOpen','pivotSave','advancedPivotPreview','savedPivotPreview']);
   api.layoutOpen.and.returnValue(of(state(revision,[pivot,other])));
   const c=new IndependentPivotComponent(api);c.preview=two;c.inputs=inputs;c.persistenceEnabled=true;c.toggle();c.reloadSaved();
   return {api,c};
@@ -231,5 +231,56 @@ describe('RPT-37h pivot persistence',()=>{
   c.ngOnChanges({inputs:new SimpleChange(inputs,[],false)});
   pending.next(state(nextRevision,[pivot]));
   expect(c.baseline).toBeNull();expect(c.storageBusy).toBeFalse();expect(c.open).toBeFalse();c.ngOnDestroy();
+ });
+ function savedResult():SavedPivotPreview{
+  const values=['104','208'];
+  return {reportGuid,revisionGuid:revision,result:{datasetGuid,sourceRows:104,measures:pivot.measures,
+   columns:[['X']],rows:[{key:['A',null],cells:[values],totals:values},{key:['A'],cells:[values],totals:values}],
+   columnTotals:[values],grandTotals:values}};
+ }
+ it('runs only a clean saved revision and never falls back to draft on failure',()=>{
+  const {api,c}=setup();
+  api.savedPivotPreview.and.returnValue(of(savedResult()));
+  expect(c.canExecuteSaved).toBeTrue();c.executeSaved();
+  expect(api.savedPivotPreview).toHaveBeenCalledOnceWith(reportGuid,revision,datasetGuid,inputs);
+  expect(c.resultMode).toBe('saved');expect(c.result?.grandTotals).toEqual(['104','208']);
+  c.updateLabel(c.measures[0],'جدید');expect(c.result).toBeNull();expect(c.resultMode).toBeNull();
+  expect(c.canExecuteSaved).toBeFalse();c.executeSaved();
+  expect(api.savedPivotPreview).toHaveBeenCalledTimes(1);
+  c.discardDraft();
+  const rejected=new Subject<SavedPivotPreview>();api.savedPivotPreview.and.returnValue(rejected);
+  c.executeSaved();rejected.error(new Error('stale revision'));
+  expect(c.result).toBeNull();expect(c.error).toContain('بازخوانی');
+  expect(api.advancedPivotPreview).not.toHaveBeenCalled();
+  c.ngOnDestroy();
+ });
+ it('rejects mismatched saved response revision and discards late results after inputs change',()=>{
+  const {api,c}=setup();
+  api.savedPivotPreview.and.returnValue(of({...savedResult(),revisionGuid:nextRevision}));
+  c.executeSaved();expect(c.result).toBeNull();expect(c.error).toBeTruthy();
+  const pending=new Subject<SavedPivotPreview>();api.savedPivotPreview.and.returnValue(pending);
+  c.executeSaved();expect(c.busy).toBeTrue();
+  c.ngOnChanges({inputs:new SimpleChange(inputs,[],false)});
+  pending.next(savedResult());expect(c.result).toBeNull();expect(c.busy).toBeFalse();
+  expect(c.canExecuteSaved).toBeFalse();c.ngOnDestroy();
+ });
+ it('renders actual Angular saved execution control and HTTP payload without sending a definition',()=>{
+  TestBed.configureTestingModule({imports:[IndependentPivotComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:'http://localhost:1006/'}]});
+  const http=TestBed.inject(HttpTestingController),fixture=TestBed.createComponent(IndependentPivotComponent);
+  fixture.componentRef.setInput('preview',two);fixture.componentRef.setInput('inputs',inputs);
+  fixture.componentRef.setInput('persistenceEnabled',true);fixture.detectChanges();
+  const el=fixture.nativeElement as HTMLElement;
+  const click=(selector:string)=>{const b=el.querySelector<HTMLButtonElement>(selector)!;expect(b.disabled).toBeFalse();b.click();fixture.detectChanges();};
+  click('.pivot-toggle');click('.pivot-reload');
+  const baseUrl='http://localhost:1006/Report/Report/Designer/IndependentReports';
+  http.expectOne(baseUrl+'/Layout/Open').flush(state(revision,[pivot,other]));fixture.detectChanges();
+  click('.pivot-execute-saved');
+  const req=http.expectOne(baseUrl+'/Pivot/SavedPreview');
+  expect(req.request.method).toBe('POST');
+  expect(req.request.body).toEqual({reportGuid,expectedRevisionGuid:revision,datasetGuid,inputs});
+  req.flush(savedResult());fixture.detectChanges();
+  expect(el.querySelector('.pivot-result-mode')?.textContent).toContain('نتیجه اجرای طرح ذخیره‌شده');
+  expect(el.querySelector('.pivot-matrix tfoot')?.textContent).toContain('208');
+  fixture.destroy();http.verify();
  });
 });
