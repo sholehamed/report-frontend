@@ -6,7 +6,8 @@ import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
 import {Subscription} from 'rxjs';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
-import {IndependentReportService,IndependentReportPreview} from './independent-report.service';
+import {IndependentReportService,IndependentReportPreview,type PivotExportFormat} from './independent-report.service';
+import {saveBlob} from '../export/report-export.service';
 import type {ParameterInput} from './parameter-profile.service';
 import {PivotDefinition,PivotMeasure,PivotOperation,PivotKey,PivotResult,pivotOperations,pivotField,numericPivotField,validatePivotDefinition,verifiedPivotResult,verifiedSavedPivot} from './independent-pivot';
 
@@ -27,6 +28,9 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
  @Input({required:true}) inputs:ParameterInput[]=[];
  @Input() disabled=false;
  @Input() persistenceEnabled=false;
+ @Input() exportEnabled=false;
+ downloadBusy=false;downloadError='';downloadNotice='';
+ private downloadRequest?:Subscription;private downloadEpoch=0;
  baseline:PivotBaseline|null=null;storageBusy=false;uncertain=false;storageError='';storageNotice='';confirmDelete=false;
  private storageRequest?:Subscription;private storageEpoch=0;
  get editLocked(){return this.disabled||this.storageBusy||this.uncertain;}
@@ -42,9 +46,10 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
  ngOnChanges(changes:SimpleChanges){
   if(changes['preview']||changes['inputs']||changes['persistenceEnabled']){this.invalidate();this.resetStorage();this.open=false;this.datasetGuid=null;this.reset();}
   else if(changes['disabled']&&this.disabled)this.invalidate();
+  else if(changes['exportEnabled']&&!this.exportEnabled)this.cancelDownload();
  }
  ngOnDestroy(){this.invalidate();this.resetStorage();}
- private invalidate(){this.epoch++;this.request?.unsubscribe();this.request=undefined;this.result=null;this.resultMode=null;this.error='';this.busy=false;}
+ private invalidate(){this.cancelDownload();this.epoch++;this.request?.unsubscribe();this.request=undefined;this.result=null;this.resultMode=null;this.error='';this.busy=false;}
  private reset(){this.rows=[];this.columns=[];this.measures=[];this.rowSubtotals=false;this.columnSubtotals=false;}
  toggle(){if(this.editLocked)return;this.invalidate();this.open=!this.open;}
  chooseDataset(id:unknown){if(this.editLocked||this.dirty||typeof id!=='string'||!this.datasets.some(d=>d.datasetGuid===id)||id===this.datasetGuid)return;
@@ -186,6 +191,33 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
    error:()=>{if(epoch!==this.epoch)return;this.busy=false;this.error='اجرای طرح ذخیره‌شده ناموفق بود؛ نسخه، دسترسی و مقادیر را بررسی و طرح را بازخوانی کنید.';},
    complete:()=>{if(epoch===this.epoch)this.busy=false;}
   });
+ }
+ get canDownload(){return this.exportEnabled&&this.open&&this.canExecuteSaved&&!this.downloadBusy&&
+  this.resultMode==='saved'&&this.result?.datasetGuid===this.datasetGuid;}
+ private cancelDownload(){
+  this.downloadEpoch++;this.downloadRequest?.unsubscribe();this.downloadRequest=undefined;
+  this.downloadBusy=false;this.downloadError='';this.downloadNotice='';
+ }
+ download(format:PivotExportFormat){
+  if(!this.canDownload||!['csv','xlsx','pdf'].includes(format))return;
+  this.cancelDownload();const epoch=this.downloadEpoch,report=this.preview.guid,revision=this.baseline!.revisionGuid!,
+   dataset=this.datasetGuid!,inputs=structuredClone(this.inputs);
+  this.downloadBusy=true;
+  const fail=()=>{if(epoch!==this.downloadEpoch)return;this.downloadBusy=false;
+   this.downloadError='دریافت خروجی ناموفق بود؛ نسخه ذخیره‌شده، دسترسی و تنظیمات چاپ را بررسی کنید.';};
+  try{
+   this.downloadRequest=this.api.pivotDownload(report,revision,dataset,format,inputs).subscribe({
+    next:file=>{
+     if(epoch!==this.downloadEpoch)return;
+     // Even a late response must not trigger a download for a changed context.
+     if(!this.exportEnabled||!this.open||this.disabled||this.dirty||this.uncertain||this.storageBusy||
+      this.resultMode!=='saved'||this.preview.guid!==report||this.baseline?.revisionGuid!==revision||
+      this.datasetGuid!==dataset||JSON.stringify(this.inputs)!==JSON.stringify(inputs)){this.cancelDownload();return;}
+     try{saveBlob(file.blob,file.name);this.downloadNotice='فایل خروجی برای دریافت آماده شد.';}catch{fail();}
+    },
+    error:fail,complete:()=>{if(epoch===this.downloadEpoch)this.downloadBusy=false;}
+   });
+  }catch{fail();}
  }
  display(value:string|null){return value===null?'NULL':value===''?'متن خالی':value;}
  keyLabel(key:PivotKey,depth:number){return (key.length<depth?'جمع میانی: ':'')+key.map(v=>this.display(v)).join(' / ');}

@@ -72,6 +72,20 @@
      <button pButton type="button" class="pivot-generate" [disabled]="!canPreview" (click)="generate()">پیش‌نمایش طراحی</button>
      @if(persistenceEnabled){<button pButton type="button" class="pivot-execute-saved" [disabled]="!canExecuteSaved" (click)="executeSaved()">اجرای طرح ذخیره‌شده</button>}
     </div>
+    @if(exportEnabled&&persistenceEnabled){
+     <section class="axis pivot-download" aria-label="خروجی جدول متقاطع">
+      <strong>دریافت خروجی طرح ذخیره‌شده</strong>
+      <p class="muted">خروجی از نسخه ذخیره‌شده و مقادیر اعمال‌شده در سرور تولید می‌شود. ابتدا طرح را ذخیره و اجرا کنید.</p>
+      <div class="pivot-item">
+       <button pButton type="button" class="pivot-download-csv" severity="secondary" [outlined]="true" [disabled]="!canDownload" (click)="download('csv')">CSV</button>
+       <button pButton type="button" class="pivot-download-xlsx" severity="secondary" [outlined]="true" [disabled]="!canDownload" (click)="download('xlsx')">Excel</button>
+       <button pButton type="button" class="pivot-download-pdf" severity="secondary" [outlined]="true" [disabled]="!canDownload" (click)="download('pdf')">PDF</button>
+      </div>
+      @if(downloadBusy){<p role="status">در حال تولید فایل...</p>}
+      @if(downloadError){<p role="alert" class="error">{{downloadError}}</p>}
+      @if(downloadNotice){<p role="status">{{downloadNotice}}</p>}
+     </section>
+    }
     @if(busy){<p role="status">در حال محاسبه...</p>}
     @if(error){<p role="alert" class="error">{{error}}</p>}
     @if(result;as matrix){
