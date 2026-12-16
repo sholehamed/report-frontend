@@ -9,6 +9,7 @@ import jalaliMoment from 'moment-jalaali';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 import {environment} from '../../../../../environments/environment';
+import {IndependentPivotComponent} from './independent-pivot.component';
 import {IndependentExportJobComponent} from './independent-export-job.component';
 import {IndependentExportHistoryComponent} from './independent-export-history.component';
 import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
@@ -33,7 +34,7 @@ function newId(){
  if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();
  return '00000000-0000-4000-8000-'+(Date.now().toString(16)+(++nextId).toString(16).padStart(4,'0')).slice(-12).padStart(12,'0');
 }
-@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent,IndependentExportJobComponent,IndependentExportHistoryComponent],
+@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent,IndependentExportJobComponent,IndependentExportHistoryComponent,IndependentPivotComponent],
  templateUrl:'./parameter-designer.component.html',styleUrl:'./parameter-designer.component.scss'})
 export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input({required:true}) designKind:ProfileDesignKind='query';
@@ -43,6 +44,8 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input() independentDefinition:IndependentSavedDefinition|null=null;
  independentResult:IndependentReportPreview|null=null;
  readonly independentExportJobsEnabled=environment.independentExportJobsEnabled;
+ readonly independentPivotPreviewEnabled=environment.independentPivotPreviewEnabled;
+ pivotInputs:ParameterInput[]=[];
  exportJobInputs:ParameterInput[]=[];
  renderedLayout:IndependentLayoutPreview|null=null;
  get independentMode(){return !!(this.independentDraft||this.independentDefinition);}
@@ -783,10 +786,11 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
   if(!definition||!this.canPreview)return;
   this.independentResult=null;this.renderedLayout=null;
   const epoch=this.lookupEpoch;
-  this.run(this.independentApi.preview(definition.guid,this.sampleInputs()),d=>{
+  const appliedInputs=clone(this.sampleInputs());
+  this.run(this.independentApi.preview(definition.guid,appliedInputs),d=>{
    if(epoch!==this.lookupEpoch||this.independentDefinition!==definition)return;
    if(!validIndependentPreview(definition,d)){this.error='ساختار پیش‌نمایش مجموعه‌ها معتبر نیست.';return;}
-   this.independentResult=d;
+   this.pivotInputs=appliedInputs;this.independentResult=d;
   },'پیش‌نمایش ناموفق بود؛ مقادیر، دسترسی‌ها و ساختار منابع را بررسی کنید.');
  }
 
@@ -800,7 +804,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
   const appliedInputs=clone(this.sampleInputs());
   this.run(this.independentApi.layoutPreview(definition.guid,appliedInputs),d=>{
    if(epoch!==this.lookupEpoch||this.independentDefinition!==definition||!this.independentTableLayoutsEnabled)return;
-   try{const result=freezeLayoutPreview(definition,d);this.exportJobInputs=appliedInputs;this.renderedLayout=result;this.independentResult=result.preview;}
+   try{const result=freezeLayoutPreview(definition,d);this.exportJobInputs=appliedInputs;this.pivotInputs=appliedInputs;this.renderedLayout=result;this.independentResult=result.preview;}
    catch{this.error='ساختار پیش‌نمایش طرح گزارش معتبر نیست.';}
   },'اجرای طرح ذخیره‌شده ناموفق بود؛ نسخه، مقادیر، دسترسی‌ها و قابلیت محاسبات را بررسی کنید.');
  }
