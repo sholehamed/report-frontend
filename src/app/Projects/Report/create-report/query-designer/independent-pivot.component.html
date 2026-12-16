@@ -1,0 +1,69 @@
+<p-panel header="جدول متقاطع (Pivot)" class="pivot-panel">
+ <section dir="rtl" class="pivot-workspace">
+  <button pButton type="button" class="pivot-toggle" [disabled]="disabled||!datasets.length" (click)="toggle()">{{open?'بستن طراحی جدول متقاطع':'طراحی جدول متقاطع'}}</button>
+  @if(open){
+   <p class="muted">پیش‌نمایش از تمام ردیف‌های مجاز مجموعه داده (تا سقف ۱۰٬۰۰۰) محاسبه می‌شود، نه از ردیف‌های نمونه. طرح هنوز ذخیره نمی‌شود.</p>
+   <label>مجموعه داده</label>
+   <app-dropdown [ValueMode]="true" [Options]="datasets" DataIdName="datasetGuid" OptionName="label" [Data]="datasetGuid" (DataValueChange)="chooseDataset($event)" [ReadOnly]="disabled" AriaLabel="مجموعه داده جدول متقاطع" Placeholder="انتخاب مجموعه"/>
+   @if(dataset){
+    <div class="pivot-axes">
+     @for(a of ['row','column'];track a){
+      <section class="axis">
+       <strong>{{a==='row'?'محور سطرها':'محور ستون‌ها'}}</strong>
+       @for(n of (a==='row'?rows:columns);track n;let i=$index){
+        <div class="pivot-item"><span>{{label(n)}}</span>
+         <button type="button" [disabled]="disabled||i===0" (click)="moveAxis(a==='row'?'row':'column',i,-1)" aria-label="انتقال به بالا">↑</button>
+         <button type="button" [disabled]="disabled||i===(a==='row'?rows.length:columns.length)-1" (click)="moveAxis(a==='row'?'row':'column',i,1)" aria-label="انتقال به پایین">↓</button>
+         <button type="button" [disabled]="disabled" (click)="removeAxis(a==='row'?'row':'column',i)">حذف</button>
+        </div>
+       }
+       <app-dropdown [ValueMode]="true" [Options]="axisOptions" DataIdName="ordinal" OptionName="label" [Data]="null" (DataValueChange)="addAxis(a==='row'?'row':'column',$event)" [ReadOnly]="disabled||(a==='row'?rows.length:columns.length)>=4||!axisOptions.length" [AriaLabel]="a==='row'?'افزودن فیلد سطر':'افزودن فیلد ستون'" Placeholder="افزودن فیلد"/>
+       <label class="pivot-check"><input type="checkbox" [checked]="a==='row'?rowSubtotals:columnSubtotals" [disabled]="disabled" (change)="setSubtotal(a==='row'?'row':'column',$any($event.target).checked)"/>جمع‌های میانی</label>
+      </section>
+     }
+    </div>
+    <section class="axis">
+     <strong>مقادیر محاسباتی</strong>
+     @for(m of measures;track m.measureGuid;let i=$index){
+      <div class="measure">
+       <label>عنوان<input pInputText [ngModel]="m.label" (ngModelChange)="updateLabel(m,$event)" [readonly]="disabled" maxlength="256"/></label>
+       <app-dropdown [ValueMode]="true" [Options]="operations" DataIdName="value" OptionName="label" [Data]="m.operation" (DataValueChange)="setOperation(m,$event)" [ReadOnly]="disabled" AriaLabel="نوع محاسبه"/>
+       @if(m.operation!=='countRows'){<app-dropdown [ValueMode]="true" [Options]="valueOptions(m)" DataIdName="ordinal" OptionName="label" [Data]="m.value?.ordinal??null" (DataValueChange)="setValue(m,$event)" [ReadOnly]="disabled" AriaLabel="فیلد مقدار" Placeholder="انتخاب فیلد"/>}
+       <div class="pivot-item">
+        <button type="button" [disabled]="disabled||i===0" (click)="moveMeasure(i,-1)" aria-label="انتقال مقدار به بالا">↑</button>
+        <button type="button" [disabled]="disabled||i===measures.length-1" (click)="moveMeasure(i,1)" aria-label="انتقال مقدار به پایین">↓</button>
+        <button type="button" [disabled]="disabled" (click)="removeMeasure(i)">حذف</button>
+       </div>
+      </div>
+     }
+     <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="disabled||measures.length>=8" (click)="addMeasure()">افزودن مقدار</button>
+    </section>
+    <button pButton type="button" class="pivot-generate" [disabled]="!canPreview" (click)="generate()">پیش‌نمایش جدول متقاطع</button>
+    @if(busy){<p role="status">در حال محاسبه...</p>}
+    @if(error){<p role="alert" class="error">{{error}}</p>}
+    @if(result;as matrix){
+     <p role="status">{{matrix.sourceRows}} ردیف مبنای محاسبات</p>
+     @if(matrix.sourceRows===0){<p>داده‌ای یافت نشد.</p>}
+     <div class="pivot-scroll" tabindex="0" aria-label="ماتریس جدول متقاطع">
+      <table class="pivot-matrix">
+       <thead>
+        <tr><th rowspan="2" scope="col">{{label(rows[0])}} @for(n of rows.slice(1);track n){ / {{label(n)}} }</th>
+         @for(key of matrix.columns;track $index){<th scope="colgroup" [attr.colspan]="matrix.measures.length" [class.subtotal]="key.length<columns.length">{{keyLabel(key,columns.length)}}</th>}
+         <th scope="colgroup" [attr.colspan]="matrix.measures.length">جمع سطر</th>
+        </tr>
+        <tr>@for(key of matrix.columns;track $index){@for(m of matrix.measures;track m.measureGuid){<th scope="col">{{m.label}}</th>}}@for(m of matrix.measures;track m.measureGuid){<th scope="col">{{m.label}}</th>}</tr>
+       </thead>
+       <tbody>@for(r of matrix.rows;track $index){
+        <tr [class.subtotal]="r.key.length<rows.length"><th scope="row">{{keyLabel(r.key,rows.length)}}</th>
+         @for(cell of r.cells;track $index;let c=$index){@for(value of cell;track $index){<td [class.subtotal]="matrix.columns[c].length<columns.length"><bdi>{{display(value)}}</bdi></td>}}
+         @for(value of r.totals;track $index){<td class="total"><bdi>{{display(value)}}</bdi></td>}
+        </tr>
+       }</tbody>
+       <tfoot><tr><th scope="row">جمع کل</th>@for(total of matrix.columnTotals;track $index){@for(value of total;track $index){<td><bdi>{{display(value)}}</bdi></td>}}@for(value of matrix.grandTotals;track $index){<td class="total"><bdi>{{display(value)}}</bdi></td>}</tr></tfoot>
+      </table>
+     </div>
+    }
+   }
+  }
+ </section>
+</p-panel>
