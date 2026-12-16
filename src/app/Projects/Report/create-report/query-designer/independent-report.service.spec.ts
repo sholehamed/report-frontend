@@ -10,6 +10,8 @@ import {ParameterDocument,ParameterInput} from './parameter-profile.service';
 
 import {IndependentExportJobService,ExportJobRequest,ExportJobView,verifiedJob} from './independent-export-job.service';
 import {IndependentExportJobComponent} from './independent-export-job.component';
+import {IndependentExportHistoryComponent} from './independent-export-history.component';
+import {SimpleChange} from '@angular/core';
 
 describe('RPT-35F.6 independent report HTTP contract',()=>{
  const base='http://127.0.0.1:1006/',root=base+'Report/Report/Designer/IndependentReports';
@@ -171,5 +173,72 @@ describe('RPT-36E.10 asynchronous export jobs',()=>{
   panel.refresh();http.expectOne(root+'/'+id).flush(ready);
   expect(panel.job).toEqual(ready);expect(panel.active).toBeFalse();
   panel.reset();expect(panel.job).toBeNull();panel.ngOnDestroy();
+ });
+});
+
+
+describe('RPT-36E.11b authorized history and resume',()=>{
+ const base='http://127.0.0.1:1006/',root=base+'Report/IndependentExportJobs';
+ const report='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
+ const queued:ExportJobView={id,status:'Queued',revision:1,format:'csv',created:'2026-12-16T00:00:00Z',updated:'2026-12-16T00:00:00Z',canDownload:false};
+ const ready:ExportJobView={...queued,status:'Succeeded',revision:3,canDownload:true};
+ beforeEach(()=>TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]}));
+ afterEach(()=>TestBed.inject(HttpTestingController).verify());
+ function history(page:number){
+  return TestBed.inject(HttpTestingController).expectOne(req=>req.url===root+'/History'&&req.params.get('reportGuid')===report&&req.params.get('page')===String(page));
+ }
+ it('requests only report and page and permits empty authorized pages with more candidates',async()=>{
+  const api=TestBed.inject(IndependentExportJobService);
+  const response=firstValueFrom(api.history(report,2));const pending=history(2);
+  expect(pending.request.method).toBe('GET');expect(pending.request.params.keys().sort()).toEqual(['page','reportGuid']);
+  pending.flush({page:2,hasMore:true,items:[]});
+  expect(await response).toEqual({page:2,hasMore:true,items:[]});
+  expect(()=>api.history(report,101)).toThrow();
+ });
+ it('rejects duplicate IDs, wrong pages and oversized history',async()=>{
+  const api=TestBed.inject(IndependentExportJobService);
+  for(const body of [{page:1,hasMore:false,items:[queued,queued]},
+   {page:2,hasMore:false,items:[]},{page:1,hasMore:false,items:Array(11).fill(queued)}]){
+   const result=firstValueFrom(api.history(report));const rejected=expectAsync(result).toBeRejected();
+   history(1).flush(body);await rejected;
+  }
+ });
+ it('loads history only on request, reopens a job with fresh status, and cancels using the latest revision',()=>{
+  const api=TestBed.inject(IndependentExportJobService),http=TestBed.inject(HttpTestingController);
+  const panel=new IndependentExportHistoryComponent(api);panel.reportGuid=report;
+  panel.ngOnChanges({reportGuid:new SimpleChange(undefined,report,true)});
+  http.expectNone(()=>true);
+  panel.toggle();history(1).flush({page:1,hasMore:true,items:[]});
+  expect(panel.hasMore).toBeTrue();
+  panel.load(2);history(2).flush({page:2,hasMore:false,items:[queued]});
+  panel.select(queued);expect(panel.selected).toBeNull();
+  http.expectOne(root+'/'+id).flush({...queued,status:'Running',revision:2});
+  expect(panel.selected?.revision).toBe(2);
+  panel.cancel();const cancel=http.expectOne(root+'/'+id+'/Cancel');
+  expect(cancel.request.body).toEqual({revision:2});
+  cancel.flush({...queued,status:'Cancelled',revision:3});
+  expect(panel.selected?.status).toBe('Cancelled');expect(panel.items[0].status).toBe('Cancelled');
+  panel.toggle();expect(panel.items).toEqual([]);expect(panel.selected).toBeNull();
+  panel.ngOnDestroy();
+ });
+ it('removes stale inaccessible metadata and reconciles failed selection with server',()=>{
+  const api=TestBed.inject(IndependentExportJobService),http=TestBed.inject(HttpTestingController);
+  const panel=new IndependentExportHistoryComponent(api);panel.reportGuid=report;
+  panel.toggle();history(1).flush({page:1,hasMore:false,items:[ready]});
+  panel.select(ready);
+  http.expectOne(root+'/'+id).flush({}, {status:404,statusText:'Not Found'});
+  expect(panel.items).toEqual([]);expect(panel.selected).toBeNull();expect(panel.error).not.toBe('');
+  panel.download();http.expectNone(root+'/'+id+'/Download');
+  panel.refresh();http.expectOne(root+'/'+id).flush(ready);
+  expect(panel.selected?.canDownload).toBeTrue();
+  panel.ngOnDestroy();
+ });
+ it('aborts in-flight history and clears all state on report change',()=>{
+  const api=TestBed.inject(IndependentExportJobService);
+  const panel=new IndependentExportHistoryComponent(api);panel.reportGuid=report;
+  panel.toggle();const pending=history(1);
+  panel.reportGuid=id;panel.ngOnChanges({reportGuid:new SimpleChange(report,id,false)});
+  expect(pending.cancelled).toBeTrue();expect(panel.open).toBeFalse();expect(panel.items).toEqual([]);
+  panel.ngOnDestroy();
  });
 });

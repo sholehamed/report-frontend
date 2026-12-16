@@ -12,6 +12,14 @@ export interface ExportJobRequest {
 export interface ExportJobView {
  id:string;status:JobStatus;revision:number;format:JobFormat;created:string;updated:string;canDownload:boolean;
 }
+export interface ExportJobHistory {page:number;hasMore:boolean;items:ExportJobView[]}
+export function verifiedHistory(value:ExportJobHistory,page:number):ExportJobHistory{
+ if(!value||value.page!==page||typeof value.hasMore!=='boolean'||(page===100&&value.hasMore)||
+  !Array.isArray(value.items)||value.items.length>10)throw new Error('Invalid export history');
+ const items=value.items.map(item=>verifiedJob(item));
+ if(new Set(items.map(item=>item.id.toLowerCase())).size!==items.length)throw new Error('Duplicate export job');
+ return {page,hasMore:value.hasMore,items};
+}
 const statuses:readonly JobStatus[]=['Queued','Running','Succeeded','Failed','Cancelled','Expired'];
 const formats:readonly JobFormat[]=['csv','xlsx','pdf'];
 export const jobGuid=(value:unknown):value is string=>typeof value==='string'&&
@@ -40,6 +48,11 @@ export class IndependentExportJobService{
   const body={reportGuid:request.reportGuid,expectedRevision:request.expectedRevision,format:request.format,
    idempotencyKey:request.idempotencyKey,inputs:structuredClone(request.inputs)};
   return this.http.post<ExportJobView>(this.url+'/',body).pipe(map(v=>verifiedJob(v,undefined,body.format)));
+ }
+ history(reportGuid:string,page=1){
+  if(!jobGuid(reportGuid)||!Number.isInteger(page)||page<1||page>100)throw new Error('Invalid history request');
+  return this.http.get<ExportJobHistory>(this.url+'/History',{params:{reportGuid,page}})
+   .pipe(map(value=>verifiedHistory(value,page)));
  }
  status(id:string){return this.http.get<ExportJobView>(this.path(id)).pipe(map(v=>verifiedJob(v,id)));}
  cancel(job:ExportJobView){
