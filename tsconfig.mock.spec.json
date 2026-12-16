@@ -18,6 +18,7 @@
         "src/app/Projects/Report/create-report/query-designer/diagram-layout.spec.ts",
         "src/app/Projects/Report/create-report/query-designer/parameter-cascade-mixed.spec.ts",
         "src/app/Projects/Report/create-report/query-designer/independent-report.service.spec.ts",
+        "src/app/Projects/Report/create-report/query-designer/independent-layout-preview.spec.ts",
         "src/app/Projects/Report/create-report/query-designer/independent-pivot.spec.ts",
         "src/app/Projects/Report/create-report/query-designer/report-table-layout.spec.ts",
         "src/app/Projects/Report/create-report/query-designer/independent-print-workspace.spec.ts",
