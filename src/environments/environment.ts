@@ -1,6 +1,7 @@
 export const environment = {
     independentExportJobsEnabled: false,
     independentPivotPreviewEnabled: false,
+    independentExpressionEditorEnabled: false,
     independentPivotExportEnabled: false,
     SystemGUID: "41e8f63b-ac36-44bb-9bae-2d3355b1b743",
      //apiUrl: 'http://172.16.21.127:9000',
