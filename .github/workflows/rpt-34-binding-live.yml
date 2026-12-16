@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sholehamed/report-backend
-          ref: 5644968e75de98c80c018c6633e0a88c52161b72
+          ref: b9b8247f7f91d1579c7918976a63ebe122229207
           path: backend
           persist-credentials: false
       - name: Record paired revisions
@@ -54,6 +54,12 @@ jobs:
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
+      - name: Provision native PDF merger and inspection tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils
+          echo "REPORT_TEST_PDFUNITE=$(command -v pdfunite)" >> "$GITHUB_ENV"
+          echo "REPORT_TEST_PDFINFO=$(command -v pdfinfo)" >> "$GITHUB_ENV"
       - name: Provision reviewed offline Chromium and Persian font bundle
         working-directory: backend
         shell: pwsh
