@@ -5,6 +5,7 @@ import {provideHttpClientTesting,HttpTestingController} from '@angular/common/ht
 import {firstValueFrom,Observable} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {IndependentReportService,IndependentDatasetManifest,IndependentDraft,IndependentSavedDefinition,IndependentReportPreview} from './independent-report.service';
+import type {ExpressionProgram,ExpressionPreview} from './independent-expression';
 import {defaultPrintSettings} from './independent-print-settings';
 import {ParameterDocument,ParameterInput} from './parameter-profile.service';
 
@@ -240,5 +241,62 @@ describe('RPT-36E.11b authorized history and resume',()=>{
   panel.reportGuid=id;panel.ngOnChanges({reportGuid:new SimpleChange(report,id,false)});
   expect(pending.cancelled).toBeTrue();expect(panel.open).toBeFalse();expect(panel.items).toEqual([]);
   panel.ngOnDestroy();
+ });
+});
+
+describe('RPT-38g independent expression HTTP contract',()=>{
+ const base='http://127.0.0.1:1006/',root=base+'Report/Report/Designer/IndependentReports/Expressions/';
+ const reportGuid='11111111-1111-4111-8111-111111111111',datasetGuid='22222222-2222-4222-8222-222222222222',
+  revisionGuid='33333333-3333-4333-8333-333333333333',cellGuid='44444444-4444-4444-8444-444444444444';
+ const inputs:ParameterInput[]=[{parameterId:'55555555-5555-4555-8555-555555555555',value:{mode:'null',values:[]}}];
+ const program:ExpressionProgram={contractVersion:1,datasetGuid,scope:'row',bindings:[],definitions:[
+  {cellGuid,label:'عنوان ترکیبی',valueType:'text',expression:{kind:'concat',left:{kind:'literal',literalType:'text',literal:'آزمایش '},
+   right:{kind:'literal',literalType:'text',literal:'خون'}}}]};
+ const result:ExpressionPreview={reportGuid,datasetGuid,scope:'row',complete:false,rowsRead:1,hasMore:true,
+  symbols:[],rows:[[{cellGuid,valueType:'text',value:'آزمایش خون'}]],values:[]};
+ beforeEach(()=>TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]}));
+ afterEach(()=>TestBed.inject(HttpTestingController).verify());
+ async function check<T>(request:Observable<T>,suffix:string,body:object,result:T){
+  const value=firstValueFrom(request),pending=TestBed.inject(HttpTestingController).expectOne(root+suffix);
+  expect(pending.request.method).toBe('POST');
+  expect(pending.request.body).toEqual(body);
+  pending.flush(result as any);
+  expect<unknown>(await value).toEqual(result);
+ }
+ it('sends exact catalog, validation, draft and revision-bound saved execution requests',async()=>{
+  const api=TestBed.inject(IndependentReportService);
+  await check(api.expressionCatalog(reportGuid,datasetGuid,'row',inputs),'Catalog',{reportGuid,datasetGuid,scope:'row',inputs},
+   {reportGuid,datasetGuid,scope:'row',fields:[],parameters:[],datasetAggregates:['countRows'],functions:[],
+    maxSymbols:256,maxDefinitions:64,maxNodes:512,maxDepth:12,maxTextLength:4096});
+  await check(api.expressionValidate(reportGuid,program,inputs),'Validate',{reportGuid,program,inputs},
+   {reportGuid,program,symbols:[],requiresComplete:false});
+  await check(api.expressionPreview(reportGuid,program,inputs),'Preview',{reportGuid,program,inputs},result);
+  await check(api.savedExpressionPreview(reportGuid,revisionGuid,datasetGuid,'row',inputs),'SavedPreview',
+   {reportGuid,expectedRevisionGuid:revisionGuid,datasetGuid,scope:'row',inputs},{reportGuid,revisionGuid,result});
+ });
+ it('saves a complete list with explicit nullable revision and explicitly clears it',async()=>{
+  const api=TestBed.inject(IndependentReportService);
+  await check(api.expressionSave(reportGuid,null,[program],inputs),'Save',
+   {reportGuid,expectedRevisionGuid:null,expressions:[program],inputs},
+   {reportGuid,revisionGuid,document:{contractVersion:1,tables:[],expressions:[program]}});
+  await check(api.expressionSave(reportGuid,revisionGuid,[],inputs),'Save',
+   {reportGuid,expectedRevisionGuid:revisionGuid,expressions:[],inputs},
+   {reportGuid,revisionGuid,document:{contractVersion:1,tables:[],expressions:[]}});
+ });
+ it('snapshots nested proposed programs and typed inputs and cancels outstanding HTTP',()=>{
+  const api=TestBed.inject(IndependentReportService),http=TestBed.inject(HttpTestingController);
+  const draft=structuredClone(program),applied=structuredClone(inputs);
+  const subscription=api.expressionPreview(reportGuid,draft,applied).subscribe();
+  draft.definitions[0].expression.left!.literal='changed';applied.length=0;
+  const pending=http.expectOne(root+'Preview');
+  expect(pending.request.body).toEqual({reportGuid,program,inputs});
+  subscription.unsubscribe();expect(pending.cancelled).toBeTrue();
+ });
+ it('does not retry or fall back to a draft after a rejected saved revision',async()=>{
+  const api=TestBed.inject(IndependentReportService),http=TestBed.inject(HttpTestingController);
+  const pending=firstValueFrom(api.savedExpressionPreview(reportGuid,revisionGuid,datasetGuid,'row',inputs));
+  const rejected=expectAsync(pending).toBeRejected();
+  http.expectOne(root+'SavedPreview').flush({message:'غیرمجاز'},{status:400,statusText:'Bad Request'});
+  await rejected;http.expectNone(()=>true);
  });
 });
