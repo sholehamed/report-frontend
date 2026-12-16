@@ -10,6 +10,8 @@ import {IndependentReportService,IndependentReportPreview} from './independent-r
 import {IndependentPivotComponent} from './independent-pivot.component';
 import {PivotDefinition,PivotResult,pivotField,verifiedPivotResult} from './independent-pivot';
 
+import {PivotFormula,freezeFormula} from './pivot-formula';
+
 const datasetGuid='e7fa7784-0255-4efa-b430-5291a3863190';
 const reportGuid='ea072bd7-9fc8-46ae-bbef-a6df7290898a';
 const columns=[1,2,3,4].map(ordinal=>({ordinal,label:'فیلد '+ordinal,sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:true}));
@@ -77,5 +79,84 @@ describe('RPT-37e pivot designer',()=>{
   expect(()=>verifiedPivotResult({...v,rows:[v.rows[0],v.rows[0]]},d)).toThrow();
   expect(()=>verifiedPivotResult({...v,rows:[v.rows[0],{...v.rows[1],key:['B']}]},d)).toThrow();
   c.ngOnDestroy();
+ });
+});
+
+describe('RPT-37f calculated pivot measures',()=>{
+ function setup(){
+  const api=jasmine.createSpyObj<IndependentReportService>('api',['advancedPivotPreview']);
+  const c=new IndependentPivotComponent(api);configure(c);
+  c.addMeasure();const count=c.measures[1];c.updateLabel(count,'تعداد');
+  c.addMeasure();const calculated=c.measures[2];c.updateLabel(calculated,'نسبت');
+  c.setOperation(calculated,'formula');
+  c.changeKind(calculated,calculated.formula!,'divide',1);
+  c.changeReference(calculated,calculated.formula!.left!,c.measures[0].measureGuid);
+  c.changeReference(calculated,calculated.formula!.right!,count.measureGuid);
+  return {api,c,count,calculated};
+ }
+ it('builds nested formula trees, preserves references during reorder and sends decimal constants as strings',()=>{
+  const {api,c,count,calculated}=setup();
+  const original=c.measures[0];
+  c.changeKind(calculated,calculated.formula!.left!,'multiply',2);
+  c.changeReference(calculated,calculated.formula!.left!.left!,original.measureGuid);
+  c.changeKind(calculated,calculated.formula!.left!.right!,'constant',3);
+  c.changeConstant(calculated,calculated.formula!.left!.right!,'100.00000001');
+  c.moveMeasure(2,-1);c.updateLabel(original,'مجموع اصلاح شده');
+  expect(c.formulaText(calculated)).toContain('مجموع اصلاح شده');
+  expect(c.canPreview).toBeTrue();
+  api.advancedPivotPreview.and.returnValue(new Subject<PivotResult>());
+  c.generate();
+  const d=api.advancedPivotPreview.calls.mostRecent().args[1];
+  expect(d.measures[1].formula).toEqual({kind:'divide',left:{kind:'multiply',left:{kind:'measure',measureGuid:original.measureGuid},right:{kind:'constant',constant:'100.00000001'}},right:{kind:'measure',measureGuid:count.measureGuid}});
+  expect(d.measures[0].formula).toBeUndefined();
+  c.ngOnDestroy();
+ });
+ it('blocks incomplete and dangling references instead of silently substituting or deleting them',()=>{
+  const {c,count,calculated}=setup();
+  expect(c.canPreview).toBeTrue();
+  c.removeMeasure(c.measures.indexOf(count));
+  expect(c.measures).toContain(calculated);expect(c.formulaValid(calculated)).toBeFalse();expect(c.canPreview).toBeFalse();
+  expect(c.formulaText(calculated)).toContain('مقدار نامعتبر');
+  c.changeKind(calculated,calculated.formula!.right!,'constant',2);
+  c.changeConstant(calculated,calculated.formula!.right!,'0.123456789');
+  expect(c.canPreview).toBeFalse();
+  c.changeConstant(calculated,calculated.formula!.right!,'0.125');
+  expect(c.canPreview).toBeTrue();c.ngOnDestroy();
+ });
+ it('validates exact server formula echo including nullable wire properties',()=>{
+  const {api,c}=setup();
+  api.advancedPivotPreview.and.returnValue(new Subject<PivotResult>());c.generate();
+  const d=api.advancedPivotPreview.calls.mostRecent().args[1];
+  const wire=(n:PivotFormula):PivotFormula=>({kind:n.kind,measureGuid:n.measureGuid??null,constant:n.constant??null,left:n.left?wire(n.left):null,right:n.right?wire(n.right):null});
+  const values=['1283.36','104','12.34'];
+  const v:PivotResult={...response(d),measures:d.measures.map(m=>({...m,formula:m.formula?wire(m.formula):null})),rows:[{key:['A',null],cells:[values],totals:values},{key:['A'],cells:[values],totals:values}],columnTotals:[values],grandTotals:values};
+  expect(verifiedPivotResult(v,d).grandTotals).toEqual(values);
+  const tampered={...v,measures:v.measures.map((m,i)=>i===2?{...m,formula:{kind:'constant' as const,constant:'42'}}:m)};
+  expect(()=>verifiedPivotResult(tampered,d)).toThrow();c.ngOnDestroy();
+ });
+ it('rejects invalid formula references, malformed leaves and excessive depth',()=>{
+  const ids=new Set(['base']);
+  expect(()=>freezeFormula({kind:'measure',measureGuid:'other'},ids)).toThrow();
+  expect(()=>freezeFormula({kind:'constant',constant:'1e3'},ids)).toThrow();
+  expect(()=>freezeFormula({kind:'constant',constant:'1',left:{kind:'constant',constant:'2'}},ids)).toThrow();
+  let deep:PivotFormula={kind:'measure',measureGuid:'base'};
+  for(let i=0;i<8;i++)deep={kind:'add',left:deep,right:{kind:'constant',constant:'1'}};
+  expect(()=>freezeFormula(deep,ids)).toThrow();
+ });
+ it('renders nested operands and invalid formula warning in the actual Angular template',()=>{
+  const api=jasmine.createSpyObj<IndependentReportService>('api',['advancedPivotPreview']);
+  TestBed.configureTestingModule({imports:[IndependentPivotComponent],providers:[provideHttpClient(),provideNoopAnimations(),{provide:IndependentReportService,useValue:api}]});
+  const fixture=TestBed.createComponent(IndependentPivotComponent);
+  fixture.componentRef.setInput('preview',preview);fixture.componentRef.setInput('inputs',inputs);fixture.detectChanges();
+  const c=fixture.componentInstance;c.toggle();configure(c);c.addMeasure();const m=c.measures[1];c.setOperation(m,'formula');c.changeKind(m,m.formula!,'divide',1);
+  fixture.detectChanges();const el=fixture.nativeElement as HTMLElement;
+  expect(el.querySelectorAll('.formula-node').length).toBe(3);
+  expect(el.querySelector('.formula-editor [role="alert"]')?.textContent).toContain('فرمول ناقص');
+  c.changeReference(m,m.formula!.left!,c.measures[0].measureGuid);
+  c.changeKind(m,m.formula!.right!,'constant',2);fixture.detectChanges();
+  expect(el.querySelector('.formula-expression')?.textContent).toContain('÷');
+  expect(el.querySelector('.formula-editor [role="alert"]')).toBeNull();
+  expect(el.querySelector<HTMLButtonElement>('.pivot-generate')?.disabled).toBeFalse();
+  fixture.destroy();
  });
 });
