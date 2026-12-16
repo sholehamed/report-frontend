@@ -1,0 +1,7 @@
+# RPT-37s — signed Pivot download browser acceptance
+
+Backend #177 passed engine 514/514, native PDF and paired HTTP/SQL; merged 9f52f58925e5028670444b5041bcd8d0decd8cd8.
+
+Pin the reviewed backend fixture. Explicitly enable the small browser download handshake, require its positive readiness marker, and use the existing signed ephemeral export token only on the separate download endpoint. The actual Angular saved Pivot lifecycle now clicks CSV, XLSX and PDF, observes the real binary response and browser download handoff (intercepting only the anchor click to avoid writing to the CI desktop), checks exact CSV totals and UTF-8 BOM, XLSX ZIP signature and package entries, PDF signature, MIME, filenames and exact revision/parameter payloads. Workbook totals and searchable PDF text remain independently covered by native backend tests. Check empty-filter CSV, expired and other-owner token denial and stale saved revision without any file handoff; ensure draft-only downloads disabled. Preserve prior save, reopen, formula, wrong-role, empty-filter and deletion acceptance. Seven real download requests: four successes and three denied. No production changes, no activation of production flags, no new dependencies. CI pending.
+
+Next: after acceptance, general typed expression/conditional formatting work in RPT-38; track fixed pivot categories, drag/drop and chart integration as outstanding design requirements rather than treating this test as production rollout.
