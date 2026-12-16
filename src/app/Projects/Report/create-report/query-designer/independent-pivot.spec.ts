@@ -10,6 +10,8 @@ import {IndependentReportService,IndependentReportPreview} from './independent-r
 import {IndependentPivotComponent} from './independent-pivot.component';
 import {PivotDefinition,PivotResult,pivotField,verifiedPivotResult} from './independent-pivot';
 
+import {readPivotBaseline} from './pivot-persistence';
+import type {IndependentLayoutState} from './independent-layout';
 import {PivotFormula,freezeFormula} from './pivot-formula';
 
 const datasetGuid='e7fa7784-0255-4efa-b430-5291a3863190';
@@ -158,5 +160,76 @@ describe('RPT-37f calculated pivot measures',()=>{
   expect(el.querySelector('.formula-editor [role="alert"]')).toBeNull();
   expect(el.querySelector<HTMLButtonElement>('.pivot-generate')?.disabled).toBeFalse();
   fixture.destroy();
+ });
+});
+
+describe('RPT-37h pivot persistence',()=>{
+ const secondGuid='e7fa7784-0255-4efa-b430-5291a3863191';
+ const revision='8cdb21e1-138f-484d-b889-033c71df5311',nextRevision='8cdb21e1-138f-484d-b889-033c71df5312';
+ const two={...preview,datasets:[...preview.datasets,{...preview.datasets[0],datasetGuid:secondGuid,label:'مجموعه دوم'}]};
+ const measureGuid='e7fa7784-0255-4efa-b430-5291a3863192';
+ const pivot:PivotDefinition={contractVersion:2,datasetGuid,rowDimensions:[pivotField(columns[0]),pivotField(columns[1])],
+  columnDimensions:[pivotField(columns[2])],measures:[{measureGuid,label:'تعداد',operation:'countRows',value:null},
+  {measureGuid:'e7fa7784-0255-4efa-b430-5291a3863193',label:'نسبت',operation:'formula',value:null,
+   formula:{kind:'multiply',left:{kind:'measure',measureGuid},right:{kind:'constant',constant:'2'}}}],rowSubtotals:true,columnSubtotals:false};
+ const other={...pivot,datasetGuid:secondGuid};
+ const state=(rev:string,pivots:PivotDefinition[]):IndependentLayoutState=>({reportGuid,revisionGuid:rev,document:{contractVersion:1,tables:[],pivots}});
+ function setup(){
+  const api=jasmine.createSpyObj<IndependentReportService>('api',['layoutOpen','pivotSave','advancedPivotPreview']);
+  api.layoutOpen.and.returnValue(of(state(revision,[pivot,other])));
+  const c=new IndependentPivotComponent(api);c.preview=two;c.inputs=inputs;c.persistenceEnabled=true;c.toggle();c.reloadSaved();
+  return {api,c};
+ }
+ it('restores formula and axis order; saves only the current dataset using observed revision',()=>{
+  const {api,c}=setup();
+  expect(c.rows).toEqual([1,2]);expect(c.rowSubtotals).toBeTrue();
+  expect(c.measures[1].formula).toEqual(pivot.measures[1].formula);
+  expect(c.dirty).toBeFalse();
+  c.moveAxis('row',1,-1);expect(c.dirty).toBeTrue();
+  c.chooseDataset(secondGuid);expect(c.datasetGuid).toBe(datasetGuid);
+  api.pivotSave.and.callFake((_id,_rev,pivots)=>of(state(nextRevision,pivots)));
+  c.savePivot();
+  const args=api.pivotSave.calls.mostRecent().args;
+  expect(args[0]).toBe(reportGuid);expect(args[1]).toBe(revision);expect(args[3]).toEqual(inputs);
+  expect(args[2][0].rowDimensions.map(f=>f.ordinal)).toEqual([2,1]);
+  expect(args[2][1]).toEqual(other);expect(c.baseline?.revisionGuid).toBe(nextRevision);
+  expect(c.dirty).toBeFalse();c.chooseDataset(secondGuid);expect(c.datasetGuid).toBe(secondGuid);
+  c.ngOnDestroy();
+ });
+ it('keeps draft after uncertain save and never automatically retries',()=>{
+  const {api,c}=setup();c.updateLabel(c.measures[0],'جدید');
+  const pending=new Subject<IndependentLayoutState>();api.pivotSave.and.returnValue(pending);
+  c.savePivot();expect(c.storageBusy).toBeTrue();pending.error(new Error('network'));
+  expect(c.uncertain).toBeTrue();expect(c.measures[0].label).toBe('جدید');
+  c.savePivot();expect(api.pivotSave).toHaveBeenCalledTimes(1);
+  c.reloadSaved();expect(c.uncertain).toBeFalse();expect(c.measures[0].label).toBe('تعداد');c.ngOnDestroy();
+ });
+ it('deletes only an explicitly confirmed dataset definition and restores empty editor',()=>{
+  const {api,c}=setup();api.pivotSave.and.callFake((_id,_rev,pivots)=>of(state(nextRevision,pivots)));
+  c.deletePivot();expect(api.pivotSave).not.toHaveBeenCalled();
+  c.confirmDelete=true;c.deletePivot();
+  expect(api.pivotSave).toHaveBeenCalledOnceWith(reportGuid,revision,[other],inputs);
+  expect(c.measures).toEqual([]);expect(c.savedPivot).toBeUndefined();c.ngOnDestroy();
+ });
+ it('normalizes omitted false subtotal flags and rejects unknown or duplicate saved datasets',()=>{
+  const raw={...pivot};delete (raw as Partial<PivotDefinition>).columnSubtotals;
+  expect(readPivotBaseline(two,state(revision,[raw])).pivots[0]).toEqual(pivot);
+  expect(()=>readPivotBaseline(two,state(revision,[pivot,pivot]))).toThrow();
+  expect(()=>readPivotBaseline(two,state(revision,[{...pivot,datasetGuid:reportGuid}]))).toThrow();
+ });
+ it('posts the explicit revision and detached definitions to the save endpoint',()=>{
+  TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:'http://localhost:1006/'}]});
+  const api=TestBed.inject(IndependentReportService),http=TestBed.inject(HttpTestingController);
+  api.pivotSave(reportGuid,null,[pivot],inputs).subscribe();
+  const req=http.expectOne('http://localhost:1006/Report/Report/Designer/IndependentReports/Pivot/Save');
+  expect(req.request.method).toBe('POST');expect(req.request.body).toEqual({reportGuid,expectedRevisionGuid:null,pivots:[pivot],inputs});
+  req.flush(state(revision,[pivot]));http.verify();
+ });
+ it('discards a late storage response on report/input change',()=>{
+  const {api,c}=setup();const pending=new Subject<IndependentLayoutState>();
+  api.layoutOpen.and.returnValue(pending);c.reloadSaved();
+  c.ngOnChanges({inputs:new SimpleChange(inputs,[],false)});
+  pending.next(state(nextRevision,[pivot]));
+  expect(c.baseline).toBeNull();expect(c.storageBusy).toBeFalse();expect(c.open).toBeFalse();c.ngOnDestroy();
  });
 });

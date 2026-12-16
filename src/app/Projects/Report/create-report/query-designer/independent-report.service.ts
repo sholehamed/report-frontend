@@ -103,6 +103,9 @@ export class IndependentReportService {
  printPdfPreview(reportGuid:string,expectedRevisionGuid:string|null,settings:IndependentPrintSettings|null,inputs:ParameterInput[]){
   return this.http.post<PrintPdfPreview>(this.url+'/Print/PdfPreview',{reportGuid,expectedRevisionGuid,settings,inputs});
  }
+ pivotSave(reportGuid:string,expectedRevisionGuid:string|null,pivots:PivotDefinition[],inputs:ParameterInput[]){
+  return this.http.post<IndependentLayoutState>(this.url+'/Pivot/Save',{reportGuid,expectedRevisionGuid,pivots:structuredClone(pivots),inputs:structuredClone(inputs)});
+ }
  advancedPivotPreview(reportGuid:string,definition:PivotDefinition,inputs:ParameterInput[]){
   return this.http.post<PivotResult>(this.url+'/Pivot/AdvancedPreview',{reportGuid,definition:structuredClone(definition),inputs:structuredClone(inputs)});
  }
