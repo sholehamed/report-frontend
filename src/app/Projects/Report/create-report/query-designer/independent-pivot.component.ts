@@ -55,7 +55,7 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
  addAxis(a:Axis,ordinal:unknown){const list=this.axis(a);if(this.editLocked||list.length>=4||!this.axisOptions.some(c=>c.ordinal===ordinal))return;this.invalidate();list.push(ordinal as number);}
  removeAxis(a:Axis,i:number){const list=this.axis(a);if(this.editLocked||i<0||i>=list.length)return;this.invalidate();list.splice(i,1);}
  moveAxis(a:Axis,i:number,delta:number){const list=this.axis(a),j=i+delta;if(this.editLocked||i<0||i>=list.length||j<0||j>=list.length)return;this.invalidate();[list[i],list[j]]=[list[j],list[i]];}
- setSubtotal(a:Axis,value:boolean){if(this.disabled)return;this.invalidate();if(a==='row')this.rowSubtotals=value;else this.columnSubtotals=value;}
+ setSubtotal(a:Axis,value:boolean){if(this.editLocked)return;this.invalidate();if(a==='row')this.rowSubtotals=value;else this.columnSubtotals=value;}
  addMeasure(){if(this.editLocked||!this.dataset||this.measures.length>=8)return;this.invalidate();this.measures.push({measureGuid:newGuid(),label:'تعداد ردیف',operation:'countRows',value:null});}
  updateLabel(m:PivotMeasure,value:string){if(this.editLocked||!this.measures.includes(m))return;this.invalidate();m.label=value;}
  setOperation(m:PivotMeasure,op:PivotOperation){if(this.editLocked||!this.measures.includes(m)||m.operation===op||!this.operations.some(o=>o.value===op))return;this.invalidate();m.operation=op;m.value=null;if(op==='formula')m.formula=newFormula('measure');else delete m.formula;}
