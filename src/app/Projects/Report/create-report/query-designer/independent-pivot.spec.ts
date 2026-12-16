@@ -175,7 +175,7 @@ describe('RPT-37h pivot persistence',()=>{
  const other={...pivot,datasetGuid:secondGuid};
  const state=(rev:string,pivots:PivotDefinition[]):IndependentLayoutState=>({reportGuid,revisionGuid:rev,document:{contractVersion:1,tables:[],pivots}});
  function setup(){
-  const api=jasmine.createSpyObj<IndependentReportService>('api',['layoutOpen','pivotSave','advancedPivotPreview','savedPivotPreview']);
+  const api=jasmine.createSpyObj<IndependentReportService>('api',['layoutOpen','pivotSave','advancedPivotPreview','savedPivotPreview','pivotDownload']);
   api.layoutOpen.and.returnValue(of(state(revision,[pivot,other])));
   const c=new IndependentPivotComponent(api);c.preview=two;c.inputs=inputs;c.persistenceEnabled=true;c.toggle();c.reloadSaved();
   return {api,c};
@@ -283,4 +283,62 @@ describe('RPT-37h pivot persistence',()=>{
   expect(el.querySelector('.pivot-matrix tfoot')?.textContent).toContain('208');
   fixture.destroy();http.verify();
  });
+ it('enables download only for an explicitly enabled, clean, executed saved pivot and cancels stale files',()=>{
+  const {api,c}=setup();
+  const pending=new Subject<{blob:Blob;name:string}>();
+  api.pivotDownload.and.returnValue(pending);
+  api.savedPivotPreview.and.returnValue(of(savedResult()));
+  const click=spyOn(HTMLAnchorElement.prototype,'click');
+  c.executeSaved();expect(c.canDownload).toBeFalse();
+  c.download('pdf');expect(api.pivotDownload).not.toHaveBeenCalled();
+  c.exportEnabled=true;expect(c.canDownload).toBeTrue();
+  c.download('pdf');expect(c.downloadBusy).toBeTrue();
+  c.download('xlsx');expect(api.pivotDownload).toHaveBeenCalledOnceWith(reportGuid,revision,datasetGuid,'pdf',inputs);
+  c.updateLabel(c.measures[0],'جدید');
+  expect(c.downloadBusy).toBeFalse();expect(c.canDownload).toBeFalse();
+  pending.next({blob:new Blob(['%PDF-'],{type:'application/pdf'}),name:'pivot.pdf'});
+  expect(click).not.toHaveBeenCalled();
+  c.discardDraft();c.executeSaved();
+  const rejected=new Subject<{blob:Blob;name:string}>();api.pivotDownload.and.returnValue(rejected);
+  c.download('csv');rejected.error(new Error('stale'));
+  expect(c.downloadBusy).toBeFalse();expect(c.downloadError).toContain('نسخه');
+  expect(c.resultMode).toBe('saved');expect(api.advancedPivotPreview).not.toHaveBeenCalled();
+  c.ngOnDestroy();
+ });
+ it('downloads all three binary formats through actual Angular controls without sending rows or definitions',()=>{
+  TestBed.configureTestingModule({imports:[IndependentPivotComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:'http://localhost:1006/'}]});
+  const http=TestBed.inject(HttpTestingController),fixture=TestBed.createComponent(IndependentPivotComponent);
+  fixture.componentRef.setInput('preview',two);fixture.componentRef.setInput('inputs',inputs);
+  fixture.componentRef.setInput('persistenceEnabled',true);fixture.detectChanges();
+  const el=fixture.nativeElement as HTMLElement;
+  const click=(selector:string)=>{const b=el.querySelector<HTMLButtonElement>(selector)!;expect(b.disabled).toBeFalse();b.click();fixture.detectChanges();};
+  const names:string[]=[];
+  spyOn(HTMLAnchorElement.prototype,'click').and.callFake(function(this:HTMLAnchorElement){names.push(this.download);});
+  click('.pivot-toggle');click('.pivot-reload');
+  const baseUrl='http://localhost:1006/Report/Report/Designer/IndependentReports';
+  const exportUrl='http://localhost:1006/Report/IndependentPivotExports/Download';
+  http.expectOne(baseUrl+'/Layout/Open').flush(state(revision,[pivot,other]));fixture.detectChanges();
+  expect(el.querySelector('.pivot-download')).toBeNull();
+  fixture.componentRef.setInput('exportEnabled',true);fixture.detectChanges();
+  expect(el.querySelector<HTMLButtonElement>('.pivot-download-csv')?.disabled).toBeTrue();
+  click('.pivot-execute-saved');http.expectOne(baseUrl+'/Pivot/SavedPreview').flush(savedResult());fixture.detectChanges();
+  for(const [format,mime] of [['csv','text/csv'],['xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],['pdf','application/pdf']]){
+   click('.pivot-download-'+format);
+   const request=http.expectOne(exportUrl);
+   expect(request.request.method).toBe('POST');expect(request.request.responseType).toBe('blob');
+   expect(request.request.body).toEqual({reportGuid,expectedRevisionGuid:revision,datasetGuid,format,inputs});
+   expect(el.querySelector<HTMLButtonElement>('.pivot-download-csv')?.disabled).toBeTrue();
+   request.flush(new Blob(['fixture'],{type:mime}));fixture.detectChanges();
+   expect(fixture.componentInstance.downloadNotice).toBeTruthy();
+  }
+  expect(names).toEqual(['csv','xlsx','pdf'].map(f=>'pivot-'+reportGuid.replace(/-/g,'')+'.'+f));
+  click('.pivot-download-pdf');http.expectOne(exportUrl).flush(new Blob(['bad'],{type:'text/html'}));fixture.detectChanges();
+  expect(el.querySelector('.pivot-download [role="alert"]')?.textContent).toContain('ناموفق');
+  expect(names.length).toBe(3);
+  click('.pivot-download-csv');const late=http.expectOne(exportUrl);
+  fixture.componentRef.setInput('inputs',[]);fixture.detectChanges();
+  expect(late.cancelled).toBeTrue();expect(names.length).toBe(3);
+  fixture.destroy();http.verify();
+ });
+
 });
