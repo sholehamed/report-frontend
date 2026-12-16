@@ -9,6 +9,11 @@ export interface PivotDefinition{contractVersion:2;datasetGuid:string;rowDimensi
 export type PivotKey=(string|null)[];
 export interface PivotRow{key:PivotKey;cells:(string|null)[][];totals:(string|null)[]}
 export interface PivotResult{datasetGuid:string;sourceRows:number;measures:PivotMeasure[];columns:PivotKey[];rows:PivotRow[];columnTotals:(string|null)[][];grandTotals:(string|null)[]}
+export interface SavedPivotPreview{reportGuid:string;revisionGuid:string;result:PivotResult}
+export function verifiedSavedPivot(v:SavedPivotPreview,reportGuid:string,revisionGuid:string,d:PivotDefinition):PivotResult{
+ if(!v||v.reportGuid!==reportGuid||v.revisionGuid!==revisionGuid)throw new Error('نسخه پاسخ جدول متقاطع معتبر نیست.');
+ return verifiedPivotResult(v.result,d);
+}
 export const pivotOperations:{value:PivotOperation;label:string}[]=[
  {value:'countRows',label:'تعداد ردیف'},{value:'count',label:'تعداد مقادیر'},{value:'sum',label:'مجموع'},
  {value:'avg',label:'میانگین'},{value:'min',label:'کمینه'},{value:'max',label:'بیشینه'},{value:'formula',label:'فرمول ترکیبی'}];
