@@ -28,6 +28,7 @@ const types=['number','text','boolean'];
 const sameField=(a:TableLayoutField,b:TableLayoutField)=>!!a&&!!b&&a.ordinal===b.ordinal&&a.sqlType===b.sqlType&&a.maxLength===b.maxLength&&a.precision===b.precision&&a.scale===b.scale&&a.nullable===b.nullable;
 const label=(v:unknown)=>typeof v==='string'&&!!v.trim()&&v.length<=4096;
 const operations=['count','sum','avg','min','max'];
+const functionKinds=new Set<string>(['add','subtract','multiply','divide','lt','lte','gt','gte','equal','notEqual','and','or','not','if','coalesce','upper','lower','trim','length','concat','contains','replace','substring','toText','formatNumber','formatPercent']);
 
 export function verifiedExpressionCatalog(value:ExpressionCatalog,reportGuid:string,datasetGuid:string,scope:ExpressionScope,fields:TableLayoutField[]):ExpressionCatalog{
  if(!value||value.reportGuid!==reportGuid||value.datasetGuid!==datasetGuid||value.scope!==scope||
@@ -46,7 +47,7 @@ export function verifiedExpressionCatalog(value:ExpressionCatalog,reportGuid:str
   ids.add(p.parameterId);
  }
  for(const f of value.functions){
-  if(!f||!label(f.kind)||f.kind==='reference'||f.kind==='literal'||kinds.has(f.kind)||!Array.isArray(f.operands)||
+  if(!f||!functionKinds.has(f.kind)||kinds.has(f.kind)||!Array.isArray(f.operands)||
    f.operands.length<1||f.operands.length>3||![...types,'T'].includes(f.resultType)||f.operands.some(t=>![...types,'T'].includes(t)))throw invalid();
   kinds.add(f.kind);
  }
@@ -93,4 +94,54 @@ export function verifiedExpressionPreview(value:ExpressionPreview,reportGuid:str
 export function verifiedSavedExpression(value:SavedExpressionPreview,reportGuid:string,revisionGuid:string,program:ExpressionProgram):ExpressionPreview{
  if(!value||value.reportGuid!==reportGuid||value.revisionGuid!==revisionGuid)throw invalid();
  return verifiedExpressionPreview(value.result,reportGuid,program);
+}
+
+
+// The server may trim labels and return cells in dependency order. Compare semantic
+// fields independently of order and optional null serialization, without evaluating.
+function canonicalNode(node:LayoutExpression,depth=1,budget={count:0}):unknown{
+ if(!node||depth>12||++budget.count>512)throw invalid();
+ if(node.kind==='reference'){
+  if(!expressionGuid(node.referenceGuid)||node.literalType!=null||node.literal!=null||node.left!=null||node.right!=null||node.else!=null)throw invalid();
+  return {kind:node.kind,referenceGuid:node.referenceGuid};
+ }
+ if(node.kind==='literal'){
+  if(!node.literalType||!types.includes(node.literalType)||node.referenceGuid!=null||node.left!=null||node.right!=null||node.else!=null||
+   !(node.literal==null||typeof node.literal==='string'&&node.literal.length<=4096))throw invalid();
+  return {kind:node.kind,literalType:node.literalType,literal:node.literal??null};
+ }
+ if(!functionKinds.has(node.kind)||node.referenceGuid!=null||node.literalType!=null||node.literal!=null)throw invalid();
+ const arity=['not','upper','lower','trim','length','toText'].includes(node.kind)?1:['if','replace','substring'].includes(node.kind)?3:2;
+ if(!node.left||(arity===1?node.right!=null:!node.right)||(arity===3?!node.else:node.else!=null))throw invalid();
+ return {kind:node.kind,left:canonicalNode(node.left,depth+1,budget),
+  ...(arity>=2?{right:canonicalNode(node.right!,depth+1,budget)}:{}),
+  ...(arity===3?{else:canonicalNode(node.else!,depth+1,budget)}:{})};
+}
+function bindingKey(b:ExpressionBinding){
+ if(!b||!expressionGuid(b.symbolGuid)||!['field','parameter','aggregate'].includes(b.sourceKind))throw invalid();
+ const f=b.field;
+ return JSON.stringify({symbolGuid:b.symbolGuid,sourceKind:b.sourceKind,
+  field:f?{ordinal:f.ordinal,sqlType:f.sqlType,maxLength:f.maxLength,precision:f.precision,scale:f.scale,nullable:f.nullable}:null,
+  parameterId:b.parameterId??null,operation:b.operation??null});
+}
+export function verifiedExpressionValidation(value:ExpressionValidation,reportGuid:string,requested:ExpressionProgram):ExpressionValidation{
+ const p=value?.program;
+ if(!p||value.reportGuid!==reportGuid||p.contractVersion!==1||p.datasetGuid!==requested.datasetGuid||p.scope!==requested.scope||
+  !Array.isArray(p.bindings)||p.bindings.length!==requested.bindings.length||p.bindings.length>256||
+  !Array.isArray(p.definitions)||p.definitions.length!==requested.definitions.length||p.definitions.length<1||p.definitions.length>64||
+  value.requiresComplete!==requested.bindings.some(b=>b.sourceKind==='aggregate'))throw invalid();
+ verifySymbols(value.symbols,requested);
+ const expectedBindings=new Set(requested.bindings.map(bindingKey));
+ for(const b of p.bindings)if(!expectedBindings.delete(bindingKey(b)))throw invalid();
+ if(expectedBindings.size)throw invalid();
+ const expected=new Map(requested.definitions.map(d=>[d.cellGuid,d]));
+ const actualBudget={count:0},expectedBudget={count:0};
+ for(const d of p.definitions){
+  const original=expected.get(d?.cellGuid);
+  if(!original||!expressionGuid(d.cellGuid)||!types.includes(d.valueType)||d.valueType!==original.valueType||
+   d.label!==original.label.trim()||JSON.stringify(canonicalNode(d.expression,1,actualBudget))!==JSON.stringify(canonicalNode(original.expression,1,expectedBudget)))throw invalid();
+  expected.delete(d.cellGuid);
+ }
+ if(expected.size)throw invalid();
+ return structuredClone(value);
 }
