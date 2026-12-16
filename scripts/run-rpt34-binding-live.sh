@@ -10,6 +10,8 @@ export REPORT_BINDING_BROWSER_READY_FILE="$work/ready.json"
 export REPORT_BINDING_BROWSER_DONE_FILE="$work/done"
 export REPORT_BINDING_BROWSER_EXTENDED=true
 export REPORT_BINDING_BROWSER_LAYOUTS=true
+export REPORT_BINDING_BROWSER_PIVOT=true
+unset REPORT_BINDING_BROWSER_EXPORT_LOAD
 export REPORT_BINDING_BROWSER_PRINT=true
 export REPORT_BINDING_BROWSER_EXPORTS=true
 : "${REPORT_TEST_PDFUNITE:?Provision native pdfunite before live acceptance}"
@@ -96,6 +98,11 @@ if(!exportsFixture||!['reportGuid','revisionGuid','cancelledId'].every(k=>guid(e
  !['token','otherToken','expiredToken'].every(k=>jwt(exportsFixture[k]))||
  new Set([exportsFixture.token,exportsFixture.otherToken,exportsFixture.expiredToken]).size!==3)
  throw new Error('Invalid isolated export browser fixture metadata');
+const pivot=data.pivot;
+if(!pivot||!['reportGuid','initialRevisionGuid','datasetGuid','sharedParameterId'].every(k=>guid(pivot[k]))||
+ [layout.reportGuid,exportsFixture.reportGuid,independent.cascadeReportGuid,independent.mixedReportGuid].includes(pivot.reportGuid)||
+ pivot.completeRowCount!==104||pivot.completeSum!=='1283.36'||pivot.decimalValue!=='12.34'||pivot.emptyShared!=='13')
+ throw new Error('Invalid isolated pivot browser fixture metadata');
 fs.writeFileSync(process.argv[3],'export const bindingFixture='+JSON.stringify(data)+';\n');
 NODE
 npx ng test --configuration=binding-live --watch=false --browsers=ChromeHeadless

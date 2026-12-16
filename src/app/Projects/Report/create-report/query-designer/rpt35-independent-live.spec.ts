@@ -21,6 +21,7 @@ import {IndependentExportHistoryComponent} from './independent-export-history.co
 import type {JobFormat} from './independent-export-job.service';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 import {updateFooterCell,setFooterScope} from './report-table-footer';
+import {IndependentPivotComponent} from './independent-pivot.component';
 import {bindingFixture as data} from './rpt34-binding-live-fixture';
 
 interface Values{region:string;area:string;child:string}
@@ -35,6 +36,8 @@ interface LayoutFixture{
  decimalValue:string;completeSum:string;visibleSum:string;alternateRight:string;emptyShared:string;
 }
 interface ExportFixture{reportGuid:string;revisionGuid:string;token:string;otherToken:string;expiredToken:string;cancelledId:string}
+interface PivotFixture{reportGuid:string;initialRevisionGuid:string;datasetGuid:string;sharedParameterId:string;emptyShared:string;completeRowCount:number;completeSum:string;decimalValue:string}
+const pivotFixture=data.pivot as PivotFixture;
 const exportsFixture=data.exports as ExportFixture;
 const layout=data.layout as LayoutFixture;
 const independent=data.independent as IndependentFixture;
@@ -43,10 +46,12 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
  async function setup(){
   if(!independent||!/^http:\/\/127\.0\.0\.1:\d+$/.test(data.baseUrl))throw new Error('Missing isolated independent fixture');
   let role='101',exportToken=exportsFixture?.token??'';
-  const requests:{route:string;status?:number}[]=[];
+  const requests:{route:string;status?:number;body?:unknown}[]=[];
   const auth:HttpInterceptorFn=(req,next)=>{
    if(!req.url.startsWith(data.baseUrl+'/'))throw new Error('Unexpected non-fixture HTTP request');
-   const entry:{route:string;status?:number}={route:req.url.slice(data.baseUrl.length)};requests.push(entry);
+   const entry:{route:string;status?:number;body?:unknown}={route:req.url.slice(data.baseUrl.length)};
+   if(entry.route.includes('/IndependentReports/Pivot/'))entry.body=clone(req.body);
+   requests.push(entry);
    const token=req.url.startsWith(data.baseUrl+'/Report/IndependentExportJobs')?exportToken:'report-local-demo:demo-admin';
    return next(req.clone({setHeaders:{Authorization:'Bearer '+token,UserRole:role}})).pipe(
     catchError((e:HttpErrorResponse)=>{entry.status=e.status;return throwError(()=>e);}));
@@ -576,6 +581,123 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(requests.filter(r=>r.route.endsWith('/Download')).length).toBe(3);
    expect(requests.some(r=>r.route==='/Report/IndependentExportJobs/'+csv)).toBeTrue();
   }finally{fixture.destroy();}
+ },240000);
+
+ it('RPT-37L authors, saves, reloads and executes real revision-pinned pivot formulas through Angular and SQL',async()=>{
+  if(!pivotFixture?.reportGuid)throw new Error('Missing required isolated pivot fixture');
+  const {fixture,workspace:w,host,requests,setRole,settled,click,requireEditor,openSaved}=await setup();
+  const api=TestBed.inject(IndependentReportService);
+  const component=()=>fixture.debugElement.query(By.directive(IndependentPivotComponent))?.componentInstance as IndependentPivotComponent|undefined;
+  const pivot=()=>{const c=component();if(!c)throw new Error('Missing pivot component');return c;};
+  async function idle(description:string){
+   console.log('[pivot acceptance] '+description);
+   const deadline=performance.now()+60000;
+   do{
+    fixture.detectChanges();const c=pivot();
+    if(!c.busy&&!c.storageBusy)return;
+    await new Promise<void>(resolve=>setTimeout(resolve,30));
+   }while(performance.now()<deadline);
+   throw new Error('Timed out: '+description);
+  }
+  function choose(label:string,value:string|number,index=0){
+   fixture.detectChanges();
+   const node=fixture.debugElement.query(By.directive(IndependentPivotComponent));
+   const controls=node.queryAll(By.directive(DropdownComponent)).map(n=>n.componentInstance as DropdownComponent).filter(d=>d.AriaLabel===label);
+   const d=controls[index];
+   if(!d||d.ReadOnly||!d.Options.some(o=>Object.is(o[d.DataIdName],value)))throw new Error('Missing pivot option '+label+' '+value);
+   d.valueChanged(value);fixture.detectChanges();
+  }
+  function addMeasure(label:string){
+   const b=Array.from(host.querySelectorAll<HTMLButtonElement>('.pivot-workspace button')).find(x=>x.textContent?.trim()==='افزودن مقدار');
+   if(!b||b.disabled)throw new Error('Missing add measure control');
+   b.click();fixture.detectChanges();
+   const inputs=host.querySelectorAll<HTMLInputElement>('.pivot-workspace .measure input');
+   const input=inputs[inputs.length-1];
+   if(!input)throw new Error('Missing measure label');
+   input.value=label;input.dispatchEvent(new Event('input',{bubbles:true}));fixture.detectChanges();
+   expect(pivot().measures[pivot().measures.length-1].label).toBe(label);
+  }
+  const route=(suffix:string)=>requests.filter(r=>r.route.endsWith('/IndependentReports/Pivot/'+suffix));
+  function assertMatrix(mode:'draft'|'saved',empty=false){
+   const c=pivot();expect(c.error).toBe('');expect(c.resultMode).toBe(mode);
+   expect(c.result?.sourceRows).toBe(empty?0:pivotFixture.completeRowCount);
+   const expected=empty?['0',null,null]:[String(pivotFixture.completeRowCount),pivotFixture.completeSum,pivotFixture.decimalValue];
+   expect(c.result?.grandTotals).toEqual(expected);
+   const totals=Array.from(host.querySelectorAll('.pivot-matrix tfoot td.total bdi')).map(n=>n.textContent?.trim());
+   expect(totals).toEqual(expected.map(v=>v??'NULL'));
+   expect(host.querySelector('.pivot-result-mode')?.textContent).toContain(mode==='saved'?'نتیجه اجرای طرح ذخیره‌شده':'نتیجه پیش‌نمایش طراحی');
+   if(empty)expect(host.querySelector('.pivot-workspace')?.textContent).toContain('داده‌ای یافت نشد.');
+  }
+  async function runtime(){
+   await openSaved(pivotFixture.reportGuid);click('.open-independent-preview');await settled('pivot runtime');
+   const e=requireEditor();
+   expect(e.independentPivotPreviewEnabled).toBeFalse();
+   Object.defineProperty(e,'independentPivotPreviewEnabled',{value:true});
+   click('.profile-preview');await settled('pivot source sample');
+   expect(e.independentResult?.datasets.find(d=>d.datasetGuid===pivotFixture.datasetGuid)?.rows.length).toBe(100);
+   click('.pivot-toggle');click('.pivot-reload');await idle('read saved pivot state');
+   expect(pivot().storageError).toBe('');
+   return e;
+  }
+  try{
+   let e=await runtime(),c=pivot();
+   expect(c.baseline?.revisionGuid).toBe(pivotFixture.initialRevisionGuid);expect(c.baseline?.pivots).toEqual([]);
+   choose('مجموعه داده جدول متقاطع',pivotFixture.datasetGuid);
+   const fields=c.dataset?.columns;if(!fields||fields.length<2)throw new Error('Missing verified pivot fields');
+   const first=fields[0].ordinal,last=fields[fields.length-1].ordinal;
+   choose('افزودن فیلد سطر',first);choose('افزودن فیلد ستون',last);
+   const subtotal=host.querySelector<HTMLInputElement>('.pivot-axes input[type=checkbox]');
+   if(!subtotal||subtotal.disabled)throw new Error('Missing subtotal toggle');
+   subtotal.click();fixture.detectChanges();expect(c.rowSubtotals).toBeTrue();
+   addMeasure('تعداد');addMeasure('جمع');
+   choose('نوع محاسبه','sum',1);choose('فیلد مقدار',last);
+   addMeasure('میانگین ترکیبی');choose('نوع محاسبه','formula',2);
+   choose('نوع جزء فرمول','divide');
+   choose('مقدار پایه فرمول',c.measures[1].measureGuid,0);
+   choose('مقدار پایه فرمول',c.measures[0].measureGuid,1);
+   expect(host.querySelector('.formula-expression')?.textContent).toContain('÷');
+   expect(c.canPreview).toBeTrue();expect(c.canExecuteSaved).toBeFalse();
+   click('.pivot-generate');await idle('draft SQL matrix');assertMatrix('draft');
+   click('.pivot-save');await idle('save actual pivot');
+   expect(c.storageError).toBe('');expect(c.dirty).toBeFalse();
+   const revision=c.baseline?.revisionGuid;
+   if(!revision||revision===pivotFixture.initialRevisionGuid)throw new Error('Missing advanced revision');
+   const saved=clone(c.baseline!.pivots);expect(saved.length).toBe(1);
+   expect(route('Save').slice(-1)[0]?.body).toEqual({reportGuid:pivotFixture.reportGuid,expectedRevisionGuid:pivotFixture.initialRevisionGuid,pivots:saved,inputs:e.pivotInputs});
+   click('.pivot-execute-saved');await idle('saved SQL matrix');assertMatrix('saved');
+   expect(route('SavedPreview').slice(-1)[0]?.body).toEqual({reportGuid:pivotFixture.reportGuid,expectedRevisionGuid:revision,datasetGuid:pivotFixture.datasetGuid,inputs:e.pivotInputs});
+   e.requestClose();fixture.detectChanges();w.closeSaved();fixture.detectChanges();expect(component()).toBeUndefined();
+   e=await runtime();c=pivot();
+   expect(c.baseline?.revisionGuid).toBe(revision);expect(c.baseline?.pivots).toEqual(saved);expect(c.rowSubtotals).toBeTrue();
+   expect(host.querySelector('.formula-expression')?.textContent).toContain('÷');
+   click('.pivot-execute-saved');await idle('reopened saved SQL matrix');assertMatrix('saved');
+   const draftCount=route('AdvancedPreview').length;
+   setRole('102');click('.pivot-execute-saved');await idle('wrong role saved execution');
+   expect(c.result).toBeNull();expect(c.error).toBeTruthy();expect(route('SavedPreview').slice(-1)[0]?.status).toBe(400);
+   setRole('101');click('.pivot-execute-saved');await idle('authorized recovery');assertMatrix('saved');
+   const remote=clone(saved);remote[0].measures[0].label='تعداد اصلاح شده';
+   const changed=await firstValueFrom(api.pivotSave(pivotFixture.reportGuid,revision,remote,e.pivotInputs));
+   if(!changed.revisionGuid||changed.revisionGuid===revision)throw new Error('Second client did not advance revision');
+   click('.pivot-execute-saved');await idle('stale saved revision denied');
+   expect(c.result).toBeNull();expect(c.error).toBeTruthy();expect(route('SavedPreview').slice(-1)[0]?.status).toBe(400);
+   expect(route('AdvancedPreview').length).toBe(draftCount);
+   click('.pivot-reload');await idle('reload current revision');expect(c.baseline?.revisionGuid).toBe(changed.revisionGuid);
+   expect(c.measures[0].label).toBe('تعداد اصلاح شده');
+   click('.pivot-execute-saved');await idle('current revision SQL matrix');assertMatrix('saved');
+   const shared=e.parameters.find(p=>p.id===pivotFixture.sharedParameterId);
+   if(!shared)throw new Error('Missing shared decimal parameter');
+   e.setRuntimeMode(shared,'value');e.setRuntime(shared,pivotFixture.emptyShared);fixture.detectChanges();
+   click('.profile-preview');await settled('empty filtered source sample');
+   click('.pivot-toggle');click('.pivot-reload');await idle('reload pivot with applied filter');
+   c=pivot();click('.pivot-execute-saved');await idle('empty saved SQL matrix');assertMatrix('saved',true);
+   expect(route('SavedPreview').slice(-1)[0]?.body).toEqual({reportGuid:pivotFixture.reportGuid,expectedRevisionGuid:changed.revisionGuid,datasetGuid:pivotFixture.datasetGuid,inputs:[{parameterId:pivotFixture.sharedParameterId,value:{mode:'value',values:[pivotFixture.emptyShared]}}]});
+   e.setRuntimeMode(shared,'omit');fixture.detectChanges();click('.profile-preview');await settled('restore default sample');
+   click('.pivot-toggle');click('.pivot-reload');await idle('reload before explicit deletion');c=pivot();
+   click('.pivot-delete');click('.pivot-delete-confirm');await idle('delete saved pivot');
+   expect(c.storageError).toBe('');expect(c.baseline?.pivots).toEqual([]);expect(c.canExecuteSaved).toBeFalse();
+   expect((await firstValueFrom(api.layoutOpen(pivotFixture.reportGuid,e.pivotInputs))).document?.pivots??[]).toEqual([]);
+   expect(route('AdvancedPreview').length).toBe(draftCount);
+  }finally{setRole('101');fixture.destroy();}
  },240000);
 
 });
