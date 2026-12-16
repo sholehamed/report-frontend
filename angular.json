@@ -140,6 +140,7 @@
                     },
                     "configurations": {
                         "binding-live": {
+              "karmaConfig": "karma.binding-live.conf.cjs",
                             "tsConfig": "tsconfig.binding-live.spec.json",
                             "include": ["src/app/Projects/Report/create-report/query-designer/rpt34-binding-live.spec.ts",
                 "src/app/Projects/Report/create-report/query-designer/rpt35-independent-live.spec.ts"],
