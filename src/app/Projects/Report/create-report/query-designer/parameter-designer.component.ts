@@ -10,6 +10,7 @@ import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 import {environment} from '../../../../../environments/environment';
 import {IndependentPivotComponent} from './independent-pivot.component';
+import {IndependentExpressionEditorComponent} from './independent-expression-editor.component';
 import {IndependentExportJobComponent} from './independent-export-job.component';
 import {IndependentExportHistoryComponent} from './independent-export-history.component';
 import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
@@ -34,7 +35,7 @@ function newId(){
  if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();
  return '00000000-0000-4000-8000-'+(Date.now().toString(16)+(++nextId).toString(16).padStart(4,'0')).slice(-12).padStart(12,'0');
 }
-@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent,IndependentExportJobComponent,IndependentExportHistoryComponent,IndependentPivotComponent],
+@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent,IndependentExportJobComponent,IndependentExportHistoryComponent,IndependentPivotComponent,IndependentExpressionEditorComponent],
  templateUrl:'./parameter-designer.component.html',styleUrl:'./parameter-designer.component.scss'})
 export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input({required:true}) designKind:ProfileDesignKind='query';
@@ -45,6 +46,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  independentResult:IndependentReportPreview|null=null;
  readonly independentExportJobsEnabled=environment.independentExportJobsEnabled;
  readonly independentPivotPreviewEnabled=environment.independentPivotPreviewEnabled;
+ readonly independentExpressionEditorEnabled=environment.independentExpressionEditorEnabled;
  readonly independentPivotExportEnabled=environment.independentPivotExportEnabled;
  pivotInputs:ParameterInput[]=[];
  exportJobInputs:ParameterInput[]=[];
