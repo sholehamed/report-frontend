@@ -8,6 +8,8 @@ import {SemanticSourceService,SemanticItem,SemanticSourceField} from './semantic
 import jalaliMoment from 'moment-jalaali';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
+import {environment} from '../../../../../environments/environment';
+import {IndependentExportJobComponent} from './independent-export-job.component';
 import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
 import {IndependentRenderedTableComponent} from './independent-rendered-table.component';
 import {IndependentLayoutPreview,freezeLayoutPreview,validIndependentPreview} from './independent-layout-preview';
@@ -30,7 +32,7 @@ function newId(){
  if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();
  return '00000000-0000-4000-8000-'+(Date.now().toString(16)+(++nextId).toString(16).padStart(4,'0')).slice(-12).padStart(12,'0');
 }
-@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent],
+@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent,IndependentExportJobComponent],
  templateUrl:'./parameter-designer.component.html',styleUrl:'./parameter-designer.component.scss'})
 export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input({required:true}) designKind:ProfileDesignKind='query';
@@ -39,6 +41,8 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input() independentDraft:IndependentDraft|null=null;
  @Input() independentDefinition:IndependentSavedDefinition|null=null;
  independentResult:IndependentReportPreview|null=null;
+ readonly independentExportJobsEnabled=environment.independentExportJobsEnabled;
+ exportJobInputs:ParameterInput[]=[];
  renderedLayout:IndependentLayoutPreview|null=null;
  get independentMode(){return !!(this.independentDraft||this.independentDefinition);}
  @Input() independentLookupsEnabled=false;
@@ -792,9 +796,10 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
   if(!definition||!this.canPreviewLayout)return;
   this.independentResult=null;this.renderedLayout=null;
   const epoch=this.lookupEpoch;
-  this.run(this.independentApi.layoutPreview(definition.guid,this.sampleInputs()),d=>{
+  const appliedInputs=clone(this.sampleInputs());
+  this.run(this.independentApi.layoutPreview(definition.guid,appliedInputs),d=>{
    if(epoch!==this.lookupEpoch||this.independentDefinition!==definition||!this.independentTableLayoutsEnabled)return;
-   try{const result=freezeLayoutPreview(definition,d);this.renderedLayout=result;this.independentResult=result.preview;}
+   try{const result=freezeLayoutPreview(definition,d);this.exportJobInputs=appliedInputs;this.renderedLayout=result;this.independentResult=result.preview;}
    catch{this.error='ساختار پیش‌نمایش طرح گزارش معتبر نیست.';}
   },'اجرای طرح ذخیره‌شده ناموفق بود؛ نسخه، مقادیر، دسترسی‌ها و قابلیت محاسبات را بررسی کنید.');
  }
