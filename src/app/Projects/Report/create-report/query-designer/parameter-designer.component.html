@@ -267,6 +267,9 @@
      @if(validated){<small class="notice">متادیتا تأیید شد.</small>}
     </div>
     }
+    @if(independentExportJobsEnabled&&independentTableLayoutsEnabled&&independentDefinition&&!layoutSessionOpen){
+     <app-independent-export-history [reportGuid]="independentDefinition.guid"/>
+    }
     @if(independentResult;as sample){
      @if(layoutSessionOpen&&independentTableLayoutsEnabled){
       <app-independent-layout-workspace [preview]="sample" [inputs]="layoutInputs" (close)="closeLayout()"/>
