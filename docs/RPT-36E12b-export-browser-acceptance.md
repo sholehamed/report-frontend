@@ -1,0 +1,11 @@
+# RPT-36E.12b — real Angular export acceptance
+
+Backend #160 passed all three workflows at head 83e1133bbb113518b7583fe11c47768696ce414c (baseline 49694971552, native PDF 49694971545, paired HTTP 49694971697) and merged b9b8247f7f91d1579c7918976a63ebe122229207. Pin that exact merge in frontend live CI.
+
+- Provision explicit native Poppler executable paths and the existing offline Chromium/font bundle. Runner requires the additional isolated export handshake, validates report IDs and ephemeral JWT shape, restores its original test source on exit, and does not print tokens.
+- Existing report browser journey retains its fixture demo authorization; export routes use independently validated signed JWTs. Test-only worker start is restricted to the known fixture owner. No production config/identity change.
+- Real Angular parameter workspace verifies default-off behavior and enables the flag only on the test instance. Render actual PrimeNG buttons, cancel a queued Excel, enqueue CSV, close/reopen the saved report, recover from history without re-executing the preview, poll until the hosted worker finishes, then download. Execute XLSX and native PDF in the same journey.
+- Browser verifies actual authenticated response Blob MIME, signature and safe filename at the object-URL/anchor download handoff; anchor click is intercepted to avoid writing to a CI download directory. Backend paired tests independently inspect ZIP parts and earlier tests compare complete exported row contents. Test owner isolation, expired JWT denial and authorized history recovery. Existing acceptance specs still run.
+- This is headless Chrome Angular DOM/HTTP/SQL/hosted-worker acceptance, not full production login/routing or a disk download test. Real company Identity, large-file/load testing and offline installation acceptance remain pending. No legacy export change, no production feature activation.
+
+- First combined browser run 49696575707 compiled and executed two specs successfully but Karma disconnected after 30 seconds without browser messages; the backend then received the failure handshake. Use binding-live-only 120-second inactivity/capture budgets, deterministic Jasmine order and safe milestone logging. Existing per-spec deadlines and backend handshake bounds remain unchanged; no skipped assertions or retry-based green result.

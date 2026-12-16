@@ -1,7 +1,7 @@
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
 import {By} from '@angular/platform-browser';
-import {provideHttpClient,withInterceptors,HttpInterceptorFn,HttpErrorResponse} from '@angular/common/http';
+import {provideHttpClient,withInterceptors,HttpInterceptorFn,HttpErrorResponse,HttpClient} from '@angular/common/http';
 import {provideNoopAnimations} from '@angular/platform-browser/animations';
 import {DateAdapter,MAT_DATE_FORMATS} from '@angular/material/core';
 import {catchError,throwError,firstValueFrom} from 'rxjs';
@@ -16,6 +16,9 @@ import type {ParameterDefinition} from './parameter-profile.service';
 import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
 import {IndependentPrintWorkspaceComponent} from './independent-print-workspace.component';
 import {fontKey} from './independent-print-settings';
+import {IndependentExportJobComponent} from './independent-export-job.component';
+import {IndependentExportHistoryComponent} from './independent-export-history.component';
+import type {JobFormat} from './independent-export-job.service';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 import {updateFooterCell,setFooterScope} from './report-table-footer';
 import {bindingFixture as data} from './rpt34-binding-live-fixture';
@@ -31,18 +34,21 @@ interface LayoutFixture{
  sharedParameterId:string;rightParameterId:string;sampleLimit:number;completeRowCount:number;
  decimalValue:string;completeSum:string;visibleSum:string;alternateRight:string;emptyShared:string;
 }
+interface ExportFixture{reportGuid:string;revisionGuid:string;token:string;otherToken:string;expiredToken:string;cancelledId:string}
+const exportsFixture=data.exports as ExportFixture;
 const layout=data.layout as LayoutFixture;
 const independent=data.independent as IndependentFixture;
 const clone=<T>(v:T):T=>JSON.parse(JSON.stringify(v));
 describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
  async function setup(){
   if(!independent||!/^http:\/\/127\.0\.0\.1:\d+$/.test(data.baseUrl))throw new Error('Missing isolated independent fixture');
-  let role='101';
+  let role='101',exportToken=exportsFixture?.token??'';
   const requests:{route:string;status?:number}[]=[];
   const auth:HttpInterceptorFn=(req,next)=>{
    if(!req.url.startsWith(data.baseUrl+'/'))throw new Error('Unexpected non-fixture HTTP request');
    const entry:{route:string;status?:number}={route:req.url.slice(data.baseUrl.length)};requests.push(entry);
-   return next(req.clone({setHeaders:{Authorization:'Bearer report-local-demo:demo-admin',UserRole:role}})).pipe(
+   const token=req.url.startsWith(data.baseUrl+'/Report/IndependentExportJobs')?exportToken:'report-local-demo:demo-admin';
+   return next(req.clone({setHeaders:{Authorization:'Bearer '+token,UserRole:role}})).pipe(
     catchError((e:HttpErrorResponse)=>{entry.status=e.status;return throwError(()=>e);}));
   };
   TestBed.configureTestingModule({imports:[IndependentDraftWorkspaceComponent],providers:[
@@ -64,6 +70,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
   fixture.detectChanges();
   function editor(){return fixture.debugElement.query(By.directive(ParameterDesignerComponent))?.componentInstance as ParameterDesignerComponent|undefined;}
   async function settled(description:string,allowError=false){
+   console.log('[live acceptance] '+description);
    const deadline=performance.now()+60000;
    do{
     fixture.detectChanges();const e=editor();
@@ -117,7 +124,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(host.querySelector('.independent-preview-results')?.textContent).not.toMatch(/LabRows|LabLookupOptions|LabFkChild|LabFkParent/);
   }
   function assertIsolatedRoutes(){expect(requests.some(r=>r.route.includes('/ParameterProfiles'))).toBeFalse();}
-  return {fixture,workspace,host,requests,setRole:(value:string)=>{role=value;},settled,click,requireEditor,openSaved,select,assertPreview,assertIsolatedRoutes};
+  return {fixture,workspace,host,requests,setRole:(value:string)=>{role=value;},setExportToken:(value:string)=>{exportToken=value;},settled,click,requireEditor,openSaved,select,assertPreview,assertIsolatedRoutes};
  }
  it('requires the complete independent fixture instead of silently skipping the new journeys',()=>{
   expect(independent?.cascadeDesignGuid).toBe(data.designGuid);
@@ -445,4 +452,130 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    assertIsolatedRoutes();
   }finally{fixture.destroy();}
  },300000);
+ it('RPT-36E.12b renders the real export UI, cancels, resumes, polls and downloads all formats',async()=>{
+  if(!exportsFixture?.reportGuid||!exportsFixture.token)throw new Error('Missing required authenticated export fixture');
+  const {fixture,workspace:w,host,requests,setExportToken,settled,click,requireEditor,openSaved}=await setup();
+  const admission=()=>fixture.debugElement.query(By.directive(IndependentExportJobComponent))?.componentInstance as IndependentExportJobComponent|undefined;
+  const history=()=>fixture.debugElement.query(By.directive(IndependentExportHistoryComponent))?.componentInstance as IndependentExportHistoryComponent|undefined;
+  async function until(description:string,condition:()=>boolean,timeout=60000){
+   console.log('[export acceptance] '+description);
+   const deadline=performance.now()+timeout;
+   do{
+    fixture.detectChanges();
+    if(condition())return;
+    await new Promise<void>(resolve=>setTimeout(resolve,30));
+   }while(performance.now()<deadline);
+   throw new Error('Timed out: '+description+'; admission='+String(admission()?.job?.status??'none')+'; history='+String(history()?.selected?.status??'none')+'; admission error='+String(admission()?.error??'')+'; history error='+String(history()?.error??''));
+  }
+  function press(scope:string,label:string){
+   fixture.detectChanges();
+   const button=Array.from(host.querySelectorAll<HTMLButtonElement>(scope+' button')).find(b=>b.textContent?.trim()===label);
+   if(!button||button.disabled)throw new Error('Missing or disabled export control: '+label);
+   button.click();fixture.detectChanges();
+  }
+  async function openRuntime(){
+   await openSaved(exportsFixture.reportGuid);click('.open-independent-preview');await settled('export report runtime');
+   const editor=requireEditor();
+   // Only the test instance opts in. Checked-in production environments stay false.
+   expect(editor.independentExportJobsEnabled).toBeFalse();
+   expect(history()).toBeUndefined();
+   Object.defineProperty(editor,'independentExportJobsEnabled',{value:true});
+   fixture.detectChanges();
+   if(!history())throw new Error('History must be available before preview');
+   expect(admission()).toBeUndefined();
+   return editor;
+  }
+  async function preview(){
+   click('.profile-layout-preview');await settled('saved export layout');
+   expect(requireEditor().renderedLayout?.revisionGuid).toBe(exportsFixture.revisionGuid);
+   expect(requireEditor().independentResult?.datasets.map(d=>d.rows.length)).toEqual([100,100]);
+   if(!admission())throw new Error('Missing verified export admission panel');
+  }
+  const created:Blob[]=[];const filenames:string[]=[];
+  const originalCreate=URL.createObjectURL.bind(URL);
+  spyOn(URL,'createObjectURL').and.callFake((blob:Blob|MediaSource)=>{
+   if(blob instanceof Blob)created.push(blob);
+   return originalCreate(blob);
+  });
+  // Observe the actual browser download handoff without writing files on CI.
+  spyOn(HTMLAnchorElement.prototype,'click').and.callFake(function(this:HTMLAnchorElement){
+   if(this.download)filenames.push(this.download);
+  });
+  async function verifyDownload(scope:string,id:string,format:JobFormat){
+   const count=filenames.length,blobCount=created.length;
+   press(scope,'دانلود فایل');
+   await until(format+' browser download',()=>filenames.length===count+1);
+   expect(created.length).toBe(blobCount+1);
+   const blob=created[blobCount];
+   expect(blob.size).toBeGreaterThan(100);
+   const mime={csv:'application/zip',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf'}[format];
+   expect(blob.type).toBe(mime);
+   expect(filenames[count]).toBe('report-'+id.replace(/-/g,'')+'.'+(format==='csv'?'zip':format));
+   if(format==='pdf')expect(await blob.slice(0,5).text()).toBe('%PDF-');
+   else expect(Array.from(new Uint8Array(await blob.slice(0,4).arrayBuffer()))).toEqual([80,75,3,4]);
+  }
+  try{
+   let editor=await openRuntime();
+   press('app-independent-export-history','تاریخچه خروجی‌ها');
+   await until('initial history',()=>history()?.loaded===true);
+   expect(history()?.items.some(i=>i.id===exportsFixture.cancelledId&&i.status==='Cancelled')).toBeTrue();
+   press('app-independent-export-history','تاریخچه خروجی‌ها');
+   await preview();
+   press('app-independent-export-job','Excel');
+   await until('queued Excel',()=>admission()?.job?.status==='Queued'&&!admission()?.busy);
+   const cancelled=admission()!.job!.id;
+   press('app-independent-export-job','لغو درخواست');
+   await until('cancelled Excel',()=>admission()?.job?.status==='Cancelled');
+   expect(host.querySelector('app-independent-export-job')?.textContent).toContain('لغو شده');
+   press('app-independent-export-job','خروجی جدید');
+   press('app-independent-export-job','CSV (ZIP)');
+   await until('queued CSV',()=>admission()?.job?.status==='Queued'&&!admission()?.busy);
+   const csv=admission()!.job!.id;
+   editor.requestClose();fixture.detectChanges();w.closeSaved();fixture.detectChanges();
+   expect(admission()).toBeUndefined();expect(history()).toBeUndefined();
+   editor=await openRuntime();
+   press('app-independent-export-history','تاریخچه خروجی‌ها');
+   await until('reopened history',()=>history()?.loaded===true);
+   expect(history()?.items.some(i=>i.id===cancelled&&i.status==='Cancelled')).toBeTrue();
+   const index=history()!.items.findIndex(i=>i.id===csv);
+   if(index<0)throw new Error('Durable CSV missing after navigation');
+   const rows=host.querySelectorAll<HTMLElement>('app-independent-export-history .history-item');
+   const follow=rows[index]?.querySelector<HTMLButtonElement>('button');
+   if(!follow||follow.disabled)throw new Error('Missing history follow button');
+   follow.click();fixture.detectChanges();
+   await until('fresh resumed status',()=>history()?.selected?.id===csv&&!history()?.busy);
+   expect(history()?.selected?.status).toBe('Queued');
+   await firstValueFrom(TestBed.inject(HttpClient).post(data.baseUrl+'/Report/IndependentExportJobsFixture/StartWorker',{}));
+   await until('CSV hosted worker completion',()=>history()?.selected?.status==='Succeeded'&&!history()?.busy,90000);
+   expect(history()?.selected?.canDownload).toBeTrue();
+   await verifyDownload('app-independent-export-history',csv,'csv');
+   press('app-independent-export-history','تاریخچه خروجی‌ها');
+   await preview();
+   for(const [format,label] of [['xlsx','Excel'],['pdf','PDF']] as const){
+    press('app-independent-export-job',label);
+    await until(format+' hosted worker completion',()=>admission()?.job?.status==='Succeeded'&&!admission()?.busy,90000);
+    const job=admission()!.job!;
+    expect(job.format).toBe(format);
+    await verifyDownload('app-independent-export-job',job.id,format);
+    await until('download complete',()=>!admission()?.busy);
+    press('app-independent-export-job','خروجی جدید');
+   }
+   setExportToken(exportsFixture.otherToken);
+   press('app-independent-export-history','تاریخچه خروجی‌ها');
+   await until('other owner history',()=>history()?.loaded===true);
+   expect(history()?.items).toEqual([]);
+   setExportToken(exportsFixture.expiredToken);
+   press('app-independent-export-history','بازخوانی تاریخچه');
+   await until('expired JWT denied',()=>!!history()?.error&&!history()?.busy);
+   expect(history()?.items).toEqual([]);
+   expect(requests.some(r=>r.route.startsWith('/Report/IndependentExportJobs/History')&&r.status===401)).toBeTrue();
+   setExportToken(exportsFixture.token);
+   press('app-independent-export-history','بازخوانی تاریخچه');
+   await until('authorized history recovery',()=>history()?.loaded===true);
+   expect(history()?.items.filter(i=>i.status==='Succeeded').length).toBe(3);
+   expect(requests.filter(r=>r.route.endsWith('/Download')).length).toBe(3);
+   expect(requests.some(r=>r.route==='/Report/IndependentExportJobs/'+csv)).toBeTrue();
+  }finally{fixture.destroy();}
+ },240000);
+
 });
