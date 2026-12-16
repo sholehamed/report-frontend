@@ -104,15 +104,15 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
  }
  nodeType(node:LayoutExpression,d:ExpressionDefinition):ExpressionType|null{
   if(node.kind==='literal')return node.literalType??null;
-  if(node.kind==='reference')return this.references(d).find(r=>this.referenceGuid(r)===node.referenceGuid)?.type??null;
-  for(const t of types)if(this.functionOptions(t).some(f=>f.kind===node.kind&&f.operands.every((v,i)=>{
-   const child=node[slots[i]];return !!child&&this.nodeType(child,d)===v;
-  })))return t;
+  if(node.kind==='reference')return node.referenceGuid?this.references(d).find(r=>this.referenceGuid(r)===node.referenceGuid)?.type??null:null;
+  const childTypes=slots.map(s=>node[s]?this.nodeType(node[s]!,d):null);
+  for(const t of types)if(this.functionOptions(t).some(f=>f.kind===node.kind&&f.operands.every((v,i)=>childTypes[i]===v)))return t;
   return null;
  }
  functionFor(node:LayoutExpression,d:ExpressionDefinition,t:ExpressionType):FunctionOption|undefined{
   const options=this.functionOptions(t).filter(f=>f.kind===node.kind);
-  return options.find(f=>f.operands.every((v,i)=>{const child=node[slots[i]];return !!child&&this.nodeType(child,d)===v;}))??options[0];
+  const childTypes=slots.map(s=>node[s]?this.nodeType(node[s]!,d):null);
+  return options.find(f=>f.operands.every((v,i)=>childTypes[i]===v))??options[0];
  }
  kindValue(node:LayoutExpression,d:ExpressionDefinition,t:ExpressionType){return node.kind==='literal'||node.kind==='reference'?node.kind:this.functionFor(node,d,t)?.value??node.kind;}
  kindOptions(t:ExpressionType,depth:number):Option[]{
@@ -133,7 +133,7 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
  }
  referenceOptions(d:ExpressionDefinition,t:ExpressionType){return this.references(d).filter(r=>r.type===t);}
  private referenceGuid(r:ReferenceOption){return r.cellGuid??this.bindings.find(b=>bindingKey(b)===r.value)?.symbolGuid;}
- referenceValue(node:LayoutExpression,d:ExpressionDefinition){return this.references(d).find(r=>this.referenceGuid(r)===node.referenceGuid)?.value??null;}
+ referenceValue(node:LayoutExpression,d:ExpressionDefinition){return node.referenceGuid?this.references(d).find(r=>this.referenceGuid(r)===node.referenceGuid)?.value??null:null;}
  private replace(d:ExpressionDefinition,target:LayoutExpression,replacement:LayoutExpression){
   if(this.locked||!this.definitions.includes(d))return false;
   let found=false;
