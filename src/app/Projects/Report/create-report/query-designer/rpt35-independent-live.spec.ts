@@ -36,7 +36,7 @@ interface LayoutFixture{
  decimalValue:string;completeSum:string;visibleSum:string;alternateRight:string;emptyShared:string;
 }
 interface ExportFixture{reportGuid:string;revisionGuid:string;token:string;otherToken:string;expiredToken:string;cancelledId:string}
-interface PivotFixture{reportGuid:string;initialRevisionGuid:string;datasetGuid:string;sharedParameterId:string;emptyShared:string;completeRowCount:number;completeSum:string;decimalValue:string}
+interface PivotFixture{reportGuid:string;initialRevisionGuid:string;datasetGuid:string;sharedParameterId:string;emptyShared:string;completeRowCount:number;completeSum:string;decimalValue:string;exportHttpVerified:boolean;exportBrowserEnabled:boolean}
 const pivotFixture=data.pivot as PivotFixture;
 const exportsFixture=data.exports as ExportFixture;
 const layout=data.layout as LayoutFixture;
@@ -50,9 +50,9 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
   const auth:HttpInterceptorFn=(req,next)=>{
    if(!req.url.startsWith(data.baseUrl+'/'))throw new Error('Unexpected non-fixture HTTP request');
    const entry:{route:string;status?:number;body?:unknown}={route:req.url.slice(data.baseUrl.length)};
-   if(entry.route.includes('/IndependentReports/Pivot/'))entry.body=clone(req.body);
+   if(entry.route.includes('/IndependentReports/Pivot/')||entry.route==='/Report/IndependentPivotExports/Download')entry.body=clone(req.body);
    requests.push(entry);
-   const token=req.url.startsWith(data.baseUrl+'/Report/IndependentExportJobs')?exportToken:'report-local-demo:demo-admin';
+   const token=(req.url.startsWith(data.baseUrl+'/Report/IndependentExportJobs')||entry.route==='/Report/IndependentPivotExports/Download')?exportToken:'report-local-demo:demo-admin';
    return next(req.clone({setHeaders:{Authorization:'Bearer '+token,UserRole:role}})).pipe(
     catchError((e:HttpErrorResponse)=>{entry.status=e.status;return throwError(()=>e);}));
   };
@@ -583,9 +583,9 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
   }finally{fixture.destroy();}
  },240000);
 
- it('RPT-37L authors, saves, reloads and executes real revision-pinned pivot formulas through Angular and SQL',async()=>{
-  if(!pivotFixture?.reportGuid)throw new Error('Missing required isolated pivot fixture');
-  const {fixture,workspace:w,host,requests,setRole,settled,click,requireEditor,openSaved}=await setup();
+ it('RPT-37s authors, saves, executes and downloads real revision-pinned pivot matrices through Angular and SQL',async()=>{
+  if(!pivotFixture?.reportGuid||pivotFixture.exportHttpVerified!==true||pivotFixture.exportBrowserEnabled!==true)throw new Error('Missing required signed pivot download fixture');
+  const {fixture,workspace:w,host,requests,setRole,setExportToken,settled,click,requireEditor,openSaved}=await setup();
   const api=TestBed.inject(IndependentReportService);
   const component=()=>fixture.debugElement.query(By.directive(IndependentPivotComponent))?.componentInstance as IndependentPivotComponent|undefined;
   const pivot=()=>{const c=component();if(!c)throw new Error('Missing pivot component');return c;};
@@ -594,7 +594,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    const deadline=performance.now()+60000;
    do{
     fixture.detectChanges();const c=pivot();
-    if(!c.busy&&!c.storageBusy)return;
+    if(!c.busy&&!c.storageBusy&&!c.downloadBusy)return;
     await new Promise<void>(resolve=>setTimeout(resolve,30));
    }while(performance.now()<deadline);
    throw new Error('Timed out: '+description);
@@ -633,11 +633,57 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    const e=requireEditor();
    expect(e.independentPivotPreviewEnabled).toBeFalse();
    Object.defineProperty(e,'independentPivotPreviewEnabled',{value:true});
+   expect(e.independentPivotExportEnabled).toBeFalse();
+   Object.defineProperty(e,'independentPivotExportEnabled',{value:true});
    click('.profile-preview');await settled('pivot source sample');
    expect(e.independentResult?.datasets.find(d=>d.datasetGuid===pivotFixture.datasetGuid)?.rows.length).toBe(100);
    click('.pivot-toggle');click('.pivot-reload');await idle('read saved pivot state');
    expect(pivot().storageError).toBe('');
    return e;
+  }
+  const downloaded:Blob[]=[],filenames:string[]=[];
+  const originalCreate=URL.createObjectURL.bind(URL);
+  spyOn(URL,'createObjectURL').and.callFake((blob:Blob|MediaSource)=>{
+   if(blob instanceof Blob)downloaded.push(blob);
+   return originalCreate(blob);
+  });
+  // Observe the real browser handoff without writing files on CI.
+  spyOn(HTMLAnchorElement.prototype,'click').and.callFake(function(this:HTMLAnchorElement){
+   if(this.download)filenames.push(this.download);
+  });
+  const downloadRoute=()=>requests.filter(r=>r.route==='/Report/IndependentPivotExports/Download');
+  async function download(format:JobFormat,revision:string,empty=false,denied?:number){
+   const count=filenames.length,blobCount=downloaded.length,requestCount=downloadRoute().length;
+   const body={reportGuid:pivotFixture.reportGuid,expectedRevisionGuid:revision,datasetGuid:pivotFixture.datasetGuid,format,inputs:clone(pivot().inputs)};
+   click('.pivot-download-'+format);
+   await idle('real pivot '+format+' download'+(denied?' denied':''));
+   expect(downloadRoute().length).toBe(requestCount+1);
+   expect(downloadRoute().slice(-1)[0]?.body).toEqual(body);
+   if(denied){
+    expect(downloadRoute().slice(-1)[0]?.status).toBe(denied);
+    expect(pivot().downloadError).toBeTruthy();
+    expect(pivot().downloadNotice).toBe('');
+    expect(filenames.length).toBe(count);expect(downloaded.length).toBe(blobCount);
+    return;
+   }
+   expect(pivot().downloadError).toBe('');expect(pivot().downloadNotice).toBeTruthy();
+   expect(filenames.length).toBe(count+1);expect(downloaded.length).toBe(blobCount+1);
+   const blob=downloaded[blobCount];if(!blob)throw new Error('Missing browser download blob');
+   expect(blob.size).toBeGreaterThan(0);
+   const mime={csv:'text/csv',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf'}[format];
+   expect(blob.type.split(';')[0]).toBe(mime);
+   expect(filenames[count]).toBe('pivot-'+pivotFixture.reportGuid.replace(/-/g,'').toLowerCase()+'.'+format);
+   if(format==='csv'){
+    expect(Array.from(new Uint8Array(await blob.slice(0,3).arrayBuffer()))).toEqual([239,187,191]);
+    const text=await blob.text();
+    expect(text).toContain('میانگین ترکیبی');
+    expect(text.endsWith(empty?'"جمع کل","","0","",""\r\n':'"104","1283.36","12.34"\r\n')).toBeTrue();
+   }else if(format==='xlsx'){
+    expect(Array.from(new Uint8Array(await blob.slice(0,4).arrayBuffer()))).toEqual([80,75,3,4]);
+    // The paired backend verifies the workbook XML totals; confirm package parts in the actual browser blob.
+    const zip=new TextDecoder().decode(await blob.arrayBuffer());
+    expect(zip).toContain('xl/worksheets/sheet1.xml');expect(zip).toContain('xl/workbook.xml');
+   }else expect(await blob.slice(0,5).text()).toBe('%PDF-');
   }
   try{
    let e=await runtime(),c=pivot();
@@ -658,6 +704,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(host.querySelector('.formula-expression')?.textContent).toContain('÷');
    expect(c.canPreview).toBeTrue();expect(c.canExecuteSaved).toBeFalse();
    click('.pivot-generate');await idle('draft SQL matrix');assertMatrix('draft');
+   expect(host.querySelector<HTMLButtonElement>('.pivot-download-csv')?.disabled).toBeTrue();
    click('.pivot-save');await idle('save actual pivot');
    expect(c.storageError).toBe('');expect(c.dirty).toBeFalse();
    const revision=c.baseline?.revisionGuid;
@@ -672,12 +719,17 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(host.querySelector('.formula-expression')?.textContent).toContain('÷');
    click('.pivot-execute-saved');await idle('reopened saved SQL matrix');assertMatrix('saved');
    const draftCount=route('AdvancedPreview').length;
+   for(const format of ['csv','xlsx','pdf'] as const)await download(format,revision);
+   setExportToken(exportsFixture.expiredToken);await download('csv',revision,false,401);
+   setExportToken(exportsFixture.otherToken);await download('csv',revision,false,400);
+   setExportToken(exportsFixture.token);
    setRole('102');click('.pivot-execute-saved');await idle('wrong role saved execution');
    expect(c.result).toBeNull();expect(c.error).toBeTruthy();expect(route('SavedPreview').slice(-1)[0]?.status).toBe(400);
    setRole('101');click('.pivot-execute-saved');await idle('authorized recovery');assertMatrix('saved');
    const remote=clone(saved);remote[0].measures[0].label='تعداد اصلاح شده';
    const changed=await firstValueFrom(api.pivotSave(pivotFixture.reportGuid,revision,remote,e.pivotInputs));
    if(!changed.revisionGuid||changed.revisionGuid===revision)throw new Error('Second client did not advance revision');
+   await download('csv',revision,false,400);
    click('.pivot-execute-saved');await idle('stale saved revision denied');
    expect(c.result).toBeNull();expect(c.error).toBeTruthy();expect(route('SavedPreview').slice(-1)[0]?.status).toBe(400);
    expect(route('AdvancedPreview').length).toBe(draftCount);
@@ -691,13 +743,15 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    click('.pivot-toggle');click('.pivot-reload');await idle('reload pivot with applied filter');
    c=pivot();click('.pivot-execute-saved');await idle('empty saved SQL matrix');assertMatrix('saved',true);
    expect(route('SavedPreview').slice(-1)[0]?.body).toEqual({reportGuid:pivotFixture.reportGuid,expectedRevisionGuid:changed.revisionGuid,datasetGuid:pivotFixture.datasetGuid,inputs:[{parameterId:pivotFixture.sharedParameterId,value:{mode:'value',values:[pivotFixture.emptyShared]}}]});
+   await download('csv',changed.revisionGuid,true);
    e.setRuntimeMode(shared,'omit');fixture.detectChanges();click('.profile-preview');await settled('restore default sample');
    click('.pivot-toggle');click('.pivot-reload');await idle('reload before explicit deletion');c=pivot();
    click('.pivot-delete');click('.pivot-delete-confirm');await idle('delete saved pivot');
    expect(c.storageError).toBe('');expect(c.baseline?.pivots).toEqual([]);expect(c.canExecuteSaved).toBeFalse();
    expect((await firstValueFrom(api.layoutOpen(pivotFixture.reportGuid,e.pivotInputs))).document?.pivots??[]).toEqual([]);
    expect(route('AdvancedPreview').length).toBe(draftCount);
-  }finally{setRole('101');fixture.destroy();}
- },240000);
+   expect(downloadRoute().length).toBe(7);expect(filenames.length).toBe(4);
+  }finally{setRole('101');setExportToken(exportsFixture.token);fixture.destroy();}
+ },360000);
 
 });
