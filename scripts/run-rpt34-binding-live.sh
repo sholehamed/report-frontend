@@ -43,7 +43,7 @@ trap 'exit 143' TERM
 dotnet test "$backend/tests/Report.Engine.Tests/Report.Engine.Tests.csproj" --configuration Release \
   --filter 'FullyQualifiedName~CustomQueryMetadataTests.VerifiesSavedRevisionWithRestrictedLoginAndLiveMetadata' > "$work/backend.log" 2>&1 &
 pid=$!
-for ((i=0;i<600;i++)); do
+for ((i=0;i<900;i++)); do
   [[ -f "$REPORT_BINDING_BROWSER_READY_FILE" ]] && break
   kill -0 "$pid" 2>/dev/null || { echo "Backend fixture exited before readiness" >&2; exit 1; }
   sleep 1
@@ -101,7 +101,7 @@ if(!exportsFixture||!['reportGuid','revisionGuid','cancelledId'].every(k=>guid(e
 const pivot=data.pivot;
 if(!pivot||!['reportGuid','initialRevisionGuid','datasetGuid','sharedParameterId'].every(k=>guid(pivot[k]))||
  [layout.reportGuid,exportsFixture.reportGuid,independent.cascadeReportGuid,independent.mixedReportGuid].includes(pivot.reportGuid)||
- pivot.completeRowCount!==104||pivot.completeSum!=='1283.36'||pivot.decimalValue!=='12.34'||pivot.emptyShared!=='13')
+ pivot.exportHttpVerified!==true||pivot.completeRowCount!==104||pivot.completeSum!=='1283.36'||pivot.decimalValue!=='12.34'||pivot.emptyShared!=='13')
  throw new Error('Invalid isolated pivot browser fixture metadata');
 fs.writeFileSync(process.argv[3],'export const bindingFixture='+JSON.stringify(data)+';\n');
 NODE
