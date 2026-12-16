@@ -1,0 +1,65 @@
+<p-panel header="فرمول‌های گزارش">
+ <section class="editor" dir="rtl">
+  <button pButton type="button" class="expression-toggle" [disabled]="disabled||!datasets.length" (click)="toggle()">{{open?'بستن ویرایشگر و کنار گذاشتن پیش‌نویس':'طراحی فرمول'}}</button>
+  @if(open){
+   <p class="muted">فرمول‌ها با عنوان فیلدهای مجاز، پارامترها و توابع تعریف می‌شوند. محاسبه و اعتبارسنجی در سرور انجام می‌شود. در این بخش فقط پیش‌نمایش موقت داریم.</p>
+   <div class="actions">
+    <app-dropdown [ValueMode]="true" [Options]="datasets" DataIdName="datasetGuid" OptionName="label" [Data]="datasetGuid" (DataValueChange)="chooseDataset($event)" [ReadOnly]="locked||!!definitions.length" AriaLabel="مجموعه داده فرمول" Placeholder="انتخاب مجموعه داده"/>
+    <app-dropdown [ValueMode]="true" [Options]="scopes" DataIdName="value" OptionName="label" [Data]="scope" (DataValueChange)="chooseScope($event)" [ReadOnly]="locked||!!definitions.length" AriaLabel="دامنه محاسبه"/>
+    @if(dataset&&!catalog){<button pButton type="button" [disabled]="locked" (click)="loadCatalog()">دریافت کاتالوگ</button>}
+   </div>
+   @if(catalog){
+    @for(d of definitions;track d.cellGuid){
+     <section class="definition">
+      <label>عنوان فرمول<input pInputText [ngModel]="d.label" (ngModelChange)="setLabel(d,$event)" [readonly]="locked" maxlength="256"/></label>
+      <app-dropdown [ValueMode]="true" [Options]="valueTypes" DataIdName="value" OptionName="label" [Data]="d.valueType" (DataValueChange)="setType(d,$event)" [ReadOnly]="locked" AriaLabel="نوع نتیجه فرمول"/>
+      <ng-container *ngTemplateOutlet="expressionNode;context:{$implicit:d.expression,definition:d,type:d.valueType,depth:1}"/>
+      <button type="button" [disabled]="locked" (click)="removeDefinition(d)">حذف فرمول</button>
+     </section>
+    }
+    <div class="actions">
+     <button pButton type="button" class="expression-add" [disabled]="locked||definitions.length>=catalog.maxDefinitions" (click)="addDefinition()">افزودن فرمول</button>
+     <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="locked||!definitions.length" (click)="clear()">پاک کردن پیش‌نویس</button>
+     <button pButton type="button" class="expression-preview" [disabled]="!canPreview" (click)="generate()">اعتبارسنجی و پیش‌نمایش</button>
+    </div>
+    @if(definitions.length&&!canPreview&&!locked){<small role="status">عنوان، نوع و ارجاع‌های فرمول را کامل کنید.</small>}
+   }
+   @if(busy){<p role="status">در حال ارتباط با سرور...</p>}
+   @if(error){<p role="alert" class="error">{{error}}</p>}
+   @if(result;as calculated){
+    <p role="status">پیش‌نمایش موقت — {{calculated.rowsRead}} ردیف مبنای محاسبه. {{calculated.complete?'خواندن کامل':'خواندن نمونه'}} @if(calculated.hasMore){ · ردیف‌های بیشتری وجود دارد.}</p>
+    <div class="scroll" tabindex="0" aria-label="نتیجه فرمول"><table class="expression-result">
+     <thead><tr>@for(d of definitions;track d.cellGuid){<th scope="col">{{d.label}}</th>}</tr></thead>
+     <tbody>
+     @if(calculated.scope==='dataset'){<tr>@for(d of definitions;track d.cellGuid){<td><bdi>{{display(calculated.values,d.cellGuid)}}</bdi></td>}</tr>}
+     @else{@for(row of calculated.rows;track $index){<tr>@for(d of definitions;track d.cellGuid){<td><bdi>{{display(row,d.cellGuid)}}</bdi></td>}</tr>}}
+     </tbody>
+    </table></div>
+   }
+  }
+ </section>
+</p-panel>
+
+<ng-template #expressionNode let-node let-d="definition" let-t="type" let-depth="depth">
+ <div class="node">
+  <app-dropdown [ValueMode]="true" [Options]="kindOptions(t,depth)" DataIdName="value" OptionName="label" [Data]="kindValue(node,d,t)" (DataValueChange)="changeKind(d,node,t,$event,depth)" [ReadOnly]="locked" AriaLabel="عملگر یا نوع عبارت"/>
+  @if(node.kind==='reference'){
+   <app-dropdown [ValueMode]="true" [Options]="referenceOptions(d,t)" DataIdName="value" OptionName="label" [Data]="referenceValue(node,d)" (DataValueChange)="changeReference(d,node,t,$event)" [ReadOnly]="locked" AriaLabel="مرجع مجاز فرمول" Placeholder="انتخاب مرجع"/>
+  }@else if(node.kind==='literal'){
+   <label><span>مقدار ثابت</span>
+    @if(t==='boolean'){
+     <app-dropdown [ValueMode]="true" [Options]="booleanOptions" DataIdName="value" OptionName="label" [Data]="node.literal" (DataValueChange)="changeLiteral(d,node,$event)" [ReadOnly]="locked||node.literal===null" AriaLabel="مقدار منطقی"/>
+    }@else{
+     <input pInputText [attr.dir]="t==='number'?'ltr':'auto'" [ngModel]="node.literal" (ngModelChange)="changeLiteral(d,node,$event)" [readonly]="locked||node.literal===null" [attr.maxlength]="t==='number'?128:4096"/>
+    }
+   </label>
+   <label><span><input type="checkbox" [checked]="node.literal===null" [disabled]="locked" (change)="changeLiteral(d,node,$any($event.target).checked?null:(t==='number'?'0':t==='boolean'?'false':''))"/> NULL</span></label>
+  }@else if(functionFor(node,d,t);as f){
+   @for(s of operandSlots;track s;let i=$index){
+    @if(node[s]&&f.operands[i]){
+     <div class="operand"><small>ورودی {{i+1}}</small><ng-container *ngTemplateOutlet="expressionNode;context:{$implicit:node[s],definition:d,type:f.operands[i],depth:depth+1}"/></div>
+    }
+   }
+  }
+ </div>
+</ng-template>
