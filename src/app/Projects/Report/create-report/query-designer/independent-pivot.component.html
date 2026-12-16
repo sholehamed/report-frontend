@@ -68,11 +68,14 @@
      }
      <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="editLocked||measures.length>=8" (click)="addMeasure()">افزودن مقدار</button>
     </section>
-    <button pButton type="button" class="pivot-generate" [disabled]="!canPreview" (click)="generate()">پیش‌نمایش جدول متقاطع</button>
+    <div class="pivot-item">
+     <button pButton type="button" class="pivot-generate" [disabled]="!canPreview" (click)="generate()">پیش‌نمایش طراحی</button>
+     @if(persistenceEnabled){<button pButton type="button" class="pivot-execute-saved" [disabled]="!canExecuteSaved" (click)="executeSaved()">اجرای طرح ذخیره‌شده</button>}
+    </div>
     @if(busy){<p role="status">در حال محاسبه...</p>}
     @if(error){<p role="alert" class="error">{{error}}</p>}
     @if(result;as matrix){
-     <p role="status">{{matrix.sourceRows}} ردیف مبنای محاسبات</p>
+     <p role="status" class="pivot-result-mode">{{resultMode==='saved'?'نتیجه اجرای طرح ذخیره‌شده':'نتیجه پیش‌نمایش طراحی'}} — {{matrix.sourceRows}} ردیف مبنای محاسبات</p>
      @if(matrix.sourceRows===0){<p>داده‌ای یافت نشد.</p>}
      <div class="pivot-scroll" tabindex="0" aria-label="ماتریس جدول متقاطع">
       <table class="pivot-matrix">
