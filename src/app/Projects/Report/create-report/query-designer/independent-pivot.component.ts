@@ -12,6 +12,8 @@ import {PivotDefinition,PivotMeasure,PivotOperation,PivotKey,PivotResult,pivotOp
 
 import {PivotFormula,PivotFormulaKind,formulaKinds,formulaBinary,newFormula,formulaSize,formulaLabel,freezeFormula} from './pivot-formula';
 
+import {PivotBaseline,normalizePivots,readPivotBaseline,samePivots} from './pivot-persistence';
+
 function newGuid(){
  const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
  const h=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
@@ -24,6 +26,10 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
  @Input({required:true}) preview!:IndependentReportPreview;
  @Input({required:true}) inputs:ParameterInput[]=[];
  @Input() disabled=false;
+ @Input() persistenceEnabled=false;
+ baseline:PivotBaseline|null=null;storageBusy=false;uncertain=false;storageError='';storageNotice='';confirmDelete=false;
+ private storageRequest?:Subscription;private storageEpoch=0;
+ get editLocked(){return this.disabled||this.storageBusy||this.uncertain;}
  open=false;datasetGuid:string|null=null;rows:number[]=[];columns:number[]=[];
  measures:PivotMeasure[]=[];rowSubtotals=false;columnSubtotals=false;
  result:PivotResult|null=null;busy=false;error='';
@@ -34,27 +40,27 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
  get datasets(){return this.preview?.datasets.filter(d=>d.columns.length>=2)??[];}
  get dataset(){return this.datasets.find(d=>d.datasetGuid===this.datasetGuid);}
  ngOnChanges(changes:SimpleChanges){
-  if(changes['preview']||changes['inputs']){this.invalidate();this.open=false;this.datasetGuid=null;this.reset();}
+  if(changes['preview']||changes['inputs']||changes['persistenceEnabled']){this.invalidate();this.resetStorage();this.open=false;this.datasetGuid=null;this.reset();}
   else if(changes['disabled']&&this.disabled)this.invalidate();
  }
- ngOnDestroy(){this.invalidate();}
+ ngOnDestroy(){this.invalidate();this.resetStorage();}
  private invalidate(){this.epoch++;this.request?.unsubscribe();this.request=undefined;this.result=null;this.error='';this.busy=false;}
  private reset(){this.rows=[];this.columns=[];this.measures=[];this.rowSubtotals=false;this.columnSubtotals=false;}
- toggle(){if(this.disabled)return;this.invalidate();this.open=!this.open;}
- chooseDataset(id:unknown){if(this.disabled||typeof id!=='string'||!this.datasets.some(d=>d.datasetGuid===id)||id===this.datasetGuid)return;
-  this.invalidate();this.datasetGuid=id;this.reset();}
+ toggle(){if(this.editLocked)return;this.invalidate();this.open=!this.open;}
+ chooseDataset(id:unknown){if(this.editLocked||this.dirty||typeof id!=='string'||!this.datasets.some(d=>d.datasetGuid===id)||id===this.datasetGuid)return;
+  this.invalidate();this.datasetGuid=id;this.restoreSelected();}
  axis(a:Axis){return a==='row'?this.rows:this.columns;}
  get axisOptions(){return (this.dataset?.columns??[]).filter(c=>!this.rows.includes(c.ordinal)&&!this.columns.includes(c.ordinal));}
  label(ordinal:number){return this.dataset?.columns.find(c=>c.ordinal===ordinal)?.label??'';}
- addAxis(a:Axis,ordinal:unknown){const list=this.axis(a);if(this.disabled||list.length>=4||!this.axisOptions.some(c=>c.ordinal===ordinal))return;this.invalidate();list.push(ordinal as number);}
- removeAxis(a:Axis,i:number){const list=this.axis(a);if(this.disabled||i<0||i>=list.length)return;this.invalidate();list.splice(i,1);}
- moveAxis(a:Axis,i:number,delta:number){const list=this.axis(a),j=i+delta;if(this.disabled||i<0||i>=list.length||j<0||j>=list.length)return;this.invalidate();[list[i],list[j]]=[list[j],list[i]];}
+ addAxis(a:Axis,ordinal:unknown){const list=this.axis(a);if(this.editLocked||list.length>=4||!this.axisOptions.some(c=>c.ordinal===ordinal))return;this.invalidate();list.push(ordinal as number);}
+ removeAxis(a:Axis,i:number){const list=this.axis(a);if(this.editLocked||i<0||i>=list.length)return;this.invalidate();list.splice(i,1);}
+ moveAxis(a:Axis,i:number,delta:number){const list=this.axis(a),j=i+delta;if(this.editLocked||i<0||i>=list.length||j<0||j>=list.length)return;this.invalidate();[list[i],list[j]]=[list[j],list[i]];}
  setSubtotal(a:Axis,value:boolean){if(this.disabled)return;this.invalidate();if(a==='row')this.rowSubtotals=value;else this.columnSubtotals=value;}
- addMeasure(){if(this.disabled||!this.dataset||this.measures.length>=8)return;this.invalidate();this.measures.push({measureGuid:newGuid(),label:'تعداد ردیف',operation:'countRows',value:null});}
- updateLabel(m:PivotMeasure,value:string){if(this.disabled||!this.measures.includes(m))return;this.invalidate();m.label=value;}
- setOperation(m:PivotMeasure,op:PivotOperation){if(this.disabled||!this.measures.includes(m)||m.operation===op||!this.operations.some(o=>o.value===op))return;this.invalidate();m.operation=op;m.value=null;if(op==='formula')m.formula=newFormula('measure');else delete m.formula;}
+ addMeasure(){if(this.editLocked||!this.dataset||this.measures.length>=8)return;this.invalidate();this.measures.push({measureGuid:newGuid(),label:'تعداد ردیف',operation:'countRows',value:null});}
+ updateLabel(m:PivotMeasure,value:string){if(this.editLocked||!this.measures.includes(m))return;this.invalidate();m.label=value;}
+ setOperation(m:PivotMeasure,op:PivotOperation){if(this.editLocked||!this.measures.includes(m)||m.operation===op||!this.operations.some(o=>o.value===op))return;this.invalidate();m.operation=op;m.value=null;if(op==='formula')m.formula=newFormula('measure');else delete m.formula;}
  valueOptions(m:PivotMeasure){return (this.dataset?.columns??[]).filter(c=>m.operation==='count'||numericPivotField(pivotField(c)));}
- setValue(m:PivotMeasure,ordinal:unknown){if(this.disabled||!this.measures.includes(m)||(m.operation==='countRows'||m.operation==='formula'))return;const c=this.valueOptions(m).find(f=>f.ordinal===ordinal);if(!c)return;this.invalidate();m.value=pivotField(c);}
+ setValue(m:PivotMeasure,ordinal:unknown){if(this.editLocked||!this.measures.includes(m)||(m.operation==='countRows'||m.operation==='formula'))return;const c=this.valueOptions(m).find(f=>f.ordinal===ordinal);if(!c)return;this.invalidate();m.value=pivotField(c);}
  get baseMeasures(){return this.measures.filter(m=>m.operation!=='formula');}
  formulaText(m:PivotMeasure){return formulaLabel(m.formula,id=>this.baseMeasures.find(b=>b.measureGuid===id)?.label??'');}
  formulaValid(m:PivotMeasure){try{freezeFormula(m.formula,new Set(this.baseMeasures.map(b=>b.measureGuid)));return true;}catch{return false;}}
@@ -64,20 +70,20 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
   return this.formulaKinds.filter(k=>!formulaBinary(k.value)||canBranch||k.value===node.kind);
  }
  changeKind(m:PivotMeasure,node:PivotFormula,kind:PivotFormulaKind,depth:number){
-  if(this.disabled||m.operation!=='formula'||node.kind===kind||!this.kindOptions(m,node,depth).some(k=>k.value===kind))return;
+  if(this.editLocked||m.operation!=='formula'||node.kind===kind||!this.kindOptions(m,node,depth).some(k=>k.value===kind))return;
   const replacement=formulaBinary(node.kind)&&formulaBinary(kind)?{...node,kind}:newFormula(kind);
   this.replaceNode(m,node,replacement);
  }
  changeReference(m:PivotMeasure,node:PivotFormula,id:unknown){
-  if(this.disabled||node.kind!=='measure'||typeof id!=='string'||!this.baseMeasures.some(b=>b.measureGuid===id))return;
+  if(this.editLocked||node.kind!=='measure'||typeof id!=='string'||!this.baseMeasures.some(b=>b.measureGuid===id))return;
   this.replaceNode(m,node,{kind:'measure',measureGuid:id});
  }
  changeConstant(m:PivotMeasure,node:PivotFormula,value:string){
-  if(this.disabled||node.kind!=='constant'||typeof value!=='string'||value.length>30)return;
+  if(this.editLocked||node.kind!=='constant'||typeof value!=='string'||value.length>30)return;
   this.replaceNode(m,node,{kind:'constant',constant:value});
  }
  private replaceNode(m:PivotMeasure,target:PivotFormula,replacement:PivotFormula){
-  if(this.disabled||!this.measures.includes(m)||m.operation!=='formula'||!m.formula)return;
+  if(this.editLocked||!this.measures.includes(m)||m.operation!=='formula'||!m.formula)return;
   let found=false;
   const visit=(node:PivotFormula):PivotFormula=>{
    if(node===target){found=true;return replacement;}
@@ -88,15 +94,78 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
   if(!found||formulaSize(next)>32)return;
   this.invalidate();m.formula=next;
  }
- removeMeasure(i:number){if(this.disabled||i<0||i>=this.measures.length)return;this.invalidate();this.measures.splice(i,1);}
- moveMeasure(i:number,delta:number){const j=i+delta;if(this.disabled||i<0||i>=this.measures.length||j<0||j>=this.measures.length)return;this.invalidate();[this.measures[i],this.measures[j]]=[this.measures[j],this.measures[i]];}
+ removeMeasure(i:number){if(this.editLocked||i<0||i>=this.measures.length)return;this.invalidate();this.measures.splice(i,1);}
+ moveMeasure(i:number,delta:number){const j=i+delta;if(this.editLocked||i<0||i>=this.measures.length||j<0||j>=this.measures.length)return;this.invalidate();[this.measures[i],this.measures[j]]=[this.measures[j],this.measures[i]];}
+ private resetStorage(){
+  this.storageEpoch++;this.storageRequest?.unsubscribe();this.storageRequest=undefined;
+  this.baseline=null;this.storageBusy=false;this.uncertain=false;this.storageError='';this.storageNotice='';this.confirmDelete=false;
+ }
+ get savedPivot(){return this.baseline?.pivots.find(p=>p.datasetGuid===this.datasetGuid);}
+ private restoreSelected(){
+  this.reset();this.confirmDelete=false;const p=this.savedPivot;
+  if(!p)return;
+  this.rows=p.rowDimensions.map(f=>f.ordinal);this.columns=p.columnDimensions.map(f=>f.ordinal);
+  this.measures=structuredClone(p.measures);this.rowSubtotals=p.rowSubtotals;this.columnSubtotals=p.columnSubtotals;
+ }
+ get dirty(){
+  if(!this.persistenceEnabled||!this.baseline||!this.dataset)return false;
+  const saved=this.savedPivot;
+  if(!saved&&!this.rows.length&&!this.columns.length&&!this.measures.length&&!this.rowSubtotals&&!this.columnSubtotals)return false;
+  try{return !saved||!samePivots([saved],normalizePivots(this.preview,[this.definition()]));}catch{return true;}
+ }
+ discardDraft(){if(this.editLocked||!this.baseline)return;this.invalidate();this.storageError='';this.storageNotice='';this.restoreSelected();}
+ get canReload(){return this.persistenceEnabled&&!this.disabled&&!this.storageBusy;}
+ reloadSaved(){
+  if(!this.canReload)return;
+  this.invalidate();this.storageEpoch++;this.storageRequest?.unsubscribe();
+  const epoch=this.storageEpoch;this.storageBusy=true;this.storageError='';this.storageNotice='';this.confirmDelete=false;
+  this.storageRequest=this.api.layoutOpen(this.preview.guid,structuredClone(this.inputs)).subscribe({
+   next:value=>{
+    if(epoch!==this.storageEpoch)return;
+    try{
+     this.baseline=readPivotBaseline(this.preview,value);
+     if(!this.datasetGuid)this.datasetGuid=this.baseline.pivots[0]?.datasetGuid??null;
+     this.restoreSelected();this.uncertain=false;this.storageNotice='طرح ذخیره‌شده بازخوانی شد.';
+    }catch{this.storageError='ساختار طرح ذخیره‌شده معتبر نیست.';this.uncertain=true;}
+   },
+   error:()=>{if(epoch!==this.storageEpoch)return;this.storageBusy=false;this.storageError='بازخوانی طرح ناموفق بود.';this.uncertain=true;},
+   complete:()=>{if(epoch===this.storageEpoch)this.storageBusy=false;}
+  });
+ }
+ get canSave(){return this.persistenceEnabled&&!!this.baseline&&!this.editLocked&&this.dirty&&this.canPreview;}
+ savePivot(){
+  if(!this.canSave)return;
+  const definition=normalizePivots(this.preview,[this.definition()])[0];
+  const next=this.baseline!.pivots.map(p=>p.datasetGuid===definition.datasetGuid?definition:p);
+  if(!next.some(p=>p.datasetGuid===definition.datasetGuid))next.push(definition);
+  this.persist(next);
+ }
+ get canDelete(){return this.persistenceEnabled&&!this.editLocked&&!!this.savedPivot;}
+ deletePivot(){if(!this.canDelete||!this.confirmDelete)return;this.persist(this.baseline!.pivots.filter(p=>p.datasetGuid!==this.datasetGuid));}
+ private persist(pivots:PivotDefinition[]){
+  const previous=this.baseline!.revisionGuid,expected=normalizePivots(this.preview,pivots);
+  this.invalidate();this.storageEpoch++;this.storageRequest?.unsubscribe();
+  const epoch=this.storageEpoch;this.storageBusy=true;this.uncertain=true;this.storageError='';this.storageNotice='';this.confirmDelete=false;
+  this.storageRequest=this.api.pivotSave(this.preview.guid,previous,expected,structuredClone(this.inputs)).subscribe({
+   next:value=>{
+    if(epoch!==this.storageEpoch)return;
+    try{
+     const state=readPivotBaseline(this.preview,value);
+     if(!state.revisionGuid||state.revisionGuid===previous||!samePivots(state.pivots,expected))throw new Error('Invalid save response');
+     this.baseline=state;this.restoreSelected();this.uncertain=false;this.storageNotice='طرح جدول متقاطع ذخیره شد.';
+    }catch{this.storageError='نتیجه ذخیره قطعی نیست؛ پیش از ارسال مجدد طرح را بازخوانی کنید.';}
+   },
+   error:()=>{if(epoch!==this.storageEpoch)return;this.storageBusy=false;this.storageError='ذخیره ناموفق یا نامشخص است؛ پیش از ارسال مجدد طرح را بازخوانی کنید.';},
+   complete:()=>{if(epoch===this.storageEpoch)this.storageBusy=false;}
+  });
+ }
  private definition():PivotDefinition{
   const d=this.dataset;if(!d)throw new Error('مجموعه داده انتخاب نشده است.');
   const fields=(ordinals:number[])=>ordinals.map(n=>pivotField(d.columns.find(c=>c.ordinal===n)!));
   return validatePivotDefinition({contractVersion:2,datasetGuid:d.datasetGuid,rowDimensions:fields(this.rows),columnDimensions:fields(this.columns),
    measures:this.measures,rowSubtotals:this.rowSubtotals,columnSubtotals:this.columnSubtotals},d.columns);
  }
- get canPreview(){if(this.disabled||this.busy)return false;try{this.definition();return true;}catch{return false;}}
+ get canPreview(){if(this.editLocked||this.busy)return false;try{this.definition();return true;}catch{return false;}}
  generate(){
   if(!this.canPreview)return;
   this.invalidate();const epoch=this.epoch,definition=this.definition();this.busy=true;
