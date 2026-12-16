@@ -273,6 +273,7 @@
      }@else{
      @if(canOpenLayout){<button pButton type="button" class="open-persistent-layout" (click)="openLayout()">طراحی و ذخیره ساختار گزارش</button>}
      @if(renderedLayout;as layoutResult){
+      @if(independentExportJobsEnabled&&independentTableLayoutsEnabled){<app-independent-export-job [reportGuid]="layoutResult.reportGuid" [revision]="layoutResult.revisionGuid" [inputs]="exportJobInputs"/>}
       <p class="notice" role="status">@if(layoutResult.revisionGuid){پیش‌نمایش نسخه ذخیره‌شده طرح}@else{هنوز طرحی ذخیره نشده است. خروجی عادی نمایش داده می‌شود.}</p>
      }
      <section class="independent-preview-results" aria-label="خروجی مجموعه‌های داده">
