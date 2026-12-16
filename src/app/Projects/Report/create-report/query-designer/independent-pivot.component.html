@@ -1,10 +1,32 @@
 <p-panel header="جدول متقاطع (Pivot)" class="pivot-panel">
  <section dir="rtl" class="pivot-workspace">
-  <button pButton type="button" class="pivot-toggle" [disabled]="disabled||!datasets.length" (click)="toggle()">{{open?'بستن طراحی جدول متقاطع':'طراحی جدول متقاطع'}}</button>
+  <button pButton type="button" class="pivot-toggle" [disabled]="editLocked||!datasets.length" (click)="toggle()">{{open?'بستن طراحی جدول متقاطع':'طراحی جدول متقاطع'}}</button>
   @if(open){
-   <p class="muted">پیش‌نمایش از تمام ردیف‌های مجاز مجموعه داده (تا سقف ۱۰٬۰۰۰) محاسبه می‌شود، نه از ردیف‌های نمونه. طرح هنوز ذخیره نمی‌شود.</p>
+   <p class="muted">پیش‌نمایش از تمام ردیف‌های مجاز مجموعه داده (تا سقف ۱۰٬۰۰۰) محاسبه می‌شود، نه از ردیف‌های نمونه. پیش‌نمایش، طرح ذخیره‌شده را تغییر نمی‌دهد.</p>
+   @if(persistenceEnabled){
+    <section class="axis" aria-label="ذخیره طرح جدول متقاطع">
+     <div class="pivot-item">
+      <button pButton type="button" class="pivot-reload" severity="secondary" [outlined]="true" [disabled]="!canReload" (click)="reloadSaved()">{{baseline||uncertain?'بازخوانی و کنارگذاشتن تغییرات محلی':'دریافت طرح ذخیره‌شده'}}</button>
+      @if(baseline){
+       <button pButton type="button" class="pivot-save" [disabled]="!canSave" (click)="savePivot()">ذخیره طرح مجموعه جاری</button>
+       <button type="button" class="pivot-discard" [disabled]="editLocked||!dirty" (click)="discardDraft()">بازگردانی تغییرات</button>
+       <button type="button" class="pivot-delete" [disabled]="!canDelete" (click)="confirmDelete=true">حذف طرح ذخیره‌شده</button>
+      }
+     </div>
+     @if(confirmDelete){
+      <p role="alert">طرح ذخیره‌شده این مجموعه حذف می‌شود. سایر مجموعه‌ها، جدول‌ها و تنظیمات چاپ باقی می‌مانند.</p>
+      <div class="pivot-item"><button type="button" class="pivot-delete-confirm" [disabled]="!canDelete" (click)="deletePivot()">تأیید حذف</button><button type="button" (click)="confirmDelete=false">انصراف</button></div>
+     }
+     @if(storageBusy){<p role="status">در حال ارتباط با سرور...</p>}
+     @if(storageError){<p class="error" role="alert">{{storageError}}</p>}
+     @if(storageNotice){<p role="status">{{storageNotice}}</p>}
+     @if(!baseline&&!uncertain){<small class="muted">برای ذخیره، ابتدا طرح موجود را دریافت کنید. دریافت طرح، تغییرات محلی را جایگزین می‌کند.</small>}
+     @if(dirty){<small class="muted">تغییرات ذخیره نشده‌اند. برای انتخاب مجموعه دیگر ابتدا ذخیره یا بازگردانی کنید.</small>}
+     @if(savedPivot&&!dirty){<small>طرح این مجموعه ذخیره شده است.</small>}
+    </section>
+   }
    <label>مجموعه داده</label>
-   <app-dropdown [ValueMode]="true" [Options]="datasets" DataIdName="datasetGuid" OptionName="label" [Data]="datasetGuid" (DataValueChange)="chooseDataset($event)" [ReadOnly]="disabled" AriaLabel="مجموعه داده جدول متقاطع" Placeholder="انتخاب مجموعه"/>
+   <app-dropdown [ValueMode]="true" [Options]="datasets" DataIdName="datasetGuid" OptionName="label" [Data]="datasetGuid" (DataValueChange)="chooseDataset($event)" [ReadOnly]="editLocked||dirty" AriaLabel="مجموعه داده جدول متقاطع" Placeholder="انتخاب مجموعه"/>
    @if(dataset){
     <div class="pivot-axes">
      @for(a of ['row','column'];track a){
@@ -12,13 +34,13 @@
        <strong>{{a==='row'?'محور سطرها':'محور ستون‌ها'}}</strong>
        @for(n of (a==='row'?rows:columns);track n;let i=$index){
         <div class="pivot-item"><span>{{label(n)}}</span>
-         <button type="button" [disabled]="disabled||i===0" (click)="moveAxis(a==='row'?'row':'column',i,-1)" aria-label="انتقال به بالا">↑</button>
-         <button type="button" [disabled]="disabled||i===(a==='row'?rows.length:columns.length)-1" (click)="moveAxis(a==='row'?'row':'column',i,1)" aria-label="انتقال به پایین">↓</button>
-         <button type="button" [disabled]="disabled" (click)="removeAxis(a==='row'?'row':'column',i)">حذف</button>
+         <button type="button" [disabled]="editLocked||i===0" (click)="moveAxis(a==='row'?'row':'column',i,-1)" aria-label="انتقال به بالا">↑</button>
+         <button type="button" [disabled]="editLocked||i===(a==='row'?rows.length:columns.length)-1" (click)="moveAxis(a==='row'?'row':'column',i,1)" aria-label="انتقال به پایین">↓</button>
+         <button type="button" [disabled]="editLocked" (click)="removeAxis(a==='row'?'row':'column',i)">حذف</button>
         </div>
        }
-       <app-dropdown [ValueMode]="true" [Options]="axisOptions" DataIdName="ordinal" OptionName="label" [Data]="null" (DataValueChange)="addAxis(a==='row'?'row':'column',$event)" [ReadOnly]="disabled||(a==='row'?rows.length:columns.length)>=4||!axisOptions.length" [AriaLabel]="a==='row'?'افزودن فیلد سطر':'افزودن فیلد ستون'" Placeholder="افزودن فیلد"/>
-       <label class="pivot-check"><input type="checkbox" [checked]="a==='row'?rowSubtotals:columnSubtotals" [disabled]="disabled" (change)="setSubtotal(a==='row'?'row':'column',$any($event.target).checked)"/>جمع‌های میانی</label>
+       <app-dropdown [ValueMode]="true" [Options]="axisOptions" DataIdName="ordinal" OptionName="label" [Data]="null" (DataValueChange)="addAxis(a==='row'?'row':'column',$event)" [ReadOnly]="editLocked||(a==='row'?rows.length:columns.length)>=4||!axisOptions.length" [AriaLabel]="a==='row'?'افزودن فیلد سطر':'افزودن فیلد ستون'" Placeholder="افزودن فیلد"/>
+       <label class="pivot-check"><input type="checkbox" [checked]="a==='row'?rowSubtotals:columnSubtotals" [disabled]="editLocked" (change)="setSubtotal(a==='row'?'row':'column',$any($event.target).checked)"/>جمع‌های میانی</label>
       </section>
      }
     </div>
@@ -26,9 +48,9 @@
      <strong>مقادیر محاسباتی</strong>
      @for(m of measures;track m.measureGuid;let i=$index){
       <div class="measure">
-       <label>عنوان<input pInputText [ngModel]="m.label" (ngModelChange)="updateLabel(m,$event)" [readonly]="disabled" maxlength="256"/></label>
-       <app-dropdown [ValueMode]="true" [Options]="operations" DataIdName="value" OptionName="label" [Data]="m.operation" (DataValueChange)="setOperation(m,$event)" [ReadOnly]="disabled" AriaLabel="نوع محاسبه"/>
-       @if(m.operation!=='countRows'&&m.operation!=='formula'){<app-dropdown [ValueMode]="true" [Options]="valueOptions(m)" DataIdName="ordinal" OptionName="label" [Data]="m.value?.ordinal??null" (DataValueChange)="setValue(m,$event)" [ReadOnly]="disabled" AriaLabel="فیلد مقدار" Placeholder="انتخاب فیلد"/>}
+       <label>عنوان<input pInputText [ngModel]="m.label" (ngModelChange)="updateLabel(m,$event)" [readonly]="editLocked" maxlength="256"/></label>
+       <app-dropdown [ValueMode]="true" [Options]="operations" DataIdName="value" OptionName="label" [Data]="m.operation" (DataValueChange)="setOperation(m,$event)" [ReadOnly]="editLocked" AriaLabel="نوع محاسبه"/>
+       @if(m.operation!=='countRows'&&m.operation!=='formula'){<app-dropdown [ValueMode]="true" [Options]="valueOptions(m)" DataIdName="ordinal" OptionName="label" [Data]="m.value?.ordinal??null" (DataValueChange)="setValue(m,$event)" [ReadOnly]="editLocked" AriaLabel="فیلد مقدار" Placeholder="انتخاب فیلد"/>}
        @if(m.operation==='formula'&&m.formula;as root){
         <section class="formula-editor" aria-label="طراحی فرمول ترکیبی">
          <p class="muted">مقادیر پایه یا عدد ثابت را با عملگرها ترکیب کنید. محاسبه در سرور انجام می‌شود.</p>
@@ -38,13 +60,13 @@
         </section>
        }
        <div class="pivot-item">
-        <button type="button" [disabled]="disabled||i===0" (click)="moveMeasure(i,-1)" aria-label="انتقال مقدار به بالا">↑</button>
-        <button type="button" [disabled]="disabled||i===measures.length-1" (click)="moveMeasure(i,1)" aria-label="انتقال مقدار به پایین">↓</button>
-        <button type="button" [disabled]="disabled" (click)="removeMeasure(i)">حذف</button>
+        <button type="button" [disabled]="editLocked||i===0" (click)="moveMeasure(i,-1)" aria-label="انتقال مقدار به بالا">↑</button>
+        <button type="button" [disabled]="editLocked||i===measures.length-1" (click)="moveMeasure(i,1)" aria-label="انتقال مقدار به پایین">↓</button>
+        <button type="button" [disabled]="editLocked" (click)="removeMeasure(i)">حذف</button>
        </div>
       </div>
      }
-     <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="disabled||measures.length>=8" (click)="addMeasure()">افزودن مقدار</button>
+     <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="editLocked||measures.length>=8" (click)="addMeasure()">افزودن مقدار</button>
     </section>
     <button pButton type="button" class="pivot-generate" [disabled]="!canPreview" (click)="generate()">پیش‌نمایش جدول متقاطع</button>
     @if(busy){<p role="status">در حال محاسبه...</p>}
@@ -78,11 +100,11 @@
 
 <ng-template #formulaNode let-node let-m="measure" let-depth="depth">
  <div class="formula-node">
-  <app-dropdown [ValueMode]="true" [Options]="kindOptions(m,node,depth)" DataIdName="value" OptionName="label" [Data]="node.kind" (DataValueChange)="changeKind(m,node,$event,depth)" [ReadOnly]="disabled" AriaLabel="نوع جزء فرمول"/>
+  <app-dropdown [ValueMode]="true" [Options]="kindOptions(m,node,depth)" DataIdName="value" OptionName="label" [Data]="node.kind" (DataValueChange)="changeKind(m,node,$event,depth)" [ReadOnly]="editLocked" AriaLabel="نوع جزء فرمول"/>
   @if(node.kind==='measure'){
-   <app-dropdown [ValueMode]="true" [Options]="baseMeasures" DataIdName="measureGuid" OptionName="label" [Data]="node.measureGuid??null" (DataValueChange)="changeReference(m,node,$event)" [ReadOnly]="disabled||!baseMeasures.length" AriaLabel="مقدار پایه فرمول" Placeholder="انتخاب مقدار"/>
+   <app-dropdown [ValueMode]="true" [Options]="baseMeasures" DataIdName="measureGuid" OptionName="label" [Data]="node.measureGuid??null" (DataValueChange)="changeReference(m,node,$event)" [ReadOnly]="editLocked||!baseMeasures.length" AriaLabel="مقدار پایه فرمول" Placeholder="انتخاب مقدار"/>
   }@else if(node.kind==='constant'){
-   <label>عدد ثابت<input pInputText dir="ltr" inputmode="decimal" maxlength="30" [ngModel]="node.constant??''" (ngModelChange)="changeConstant(m,node,$event)" [readonly]="disabled"/></label>
+   <label>عدد ثابت<input pInputText dir="ltr" inputmode="decimal" maxlength="30" [ngModel]="node.constant??''" (ngModelChange)="changeConstant(m,node,$event)" [readonly]="editLocked"/></label>
   }@else if(binary(node)){
    <div class="formula-operands">
     <section><small>عملوند اول</small><ng-container *ngTemplateOutlet="formulaNode;context:{$implicit:node.left,measure:m,depth:depth+1}"/></section>
