@@ -67,6 +67,19 @@ describe('RPT-38g expression client',()=>{
   expect(()=>verifiedSavedExpression({reportGuid,revisionGuid,result:preview},reportGuid,cellGuid,program)).toThrow();
   expect(verifiedSavedExpression({reportGuid,revisionGuid,result:preview},reportGuid,revisionGuid,program).values).toEqual(preview.values);
  });
+ it('accepts topological dependency order but rejects substituted operands and duplicate results',()=>{
+  const dependentGuid='a10a508b-f0cb-43aa-86c7-62c382bddbc3';
+  const requested:ExpressionProgram={...program,definitions:[
+   {cellGuid:dependentGuid,label:' نسبت ',valueType:'number',expression:{kind:'divide',left:{kind:'reference',referenceGuid:cellGuid},right:{kind:'literal',literalType:'number',literal:'2'}}},
+   ...program.definitions]};
+  const canonical=structuredClone(requested);
+  canonical.definitions.reverse();canonical.definitions[1].label='نسبت';
+  const response:ExpressionValidation={...validation,program:canonical};
+  expect(verifiedExpressionValidation(response,reportGuid,requested)).toEqual(response);
+  const tampered=structuredClone(response);tampered.program.definitions[1].expression.right!.literal='3';
+  expect(()=>verifiedExpressionValidation(tampered,reportGuid,requested)).toThrow();
+  expect(()=>verifiedExpressionPreview({...preview,values:[preview.values[0],preview.values[0]]},reportGuid,requested)).toThrow();
+ });
  it('validates row preview limits, null results and exact cell shape',()=>{
   const rowProgram:ExpressionProgram={...program,scope:'row',bindings:[],definitions:[{...program.definitions[0],expression:{kind:'literal',literalType:'number',literal:null}}]};
   const row:ExpressionPreview={...preview,scope:'row',complete:false,rowsRead:100,hasMore:true,symbols:[],values:[],
