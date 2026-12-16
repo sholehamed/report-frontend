@@ -11,6 +11,7 @@ export REPORT_BINDING_BROWSER_DONE_FILE="$work/done"
 export REPORT_BINDING_BROWSER_EXTENDED=true
 export REPORT_BINDING_BROWSER_LAYOUTS=true
 export REPORT_BINDING_BROWSER_PIVOT=true
+export REPORT_BINDING_BROWSER_PIVOT_EXPORT=true
 unset REPORT_BINDING_BROWSER_EXPORT_LOAD
 export REPORT_BINDING_BROWSER_PRINT=true
 export REPORT_BINDING_BROWSER_EXPORTS=true
@@ -101,7 +102,7 @@ if(!exportsFixture||!['reportGuid','revisionGuid','cancelledId'].every(k=>guid(e
 const pivot=data.pivot;
 if(!pivot||!['reportGuid','initialRevisionGuid','datasetGuid','sharedParameterId'].every(k=>guid(pivot[k]))||
  [layout.reportGuid,exportsFixture.reportGuid,independent.cascadeReportGuid,independent.mixedReportGuid].includes(pivot.reportGuid)||
- pivot.exportHttpVerified!==true||pivot.completeRowCount!==104||pivot.completeSum!=='1283.36'||pivot.decimalValue!=='12.34'||pivot.emptyShared!=='13')
+ pivot.exportHttpVerified!==true||pivot.exportBrowserEnabled!==true||pivot.completeRowCount!==104||pivot.completeSum!=='1283.36'||pivot.decimalValue!=='12.34'||pivot.emptyShared!=='13')
  throw new Error('Invalid isolated pivot browser fixture metadata');
 fs.writeFileSync(process.argv[3],'export const bindingFixture='+JSON.stringify(data)+';\n');
 NODE
