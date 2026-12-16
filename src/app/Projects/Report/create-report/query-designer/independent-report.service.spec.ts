@@ -8,6 +8,9 @@ import {IndependentReportService,IndependentDatasetManifest,IndependentDraft,Ind
 import {defaultPrintSettings} from './independent-print-settings';
 import {ParameterDocument,ParameterInput} from './parameter-profile.service';
 
+import {IndependentExportJobService,ExportJobRequest,ExportJobView,verifiedJob} from './independent-export-job.service';
+import {IndependentExportJobComponent} from './independent-export-job.component';
+
 describe('RPT-35F.6 independent report HTTP contract',()=>{
  const base='http://127.0.0.1:1006/',root=base+'Report/Report/Designer/IndependentReports';
  const manifest:IndependentDatasetManifest={contractVersion:1,datasets:[
@@ -92,5 +95,81 @@ describe('RPT-35F.6 independent report HTTP contract',()=>{
   const request=http.expectOne(root+'/Preview');
   subscription.unsubscribe();
   expect(request.cancelled).toBeTrue();
+ });
+});
+
+
+describe('RPT-36E.10 asynchronous export jobs',()=>{
+ const base='http://127.0.0.1:1006/',root=base+'Report/IndependentExportJobs';
+ const reportGuid='11111111-1111-4111-8111-111111111111',revision='22222222-2222-4222-8222-222222222222',
+  id='33333333-3333-4333-8333-333333333333',key='44444444-4444-4444-8444-444444444444';
+ const request:ExportJobRequest={reportGuid,expectedRevision:revision,format:'csv',idempotencyKey:key,inputs:[]};
+ const queued:ExportJobView={id,status:'Queued',revision:1,format:'csv',created:'2026-12-16T00:00:00Z',updated:'2026-12-16T00:00:00Z',canDownload:false};
+ const ready:ExportJobView={...queued,status:'Succeeded',revision:4,canDownload:true};
+ beforeEach(()=>TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]}));
+ afterEach(()=>TestBed.inject(HttpTestingController).verify());
+
+ it('sends exact pinned revision and idempotency key and never sends client identity',async()=>{
+  const api=TestBed.inject(IndependentExportJobService),http=TestBed.inject(HttpTestingController);
+  const extended={...request,owner:'not trusted',definitionStamp:'not trusted'};
+  const result=firstValueFrom(api.enqueue(extended));
+  const pending=http.expectOne(root+'/');
+  expect(pending.request.method).toBe('POST');
+  expect(pending.request.body).toEqual(request);
+  pending.flush(queued);
+  expect(await result).toEqual(queued);
+ });
+ it('reads status, cancels using exact revision and downloads ZIP with a safe filename',async()=>{
+  const api=TestBed.inject(IndependentExportJobService),http=TestBed.inject(HttpTestingController);
+  const status=firstValueFrom(api.status(id));
+  const read=http.expectOne(root+'/'+id);expect(read.request.method).toBe('GET');read.flush(queued);
+  expect(await status).toEqual(queued);
+  const cancelled=firstValueFrom(api.cancel(queued));
+  const cancel=http.expectOne(root+'/'+id+'/Cancel');expect(cancel.request.method).toBe('POST');
+  expect(cancel.request.body).toEqual({revision:1});cancel.flush({...queued,status:'Cancelled',revision:2});
+  expect((await cancelled).status).toBe('Cancelled');
+  const file=firstValueFrom(api.download(ready));
+  const download=http.expectOne(root+'/'+id+'/Download');expect(download.request.responseType).toBe('blob');
+  const bytes=new Blob(['PK'],{type:'application/zip'});download.flush(bytes);
+  expect(await file).toEqual({blob:bytes,name:'report-'+id.replace(/-/g,'')+'.zip'});
+ });
+ it('rejects invalid status, mismatched id, unsafe revision and invalid download content',async()=>{
+  const api=TestBed.inject(IndependentExportJobService),http=TestBed.inject(HttpTestingController);
+  const status=firstValueFrom(api.status(id));const rejected=expectAsync(status).toBeRejected();
+  http.expectOne(root+'/'+id).flush({...ready,id:key});await rejected;
+  expect(()=>verifiedJob({...queued,revision:Number.MAX_SAFE_INTEGER+1})).toThrow();
+  expect(()=>verifiedJob({...queued,canDownload:true})).toThrow();
+  expect(()=>api.download(queued)).toThrow();
+  const file=firstValueFrom(api.download(ready));const failed=expectAsync(file).toBeRejected();
+  http.expectOne(root+'/'+id+'/Download').flush(new Blob(['bad'],{type:'text/html'}));await failed;
+ });
+ it('keeps the same request after uncertain admission and tears down pending requests',()=>{
+  const api=TestBed.inject(IndependentExportJobService),http=TestBed.inject(HttpTestingController);
+  const panel=new IndependentExportJobComponent(api);panel.reportGuid=reportGuid;panel.revision=revision;panel.inputs=[];
+  panel.ngOnInit();
+  // Seed the pending request directly, independent of browser secure-context support.
+  panel.request=structuredClone(request);panel.retry();
+  const first=http.expectOne(root+'/');expect(first.request.body).toEqual(request);
+  first.flush({}, {status:503,statusText:'Unavailable'});
+  expect(panel.request).toEqual(request);
+  panel.retry();
+  const retry=http.expectOne(root+'/');expect(retry.request.body).toEqual(request);
+  retry.flush(queued);
+  expect(panel.job).toEqual(queued);expect(panel.request).toBeNull();
+  panel.refresh();
+  const poll=http.expectOne(root+'/'+id);
+  panel.ngOnDestroy();
+  expect(poll.cancelled).toBeTrue();
+ });
+ it('stops polling after a cancellation conflict and allows status reconciliation',()=>{
+  const api=TestBed.inject(IndependentExportJobService),http=TestBed.inject(HttpTestingController);
+  const panel=new IndependentExportJobComponent(api);panel.reportGuid=reportGuid;panel.revision=revision;panel.ngOnInit();
+  panel.job=queued;
+  panel.cancel();const cancel=http.expectOne(root+'/'+id+'/Cancel');
+  cancel.flush({}, {status:400,statusText:'Bad Request'});
+  expect(panel.job).toEqual(queued);expect(panel.error).not.toBe('');
+  panel.refresh();http.expectOne(root+'/'+id).flush(ready);
+  expect(panel.job).toEqual(ready);expect(panel.active).toBeFalse();
+  panel.reset();expect(panel.job).toBeNull();panel.ngOnDestroy();
  });
 });
