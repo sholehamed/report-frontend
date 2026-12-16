@@ -45,6 +45,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  independentResult:IndependentReportPreview|null=null;
  readonly independentExportJobsEnabled=environment.independentExportJobsEnabled;
  readonly independentPivotPreviewEnabled=environment.independentPivotPreviewEnabled;
+ readonly independentPivotExportEnabled=environment.independentPivotExportEnabled;
  pivotInputs:ParameterInput[]=[];
  exportJobInputs:ParameterInput[]=[];
  renderedLayout:IndependentLayoutPreview|null=null;
