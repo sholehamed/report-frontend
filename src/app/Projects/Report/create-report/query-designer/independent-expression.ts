@@ -65,6 +65,22 @@ function verifySymbols(symbols:ExpressionBindingInfo[],program:ExpressionProgram
   ids.add(symbol.symbolGuid);
  }
 }
+// Cells may arrive in evaluation order. Only display verified values in definition order.
+export type ExpressionColumn=Pick<ExpressionDefinition,'cellGuid'|'label'|'valueType'>;
+export function orderedExpressionCells(cells:ExpressionValue[],columns:ExpressionColumn[]):ExpressionValue[]{
+ if(!Array.isArray(cells)||cells.length!==columns.length)throw invalid();
+ const byId=new Map(cells.map(cell=>[cell.cellGuid,cell] as const));
+ if(byId.size!==columns.length)throw invalid();
+ return columns.map(({cellGuid,valueType})=>{
+  const c=byId.get(cellGuid);byId.delete(cellGuid);
+  if(!c||c.valueType!==valueType||
+   !(c.value===null||typeof c.value==='string'&&c.value.length<=4096)||
+   (valueType==='boolean'&&c.value!==null&&!['true','false'].includes(c.value))||
+   (valueType==='number'&&c.value!==null&&(c.value.length>128||! /^-?[0-9]+(?:\.[0-9]{1,6})?$/.test(c.value))))throw invalid();
+  return {cellGuid,valueType,value:c.value};
+ });
+}
+
 export function verifiedExpressionPreview(value:ExpressionPreview,reportGuid:string,program:ExpressionProgram):ExpressionPreview{
  if(!value||value.reportGuid!==reportGuid||value.datasetGuid!==program.datasetGuid||value.scope!==program.scope||
  typeof value.complete!=='boolean'||typeof value.hasMore!=='boolean'||!Number.isInteger(value.rowsRead)||value.rowsRead<0||value.rowsRead>10000||
@@ -72,18 +88,7 @@ export function verifiedExpressionPreview(value:ExpressionPreview,reportGuid:str
  (value.complete&&value.hasMore!==(value.rowsRead>100))||(!value.complete&&!value.hasMore)||
  !Array.isArray(value.rows)||!Array.isArray(value.values))throw invalid();
  verifySymbols(value.symbols,program);
- const verifyCells=(cells:ExpressionValue[])=>{
-  if(!Array.isArray(cells)||cells.length!==program.definitions.length)throw invalid();
-  const ids=new Set<string>();
-  for(const c of cells){
-   const d=program.definitions.find(x=>x.cellGuid===c?.cellGuid);
-   if(!d||ids.has(c.cellGuid)||c.valueType!==d.valueType||
-    !(c.value===null||typeof c.value==='string'&&c.value.length<=4096)||
-    (c.valueType==='boolean'&&c.value!==null&&!['true','false'].includes(c.value))||
-    (c.valueType==='number'&&c.value!==null&&(c.value.length>128||! /^-?[0-9]+(?:\.[0-9]{1,6})?$/.test(c.value))))throw invalid();
-   ids.add(c.cellGuid);
-  }
- };
+ const verifyCells=(cells:ExpressionValue[])=>orderedExpressionCells(cells,program.definitions);
  if(program.scope==='row'){
   if(value.values.length!==0||value.rows.length!==Math.min(value.rowsRead,100))throw invalid();
   value.rows.forEach(verifyCells);

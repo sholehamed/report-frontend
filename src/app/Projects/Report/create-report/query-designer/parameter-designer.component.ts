@@ -14,6 +14,7 @@ import {IndependentExpressionEditorComponent} from './independent-expression-edi
 import {IndependentExportJobComponent} from './independent-export-job.component';
 import {IndependentExportHistoryComponent} from './independent-export-history.component';
 import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
+import {IndependentRenderedExpressionComponent} from './independent-rendered-expression.component';
 import {IndependentRenderedTableComponent} from './independent-rendered-table.component';
 import {IndependentLayoutPreview,freezeLayoutPreview,validIndependentPreview} from './independent-layout-preview';
 import {ProfileScalarInputComponent} from './profile-scalar-input.component';
@@ -35,7 +36,7 @@ function newId(){
  if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();
  return '00000000-0000-4000-8000-'+(Date.now().toString(16)+(++nextId).toString(16).padStart(4,'0')).slice(-12).padStart(12,'0');
 }
-@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent,IndependentExportJobComponent,IndependentExportHistoryComponent,IndependentPivotComponent,IndependentExpressionEditorComponent],
+@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent,IndependentRenderedExpressionComponent,IndependentExportJobComponent,IndependentExportHistoryComponent,IndependentPivotComponent,IndependentExpressionEditorComponent],
  templateUrl:'./parameter-designer.component.html',styleUrl:'./parameter-designer.component.scss'})
 export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input({required:true}) designKind:ProfileDesignKind='query';
@@ -799,6 +800,10 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
 
  get canPreviewLayout(){return this.independentTableLayoutsEnabled&&!!this.independentDefinition&&this.canPreview;}
  renderedTable(datasetGuid:string){return this.renderedLayout?.tables.find(t=>t.header.layout.datasetGuid===datasetGuid);}
+ onExpressionRevision(revision:string|null){
+  // Keep the editor mounted, but never offer an outdated layout or export.
+  if(!revision||revision!==this.renderedLayout?.revisionGuid)this.renderedLayout=null;
+ }
  previewLayout(){
   const definition=this.independentDefinition;
   if(!definition||!this.canPreviewLayout)return;
@@ -806,7 +811,8 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
   const epoch=this.lookupEpoch;
   const appliedInputs=clone(this.sampleInputs());
   this.run(this.independentApi.layoutPreview(definition.guid,appliedInputs),d=>{
-   if(epoch!==this.lookupEpoch||this.independentDefinition!==definition||!this.independentTableLayoutsEnabled)return;
+   if(epoch!==this.lookupEpoch||this.independentDefinition!==definition||!this.independentTableLayoutsEnabled||
+    JSON.stringify(this.sampleInputs())!==JSON.stringify(appliedInputs))return;
    try{const result=freezeLayoutPreview(definition,d);this.exportJobInputs=appliedInputs;this.pivotInputs=appliedInputs;this.renderedLayout=result;this.independentResult=result.preview;}
    catch{this.error='ساختار پیش‌نمایش طرح گزارش معتبر نیست.';}
   },'اجرای طرح ذخیره‌شده ناموفق بود؛ نسخه، مقادیر، دسترسی‌ها و قابلیت محاسبات را بررسی کنید.');

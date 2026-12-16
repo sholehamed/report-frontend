@@ -1,4 +1,4 @@
-import {Component,Input,OnChanges,OnDestroy,SimpleChanges} from '@angular/core';
+import {Component,EventEmitter,Output,Input,OnChanges,OnDestroy,SimpleChanges} from '@angular/core';
 import {NgTemplateOutlet} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -46,6 +46,7 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
  @Input({required:true}) preview!:IndependentReportPreview;
  @Input({required:true}) inputs:ParameterInput[]=[];
  @Input() disabled=false;
+ @Output() layoutRevision=new EventEmitter<string|null>();
  open=false;datasetGuid:string|null=null;scope:ExpressionScope='row';
  catalog:ExpressionCatalog|null=null;definitions:ExpressionDefinition[]=[];bindings:ExpressionBinding[]=[];
  result:ExpressionPreview|null=null;resultMode:'draft'|'saved'|null=null;busy=false;error='';
@@ -225,12 +226,13 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
     if(epoch!==this.epoch)return;
     try{
      this.baseline=readExpressionBaseline(report,v);
+     this.layoutRevision.emit(this.baseline.revisionGuid);
      this.definitions=[];this.bindings=[];this.catalog=null;
      if(!this.datasetGuid){const first=this.baseline.programs[0];this.datasetGuid=first?.datasetGuid??this.datasets[0]?.datasetGuid??null;this.scope=first?.scope??'row';}
      this.uncertain=false;loaded=true;this.notice='نسخه ذخیره‌شده بازخوانی شد.';
-    }catch{this.error='ساختار نسخه ذخیره‌شده معتبر نیست.';}
+    }catch{this.layoutRevision.emit(null);this.error='ساختار نسخه ذخیره‌شده معتبر نیست.';}
    },
-   error:()=>{if(epoch===this.epoch){this.busy=false;this.error='بازخوانی طرح ناموفق بود.';}},
+   error:()=>{if(epoch===this.epoch){this.busy=false;this.layoutRevision.emit(null);this.error='بازخوانی طرح ناموفق بود.';}},
    complete:()=>{if(epoch!==this.epoch)return;this.busy=false;if(loaded&&this.datasetGuid)this.loadCatalog();}
   }));
  }
@@ -245,7 +247,7 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
    const canonical=verifiedExpressionValidation(v,report,program).program;
    const next=[...structuredClone(others),canonical];
    // Once the write is dispatched, any ambiguous response requires a fresh read.
-   this.uncertain=true;
+   this.uncertain=true;this.layoutRevision.emit(null);
    return this.api.expressionSave(report,revision,next,inputs).pipe(map(state=>({state,next})));
   })).subscribe({
    next:v=>{if(epoch===this.epoch)this.acceptSave(v.state,v.next,revision);},
@@ -259,6 +261,7 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
   const next=structuredClone(this.baseline!.programs.filter(p=>p.datasetGuid!==this.datasetGuid||p.scope!==this.scope));
   this.invalidate();this.busy=true;this.uncertain=true;this.confirmDelete=false;this.notice='';
   const epoch=this.epoch;
+  this.layoutRevision.emit(null);
   this.request=this.api.expressionSave(report,revision,next,inputs).subscribe({
    next:v=>{if(epoch===this.epoch)this.acceptSave(v,next,revision);},
    error:()=>{if(epoch===this.epoch){this.busy=false;this.error='حذف تأیید نشد؛ نسخه را مجدداً دریافت کنید.';}},
@@ -277,8 +280,8 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
   const p=structuredClone(this.savedProgram!),revision=this.baseline!.revisionGuid!,report=this.preview.guid;
   this.invalidate();this.busy=true;const epoch=this.epoch;
   this.request=this.api.savedExpressionPreview(report,revision,p.datasetGuid,p.scope,structuredClone(this.inputs)).subscribe({
-   next:v=>{if(epoch!==this.epoch)return;try{this.result=verifiedSavedExpression(v,report,revision,p);this.resultMode='saved';}catch{this.error='پاسخ اجرای نسخه ذخیره‌شده معتبر نیست.';}},
-   error:()=>{if(epoch===this.epoch){this.busy=false;this.error='اجرای نسخه ذخیره‌شده ناموفق بود؛ نسخه را بررسی کنید.';}},
+   next:v=>{if(epoch!==this.epoch)return;try{this.result=verifiedSavedExpression(v,report,revision,p);this.resultMode='saved';}catch{this.layoutRevision.emit(null);this.error='پاسخ اجرای نسخه ذخیره‌شده معتبر نیست.';}},
+   error:()=>{if(epoch===this.epoch){this.busy=false;this.layoutRevision.emit(null);this.error='اجرای نسخه ذخیره‌شده ناموفق بود؛ نسخه را بررسی کنید.';}},
    complete:()=>{if(epoch===this.epoch)this.busy=false;}
   });
  }

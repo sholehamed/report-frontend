@@ -3,11 +3,16 @@ import {validCompositionColumns} from './composition-author.service';
 import {compileTable,CompiledTableLayout} from './report-table-layout';
 import {ReportTableFooter,TableGrouping} from './report-table-footer';
 import {freezeLayoutDocument} from './independent-layout';
+import {orderedExpressionCells,type ExpressionColumn,type ExpressionScope,type ExpressionValue} from './independent-expression';
 
 export interface TableFooterValue{cellGuid:string;row:number;column:number;colSpan:number;kind:'label'|'blank'|'aggregate';value:string|null}
 export interface TableGroupSubtotal{key:(string|null)[];rowCount:number;cells:TableFooterValue[]}
 export interface IndependentRenderedTable{header:CompiledTableLayout;footer:ReportTableFooter|null;grouping:TableGrouping|null;cells:TableFooterValue[];groups:TableGroupSubtotal[]}
-export interface IndependentLayoutPreview{reportGuid:string;revisionGuid:string|null;preview:IndependentReportPreview;tables:IndependentRenderedTable[]}
+export interface IndependentRenderedExpression{
+ datasetGuid:string;scope:ExpressionScope;rowsRead:number;complete:boolean;hasMore:boolean;
+ columns:ExpressionColumn[];rows:ExpressionValue[][];values:ExpressionValue[];
+}
+export interface IndependentLayoutPreview{reportGuid:string;revisionGuid:string|null;preview:IndependentReportPreview;tables:IndependentRenderedTable[];expressions?:IndependentRenderedExpression[]}
 
 const invalid=()=>new Error('ساختار پیش‌نمایش طرح گزارش معتبر نیست.');
 const guid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
@@ -71,6 +76,46 @@ function validateGroups(d:IndependentDatasetPreview,table:IndependentRenderedTab
  for(const [key,count] of sampled)if((available.get(key)??0)<count)throw invalid();
  return {groups,cells,total};
 }
+function validRead(dataset:IndependentDatasetPreview,item:IndependentRenderedExpression){
+ const {complete,hasMore,rowsRead}=item;
+ if(typeof complete!=='boolean'||hasMore!==dataset.hasMore||!Number.isInteger(rowsRead)||rowsRead<0||rowsRead>10000)return false;
+ if(!hasMore)return complete&&rowsRead===dataset.rows.length;
+ // A complete read may exceed the display limit. A sampled read stops exactly at it.
+ return dataset.rows.length===dataset.previewLimit&&(complete?rowsRead>dataset.previewLimit:rowsRead===dataset.previewLimit);
+}
+function freezeExpressions(preview:IndependentReportPreview,items:IndependentRenderedExpression[]):IndependentRenderedExpression[]{
+ if(!Array.isArray(items)||items.length>Math.min(16,2*preview.datasets.length))throw invalid();
+ const scopes=new Set<string>(),ids=new Set<string>();
+ const reads=new Map<string,number>();
+ let bytes=0;
+ const encoder=new TextEncoder();
+ return items.map(item=>{
+  const {datasetGuid,scope,rowsRead,complete,hasMore}=item;
+  const dataset=preview.datasets.find(d=>d.datasetGuid===datasetGuid);
+  const key=datasetGuid+':'+scope;
+  if(!dataset||!guid(datasetGuid)||(scope!=='row'&&scope!=='dataset')||scopes.has(key)||
+   !validRead(dataset,item)||(reads.has(datasetGuid)&&reads.get(datasetGuid)!==rowsRead))throw invalid();
+  scopes.add(key);reads.set(datasetGuid,rowsRead);
+  if(!Array.isArray(item.columns)||!item.columns.length||item.columns.length>64||
+   !Array.isArray(item.rows)||!Array.isArray(item.values))throw invalid();
+  const columns=item.columns.map(({cellGuid,label,valueType})=>{
+   if(!guid(cellGuid)||ids.has(cellGuid.toLowerCase())||typeof label!=='string'||!label.trim()||label.length>256||
+    !['text','number','boolean'].includes(valueType))throw invalid();
+   ids.add(cellGuid.toLowerCase());
+   return {cellGuid,label,valueType};
+  });
+  const check=(cells:ExpressionValue[])=>{
+   const ordered=orderedExpressionCells(cells,columns);
+   for(const cell of ordered){
+    bytes+=128+encoder.encode(cell.value??'').length;
+    if(bytes>2_000_000)throw invalid();
+   }
+   return ordered;
+  };
+  if(scope==='row'?item.values.length!==0||item.rows.length!==dataset.rows.length:item.rows.length!==0)throw invalid();
+  return {datasetGuid,scope,rowsRead,complete,hasMore,columns,rows:item.rows.map(check),values:scope==='dataset'?check(item.values):[]};
+ });
+}
 export function freezeLayoutPreview(definition:IndependentSavedDefinition,value:IndependentLayoutPreview):IndependentLayoutPreview{
  if(!value||value.reportGuid!==definition.guid||!validIndependentPreview(definition,value.preview)||
   !Array.isArray(value.tables)||value.tables.length>8||
@@ -98,5 +143,10 @@ export function freezeLayoutPreview(definition:IndependentSavedDefinition,value:
   }
   return {header,footer:design.footer,grouping:design.grouping,cells,groups};
  });
- return {reportGuid:value.reportGuid,revisionGuid:value.revisionGuid,preview:value.preview,tables};
+ const result:IndependentLayoutPreview={reportGuid:value.reportGuid,revisionGuid:value.revisionGuid,preview:value.preview,tables};
+ if(value.expressions!==undefined){
+  if(!value.revisionGuid)throw invalid();
+  result.expressions=freezeExpressions(value.preview,value.expressions);
+ }
+ return result;
 }
