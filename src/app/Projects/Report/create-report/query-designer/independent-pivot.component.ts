@@ -52,7 +52,7 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
  setSubtotal(a:Axis,value:boolean){if(this.disabled)return;this.invalidate();if(a==='row')this.rowSubtotals=value;else this.columnSubtotals=value;}
  addMeasure(){if(this.disabled||!this.dataset||this.measures.length>=8)return;this.invalidate();this.measures.push({measureGuid:newGuid(),label:'تعداد ردیف',operation:'countRows',value:null});}
  updateLabel(m:PivotMeasure,value:string){if(this.disabled||!this.measures.includes(m))return;this.invalidate();m.label=value;}
- setOperation(m:PivotMeasure,op:PivotOperation){if(this.disabled||!this.measures.includes(m)||!this.operations.some(o=>o.value===op))return;this.invalidate();m.operation=op;m.value=null;if(op==='formula')m.formula=newFormula('measure');else delete m.formula;}
+ setOperation(m:PivotMeasure,op:PivotOperation){if(this.disabled||!this.measures.includes(m)||m.operation===op||!this.operations.some(o=>o.value===op))return;this.invalidate();m.operation=op;m.value=null;if(op==='formula')m.formula=newFormula('measure');else delete m.formula;}
  valueOptions(m:PivotMeasure){return (this.dataset?.columns??[]).filter(c=>m.operation==='count'||numericPivotField(pivotField(c)));}
  setValue(m:PivotMeasure,ordinal:unknown){if(this.disabled||!this.measures.includes(m)||(m.operation==='countRows'||m.operation==='formula'))return;const c=this.valueOptions(m).find(f=>f.ordinal===ordinal);if(!c)return;this.invalidate();m.value=pivotField(c);}
  get baseMeasures(){return this.measures.filter(m=>m.operation!=='formula');}
