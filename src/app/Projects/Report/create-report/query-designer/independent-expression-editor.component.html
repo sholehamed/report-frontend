@@ -54,10 +54,12 @@
     }
    </label>
    <label><span><input type="checkbox" [checked]="node.literal===null" [disabled]="locked" (change)="changeLiteral(d,node,$any($event.target).checked?null:(t==='number'?'0':t==='boolean'?'false':''))"/> NULL</span></label>
-  }@else if(functionFor(node,d,t);as f){
-   @for(s of operandSlots;track s;let i=$index){
-    @if(node[s]&&f.operands[i]){
-     <div class="operand"><small>ورودی {{i+1}}</small><ng-container *ngTemplateOutlet="expressionNode;context:{$implicit:node[s],definition:d,type:f.operands[i],depth:depth+1}"/></div>
+  }@else{
+   @if(functionFor(node,d,t);as f){
+    @for(s of operandSlots;track s;let i=$index){
+     @if(node[s]&&f.operands[i]){
+      <div class="operand"><small>ورودی {{i+1}}</small><ng-container *ngTemplateOutlet="expressionNode;context:{$implicit:node[s],definition:d,type:f.operands[i],depth:depth+1}"/></div>
+     }
     }
    }
   }
