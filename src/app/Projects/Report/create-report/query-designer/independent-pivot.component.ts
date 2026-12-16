@@ -8,7 +8,7 @@ import {Subscription} from 'rxjs';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {IndependentReportService,IndependentReportPreview} from './independent-report.service';
 import type {ParameterInput} from './parameter-profile.service';
-import {PivotDefinition,PivotMeasure,PivotOperation,PivotKey,PivotResult,pivotOperations,pivotField,numericPivotField,validatePivotDefinition,verifiedPivotResult} from './independent-pivot';
+import {PivotDefinition,PivotMeasure,PivotOperation,PivotKey,PivotResult,pivotOperations,pivotField,numericPivotField,validatePivotDefinition,verifiedPivotResult,verifiedSavedPivot} from './independent-pivot';
 
 import {PivotFormula,PivotFormulaKind,formulaKinds,formulaBinary,newFormula,formulaSize,formulaLabel,freezeFormula} from './pivot-formula';
 
@@ -32,7 +32,7 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
  get editLocked(){return this.disabled||this.storageBusy||this.uncertain;}
  open=false;datasetGuid:string|null=null;rows:number[]=[];columns:number[]=[];
  measures:PivotMeasure[]=[];rowSubtotals=false;columnSubtotals=false;
- result:PivotResult|null=null;busy=false;error='';
+ result:PivotResult|null=null;resultMode:'draft'|'saved'|null=null;busy=false;error='';
  readonly operations=pivotOperations;
  readonly formulaKinds=formulaKinds;
  private request?:Subscription;private epoch=0;
@@ -44,7 +44,7 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
   else if(changes['disabled']&&this.disabled)this.invalidate();
  }
  ngOnDestroy(){this.invalidate();this.resetStorage();}
- private invalidate(){this.epoch++;this.request?.unsubscribe();this.request=undefined;this.result=null;this.error='';this.busy=false;}
+ private invalidate(){this.epoch++;this.request?.unsubscribe();this.request=undefined;this.result=null;this.resultMode=null;this.error='';this.busy=false;}
  private reset(){this.rows=[];this.columns=[];this.measures=[];this.rowSubtotals=false;this.columnSubtotals=false;}
  toggle(){if(this.editLocked)return;this.invalidate();this.open=!this.open;}
  chooseDataset(id:unknown){if(this.editLocked||this.dirty||typeof id!=='string'||!this.datasets.some(d=>d.datasetGuid===id)||id===this.datasetGuid)return;
@@ -170,8 +170,20 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
   if(!this.canPreview)return;
   this.invalidate();const epoch=this.epoch,definition=this.definition();this.busy=true;
   this.request=this.api.advancedPivotPreview(this.preview.guid,definition,structuredClone(this.inputs)).subscribe({
-   next:value=>{if(epoch!==this.epoch)return;try{this.result=verifiedPivotResult(value,definition);}catch{this.error='ساختار پاسخ جدول متقاطع معتبر نیست.';}},
+   next:value=>{if(epoch!==this.epoch)return;try{this.result=verifiedPivotResult(value,definition);this.resultMode='draft';}catch{this.error='ساختار پاسخ جدول متقاطع معتبر نیست.';}},
    error:()=>{if(epoch!==this.epoch)return;this.busy=false;this.error='پیش‌نمایش جدول متقاطع ناموفق بود؛ دسترسی، مقادیر و حجم داده را بررسی کنید.';},
+   complete:()=>{if(epoch===this.epoch)this.busy=false;}
+  });
+ }
+ get canExecuteSaved(){return this.persistenceEnabled&&!this.editLocked&&!this.busy&&!this.dirty&&!!this.savedPivot&&!!this.baseline?.revisionGuid;}
+ executeSaved(){
+  if(!this.canExecuteSaved)return;
+  const reportGuid=this.preview.guid,revision=this.baseline!.revisionGuid!,definition=structuredClone(this.savedPivot!);
+  this.invalidate();const epoch=this.epoch;this.busy=true;
+  this.request=this.api.savedPivotPreview(reportGuid,revision,definition.datasetGuid,structuredClone(this.inputs)).subscribe({
+   next:value=>{if(epoch!==this.epoch)return;try{this.result=verifiedSavedPivot(value,reportGuid,revision,definition);this.resultMode='saved';}
+    catch{this.error='پاسخ اجرای نسخه ذخیره‌شده معتبر نیست؛ طرح را بازخوانی کنید.';}},
+   error:()=>{if(epoch!==this.epoch)return;this.busy=false;this.error='اجرای طرح ذخیره‌شده ناموفق بود؛ نسخه، دسترسی و مقادیر را بررسی و طرح را بازخوانی کنید.';},
    complete:()=>{if(epoch===this.epoch)this.busy=false;}
   });
  }
