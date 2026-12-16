@@ -4,7 +4,7 @@ import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {CustomQueryVerifiedColumn} from './custom-query-author.service';
 import {ParameterDocument,ParameterInput,ParameterLookupPage,ParameterTarget,QueryLookupInput,QueryLookupInputCatalog,ParameterQueryColumns} from './parameter-profile.service';
 
-import type {PivotDefinition,PivotResult} from './independent-pivot';
+import type {PivotDefinition,PivotResult,SavedPivotPreview} from './independent-pivot';
 import type {IndependentLayoutDocument,IndependentLayoutState} from './independent-layout';
 
 import type {IndependentPrintSettings,PrintFontReference,PrintFontCatalog,PrintFontPreview,PrintPdfPreview} from './independent-print-settings';
@@ -105,6 +105,9 @@ export class IndependentReportService {
  }
  pivotSave(reportGuid:string,expectedRevisionGuid:string|null,pivots:PivotDefinition[],inputs:ParameterInput[]){
   return this.http.post<IndependentLayoutState>(this.url+'/Pivot/Save',{reportGuid,expectedRevisionGuid,pivots:structuredClone(pivots),inputs:structuredClone(inputs)});
+ }
+ savedPivotPreview(reportGuid:string,expectedRevisionGuid:string,datasetGuid:string,inputs:ParameterInput[]){
+  return this.http.post<SavedPivotPreview>(this.url+'/Pivot/SavedPreview',{reportGuid,expectedRevisionGuid,datasetGuid,inputs:structuredClone(inputs)});
  }
  advancedPivotPreview(reportGuid:string,definition:PivotDefinition,inputs:ParameterInput[]){
   return this.http.post<PivotResult>(this.url+'/Pivot/AdvancedPreview',{reportGuid,definition:structuredClone(definition),inputs:structuredClone(inputs)});
