@@ -1,3 +1,5 @@
+import type {IndependentLayoutState} from './independent-layout';
+import type {IndependentReportPreview} from './independent-report.service';
 import type {TableLayoutField} from './report-table-layout';
 
 export type ExpressionScope='row'|'dataset';
@@ -144,4 +146,61 @@ export function verifiedExpressionValidation(value:ExpressionValidation,reportGu
  }
  if(expected.size)throw invalid();
  return structuredClone(value);
+}
+
+
+export interface ExpressionBaseline {revisionGuid:string|null;programs:ExpressionProgram[]}
+export function sameExpressionPrograms(a:ExpressionProgram[],b:ExpressionProgram[]):boolean{
+ try{
+  const key=(programs:ExpressionProgram[])=>programs.map(p=>JSON.stringify({
+   datasetGuid:p.datasetGuid,scope:p.scope,contractVersion:p.contractVersion,
+   bindings:p.bindings.map(bindingKey).sort(),
+   definitions:p.definitions.map(d=>JSON.stringify({cellGuid:d.cellGuid,label:d.label.trim(),valueType:d.valueType,expression:canonicalNode(d.expression)})).sort()
+  })).sort();
+  return JSON.stringify(key(a))===JSON.stringify(key(b));
+ }catch{return false;}
+}
+
+// Verify the whole expression section before any CAS write. Other layout
+// sections remain server-owned; never reconstruct or submit them here.
+export function readExpressionBaseline(preview:IndependentReportPreview,state:IndependentLayoutState):ExpressionBaseline{
+ if(!state||state.reportGuid!==preview.guid)throw invalid();
+ if(state.revisionGuid===null&&state.document===null)return {revisionGuid:null,programs:[]};
+ if(!expressionGuid(state.revisionGuid)||!state.document||state.document.contractVersion!==1||!Array.isArray(state.document.tables))throw invalid();
+ const programs=state.document.expressions??[];
+ if(!Array.isArray(programs)||programs.length>2*preview.datasets.length||programs.length>16)throw invalid();
+ const scopes=new Set<string>(),allCells=new Set<string>();
+ for(const p of programs){
+  if(!p||p.contractVersion!==1||!expressionGuid(p.datasetGuid)||!['row','dataset'].includes(p.scope)||
+   !Array.isArray(p.bindings)||p.bindings.length>256||!Array.isArray(p.definitions)||!p.definitions.length||p.definitions.length>64)throw invalid();
+  const dataset=preview.datasets.find(d=>d.datasetGuid===p.datasetGuid),scope=p.datasetGuid+':'+p.scope;
+  if(!dataset||scopes.has(scope))throw invalid();scopes.add(scope);
+  const known=new Set<string>(),keys=new Set<string>(),used=new Set<string>();
+  for(const b of p.bindings){
+   bindingKey(b);
+   const k=JSON.stringify([b.sourceKind,b.field?.ordinal??null,b.parameterId??null,b.operation??null]);
+   if(known.has(b.symbolGuid)||keys.has(k))throw invalid();
+   if(b.field&&!dataset.columns.some(c=>sameField(c,b.field!)))throw invalid();
+   if(b.sourceKind==='field'&&(p.scope!=='row'||!b.field||b.parameterId!=null||b.operation!=null))throw invalid();
+   if(b.sourceKind==='parameter'&&(!expressionGuid(b.parameterId)||b.field!=null||b.operation!=null))throw invalid();
+   if(b.sourceKind==='aggregate'&&(b.parameterId!=null||!b.operation||
+    (b.operation==='countRows'?b.field!=null:!b.field||!operations.includes(b.operation))))throw invalid();
+   known.add(b.symbolGuid);keys.add(k);
+  }
+  const budget={count:0};
+  const visit=(n:LayoutExpression)=>{
+   if(n.kind==='reference'){if(!n.referenceGuid||!known.has(n.referenceGuid))throw invalid();used.add(n.referenceGuid);}
+   for(const child of [n.left,n.right,n.else])if(child)visit(child);
+  };
+  for(const d of p.definitions){
+   if(!d||!expressionGuid(d.cellGuid)||known.has(d.cellGuid)||allCells.has(d.cellGuid)||!types.includes(d.valueType)||
+    typeof d.label!=='string'||!d.label.trim()||d.label.length>256)throw invalid();
+   canonicalNode(d.expression,1,budget);visit(d.expression);
+   known.add(d.cellGuid);allCells.add(d.cellGuid);
+   if(allCells.size>256)throw invalid();
+  }
+  // Existing server programs may contain unused bindings. Preserve them on
+  // other scopes; the draft editor prunes its own unused bindings.
+ }
+ return {revisionGuid:state.revisionGuid,programs:structuredClone(programs)};
 }

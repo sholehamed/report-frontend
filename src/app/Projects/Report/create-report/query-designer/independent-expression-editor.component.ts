@@ -4,11 +4,12 @@ import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
-import {Subscription,switchMap} from 'rxjs';
+import {Subscription,switchMap,map} from 'rxjs';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {IndependentReportService,IndependentReportPreview} from './independent-report.service';
+import type {IndependentLayoutState} from './independent-layout';
 import type {ParameterInput} from './parameter-profile.service';
-import {ExpressionBinding,ExpressionCatalog,ExpressionDefinition,ExpressionKind,ExpressionPreview,ExpressionProgram,ExpressionScope,ExpressionType,LayoutExpression,verifiedExpressionCatalog,verifiedExpressionPreview,verifiedExpressionValidation} from './independent-expression';
+import {ExpressionBinding,ExpressionCatalog,ExpressionDefinition,ExpressionKind,ExpressionPreview,ExpressionProgram,ExpressionScope,ExpressionType,LayoutExpression,verifiedExpressionCatalog,verifiedExpressionPreview,verifiedExpressionValidation,verifiedSavedExpression,ExpressionBaseline,readExpressionBaseline,sameExpressionPrograms} from './independent-expression';
 
 type Option={value:string;label:string};
 type ReferenceOption=Option&{type:ExpressionType;binding?:Omit<ExpressionBinding,'symbolGuid'>;cellGuid?:string};
@@ -47,7 +48,8 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
  @Input() disabled=false;
  open=false;datasetGuid:string|null=null;scope:ExpressionScope='row';
  catalog:ExpressionCatalog|null=null;definitions:ExpressionDefinition[]=[];bindings:ExpressionBinding[]=[];
- result:ExpressionPreview|null=null;busy=false;error='';
+ result:ExpressionPreview|null=null;resultMode:'draft'|'saved'|null=null;busy=false;error='';
+ baseline:ExpressionBaseline|null=null;uncertain=false;confirmDelete=false;notice='';
  readonly scopes=[{value:'row',label:'هر ردیف'},{value:'dataset',label:'کل مجموعه داده'}];
  readonly valueTypes=types.map(value=>({value,label:names[value]}));
  readonly booleanOptions=[{value:'true',label:'درست'},{value:'false',label:'نادرست'}];
@@ -56,25 +58,38 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
  constructor(private api:IndependentReportService){}
  get datasets(){return this.preview?.datasets??[];}
  get dataset(){return this.datasets.find(d=>d.datasetGuid===this.datasetGuid);}
- get locked(){return this.disabled||this.busy;}
+ get locked(){return this.disabled||this.busy||this.uncertain;}
+ get savedProgram(){return this.baseline?.programs.find(p=>p.datasetGuid===this.datasetGuid&&p.scope===this.scope);}
+ get dirty(){
+  if(!this.baseline||!this.datasetGuid||!this.catalog)return false;
+  if(!this.definitions.length)return !!this.savedProgram;
+  try{return !this.savedProgram||!sameExpressionPrograms([this.program],[this.savedProgram]);}catch{return true;}
+ }
+ get canSwitch(){return !this.locked&&(this.baseline?!this.dirty:!this.definitions.length);}
+ get canReload(){return !this.disabled&&!this.busy;}
+ get canSave(){return !!this.baseline&&this.dirty&&this.canPreview;}
+ get canDelete(){return !this.locked&&!!this.savedProgram;}
+ get canExecuteSaved(){return !this.locked&&!!this.baseline?.revisionGuid&&!!this.savedProgram&&!this.dirty&&this.canPreview;}
  ngOnChanges(c:SimpleChanges){
-  if(c['preview']||c['inputs']){this.reset();this.open=false;this.datasetGuid=null;}
+  if(c['preview']||c['inputs']){this.reset();this.resetStorage();this.open=false;this.datasetGuid=null;}
   else if(c['disabled']&&this.disabled)this.invalidate();
  }
- ngOnDestroy(){this.reset();}
- private invalidate(){this.epoch++;this.request?.unsubscribe();this.request=undefined;this.result=null;this.busy=false;this.error='';}
- private reset(){this.invalidate();this.catalog=null;this.definitions=[];this.bindings=[];}
- toggle(){if(this.disabled)return;this.reset();this.open=!this.open;this.datasetGuid=null;this.scope='row';}
- chooseDataset(id:unknown){if(this.locked||this.definitions.length||typeof id!=='string'||!this.datasets.some(d=>d.datasetGuid===id))return;
+ ngOnDestroy(){this.reset();this.resetStorage();}
+ private invalidate(){this.epoch++;this.request?.unsubscribe();this.request=undefined;this.result=null;this.resultMode=null;this.busy=false;this.error='';}
+ private reset(){this.invalidate();this.catalog=null;this.definitions=[];this.bindings=[];this.confirmDelete=false;this.notice='';}
+ private resetStorage(){this.baseline=null;this.uncertain=false;this.confirmDelete=false;this.notice='';}
+ private restoreSelected(){const p=this.savedProgram;this.definitions=p?structuredClone(p.definitions):[];this.bindings=p?structuredClone(p.bindings):[];this.confirmDelete=false;}
+ toggle(){if(this.disabled||this.busy)return;this.reset();this.resetStorage();this.open=!this.open;this.datasetGuid=null;this.scope='row';}
+ chooseDataset(id:unknown){if(!this.canSwitch||typeof id!=='string'||id===this.datasetGuid||!this.datasets.some(d=>d.datasetGuid===id))return;
   this.reset();this.datasetGuid=id;this.loadCatalog();}
- chooseScope(value:unknown){if(this.locked||this.definitions.length||(value!=='row'&&value!=='dataset')||value===this.scope)return;
+ chooseScope(value:unknown){if(!this.canSwitch||(value!=='row'&&value!=='dataset')||value===this.scope)return;
   this.reset();this.scope=value;if(this.dataset)this.loadCatalog();}
  loadCatalog(){
   if(this.locked||!this.dataset||this.definitions.length)return;
   this.invalidate();this.catalog=null;this.busy=true;const epoch=this.epoch,dataset=this.dataset,report=this.preview.guid,scope=this.scope;
   const fields=dataset.columns.map(c=>({ordinal:c.ordinal,sqlType:c.sqlType,maxLength:c.maxLength,precision:c.precision,scale:c.scale,nullable:c.nullable}));
   this.request=this.api.expressionCatalog(report,dataset.datasetGuid,scope,this.inputs).subscribe({
-   next:v=>{if(epoch!==this.epoch)return;try{this.catalog=verifiedExpressionCatalog(v,report,dataset.datasetGuid,scope,fields);}catch{this.error='کاتالوگ فرمول معتبر نیست.';}},
+   next:v=>{if(epoch!==this.epoch)return;try{this.catalog=verifiedExpressionCatalog(v,report,dataset.datasetGuid,scope,fields);this.restoreSelected();}catch{this.error='کاتالوگ فرمول معتبر نیست.';}},
    error:()=>{if(epoch===this.epoch){this.error='دریافت کاتالوگ فرمول ناموفق بود.';this.busy=false;}},
    complete:()=>{if(epoch===this.epoch)this.busy=false;}
   });
@@ -193,8 +208,77 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
    const canonical=verifiedExpressionValidation(v,report,program);
    return this.api.expressionPreview(report,canonical.program,inputs);
   })).subscribe({
-   next:v=>{if(epoch!==this.epoch)return;try{this.result=verifiedExpressionPreview(v,report,program);}catch{this.error='پاسخ پیش‌نمایش فرمول معتبر نیست.';}},
+   next:v=>{if(epoch!==this.epoch)return;try{this.result=verifiedExpressionPreview(v,report,program);this.resultMode='draft';}catch{this.error='پاسخ پیش‌نمایش فرمول معتبر نیست.';}},
    error:()=>{if(epoch===this.epoch){this.busy=false;this.error='اعتبارسنجی یا پیش‌نمایش فرمول ناموفق بود.';}},
+   complete:()=>{if(epoch===this.epoch)this.busy=false;}
+  });
+ }
+
+ reloadSaved(){
+  if(!this.canReload)return;
+  this.invalidate();this.busy=true;this.uncertain=true;this.confirmDelete=false;this.notice='';
+  const epoch=this.epoch,report=this.preview,inputs=structuredClone(this.inputs);
+  let loaded=false;
+  const subscription=new Subscription();this.request=subscription;
+  subscription.add(this.api.layoutOpen(report.guid,inputs).subscribe({
+   next:v=>{
+    if(epoch!==this.epoch)return;
+    try{
+     this.baseline=readExpressionBaseline(report,v);
+     this.definitions=[];this.bindings=[];this.catalog=null;
+     if(!this.datasetGuid){const first=this.baseline.programs[0];this.datasetGuid=first?.datasetGuid??this.datasets[0]?.datasetGuid??null;this.scope=first?.scope??'row';}
+     this.uncertain=false;loaded=true;this.notice='نسخه ذخیره‌شده بازخوانی شد.';
+    }catch{this.error='ساختار نسخه ذخیره‌شده معتبر نیست.';}
+   },
+   error:()=>{if(epoch===this.epoch){this.busy=false;this.error='بازخوانی طرح ناموفق بود.';}},
+   complete:()=>{if(epoch!==this.epoch)return;this.busy=false;if(loaded&&this.datasetGuid)this.loadCatalog();}
+  }));
+ }
+ discardDraft(){if(this.locked||!this.baseline||!this.catalog)return;this.invalidate();this.restoreSelected();this.notice='تغییرات محلی کنار گذاشته شد.';}
+ save(){
+  if(!this.canSave)return;
+  const program=this.program,report=this.preview.guid,inputs=structuredClone(this.inputs),revision=this.baseline!.revisionGuid;
+  const others=this.baseline!.programs.filter(p=>p.datasetGuid!==program.datasetGuid||p.scope!==program.scope);
+  this.invalidate();this.busy=true;this.confirmDelete=false;this.notice='';
+  const epoch=this.epoch;
+  this.request=this.api.expressionValidate(report,program,inputs).pipe(switchMap(v=>{
+   const canonical=verifiedExpressionValidation(v,report,program).program;
+   const next=[...structuredClone(others),canonical];
+   // Once the write is dispatched, any ambiguous response requires a fresh read.
+   this.uncertain=true;
+   return this.api.expressionSave(report,revision,next,inputs).pipe(map(state=>({state,next})));
+  })).subscribe({
+   next:v=>{if(epoch===this.epoch)this.acceptSave(v.state,v.next,revision);},
+   error:()=>{if(epoch===this.epoch){this.busy=false;this.error=this.uncertain?'ذخیره تأیید نشد؛ نسخه را مجدداً دریافت کنید.':'اعتبارسنجی فرمول ناموفق بود.';}},
+   complete:()=>{if(epoch===this.epoch)this.busy=false;}
+  });
+ }
+ deleteSaved(){
+  if(!this.canDelete||!this.confirmDelete)return;
+  const revision=this.baseline!.revisionGuid,report=this.preview.guid,inputs=structuredClone(this.inputs);
+  const next=structuredClone(this.baseline!.programs.filter(p=>p.datasetGuid!==this.datasetGuid||p.scope!==this.scope));
+  this.invalidate();this.busy=true;this.uncertain=true;this.confirmDelete=false;this.notice='';
+  const epoch=this.epoch;
+  this.request=this.api.expressionSave(report,revision,next,inputs).subscribe({
+   next:v=>{if(epoch===this.epoch)this.acceptSave(v,next,revision);},
+   error:()=>{if(epoch===this.epoch){this.busy=false;this.error='حذف تأیید نشد؛ نسخه را مجدداً دریافت کنید.';}},
+   complete:()=>{if(epoch===this.epoch)this.busy=false;}
+  });
+ }
+ private acceptSave(state:IndependentLayoutState,expected:ExpressionProgram[],previous:string|null){
+  try{
+   const next=readExpressionBaseline(this.preview,state);
+   if(!next.revisionGuid||next.revisionGuid===previous||!sameExpressionPrograms(next.programs,expected))throw Error('Invalid save response');
+   this.baseline=next;this.restoreSelected();this.uncertain=false;this.notice='نسخه جدید طرح تأیید شد.';
+  }catch{this.error='پاسخ ذخیره معتبر نیست؛ نسخه را مجدداً دریافت کنید.';this.uncertain=true;}
+ }
+ executeSaved(){
+  if(!this.canExecuteSaved)return;
+  const p=structuredClone(this.savedProgram!),revision=this.baseline!.revisionGuid!,report=this.preview.guid;
+  this.invalidate();this.busy=true;const epoch=this.epoch;
+  this.request=this.api.savedExpressionPreview(report,revision,p.datasetGuid,p.scope,structuredClone(this.inputs)).subscribe({
+   next:v=>{if(epoch!==this.epoch)return;try{this.result=verifiedSavedExpression(v,report,revision,p);this.resultMode='saved';}catch{this.error='پاسخ اجرای نسخه ذخیره‌شده معتبر نیست.';}},
+   error:()=>{if(epoch===this.epoch){this.busy=false;this.error='اجرای نسخه ذخیره‌شده ناموفق بود؛ نسخه را بررسی کنید.';}},
    complete:()=>{if(epoch===this.epoch)this.busy=false;}
   });
  }

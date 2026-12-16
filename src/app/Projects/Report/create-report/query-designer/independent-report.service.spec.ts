@@ -2,11 +2,11 @@
 import {TestBed} from '@angular/core/testing';
 import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
-import {firstValueFrom,Observable,of,Subject} from 'rxjs';
+import {firstValueFrom,Observable,of,Subject,throwError} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {IndependentReportService,IndependentDatasetManifest,IndependentDraft,IndependentSavedDefinition,IndependentReportPreview} from './independent-report.service';
 import {IndependentExpressionEditorComponent} from './independent-expression-editor.component';
-import type {ExpressionCatalog,ExpressionValidation} from './independent-expression';
+import {ExpressionCatalog,ExpressionValidation,ExpressionProgram,readExpressionBaseline} from './independent-expression';
 import {defaultPrintSettings} from './independent-print-settings';
 import {ParameterDocument,ParameterInput} from './parameter-profile.service';
 
@@ -255,7 +255,7 @@ describe('RPT-38h typed expression editor',()=>{
   parameters:[],datasetAggregates:['countRows'],functions:[{kind:'concat',operands:['text','text'],resultType:'text'},{kind:'if',operands:['boolean','T','T'],resultType:'T'}],
   maxSymbols:256,maxDefinitions:64,maxNodes:512,maxDepth:12,maxTextLength:4096};
  function setup(){
-  const api=jasmine.createSpyObj<IndependentReportService>('api',['expressionCatalog','expressionValidate','expressionPreview']);
+  const api=jasmine.createSpyObj<IndependentReportService>('api',['expressionCatalog','expressionValidate','expressionPreview','layoutOpen','expressionSave','savedExpressionPreview']);
   api.expressionCatalog.and.returnValue(of(catalog));
   const c=new IndependentExpressionEditorComponent(api);c.preview=preview;c.toggle();c.chooseDataset(datasetGuid);c.addDefinition();
   const d=c.definitions[0];c.setType(d,'text');return {api,c,d};
@@ -318,6 +318,56 @@ describe('RPT-38h typed expression editor',()=>{
   c.generate();fixture.detectChanges();
   expect(el.querySelector('.expression-result')?.textContent).toContain('آزمایش خون');
   fixture.destroy();
+ });
+
+ it('preserves other scopes on revision-pinned save and executes only the confirmed saved version',()=>{
+  const {api,c,d}=setup();
+  const oldRevision='11111111-1111-4111-8111-111111111111',newRevision='22222222-2222-4222-8222-222222222222';
+  const other:ExpressionProgram={contractVersion:1,datasetGuid,scope:'dataset',bindings:[],definitions:[
+   {cellGuid:'33333333-3333-4333-8333-333333333333',label:'کل',valueType:'number',expression:{kind:'literal',literalType:'number',literal:'5'}}]};
+  api.layoutOpen.and.returnValue(of({reportGuid,revisionGuid:oldRevision,document:{contractVersion:1,tables:[],expressions:[other]}}));
+  c.reloadSaved();expect(c.baseline?.revisionGuid).toBe(oldRevision);
+  c.addDefinition();const current=c.definitions[0];c.setType(current,'text');c.changeLiteral(current,current.expression,'سلام');
+  const program=c.program;
+  api.expressionValidate.and.returnValue(of({reportGuid,program,symbols:[],requiresComplete:false}));
+  api.expressionSave.and.returnValue(of({reportGuid,revisionGuid:newRevision,document:{contractVersion:1,tables:[],expressions:[other,program]}}));
+  expect(c.canSave).toBeTrue();c.save();
+  expect(api.expressionSave).toHaveBeenCalledWith(reportGuid,oldRevision,[other,program],[]);
+  expect(c.dirty).toBeFalse();expect(c.canExecuteSaved).toBeTrue();expect(c.baseline?.revisionGuid).toBe(newRevision);
+  api.savedExpressionPreview.and.returnValue(of({reportGuid,revisionGuid:newRevision,result:{reportGuid,datasetGuid,scope:'row',complete:true,rowsRead:1,hasMore:false,symbols:[],rows:[[{cellGuid:current.cellGuid,valueType:'text',value:'سلام'}]],values:[]}}));
+  c.executeSaved();expect(api.savedExpressionPreview).toHaveBeenCalledWith(reportGuid,newRevision,datasetGuid,'row',[]);
+  expect(c.resultMode).toBe('saved');expect(c.result?.rows[0][0].value).toBe('سلام');
+  const third='44444444-4444-4444-8444-444444444444';
+  api.expressionSave.and.returnValue(of({reportGuid,revisionGuid:third,document:{contractVersion:1,tables:[],expressions:[other]}}));
+  c.deleteSaved();expect(api.expressionSave.calls.count()).toBe(1);
+  c.confirmDelete=true;c.deleteSaved();expect(api.expressionSave.calls.mostRecent().args).toEqual([reportGuid,newRevision,[other],[]]);
+  expect(c.baseline?.programs).toEqual([other]);expect(c.definitions).toEqual([]);c.ngOnDestroy();
+ });
+ it('locks uncertain writes until reload and refuses stale saved execution without fallback',()=>{
+  const {api,c}=setup();
+  const revision='11111111-1111-4111-8111-111111111111';
+  const original=c.program;
+  api.layoutOpen.and.returnValue(of({reportGuid,revisionGuid:revision,document:{contractVersion:1,tables:[],expressions:[original]}}));
+  c.reloadSaved();expect(c.canExecuteSaved).toBeTrue();
+  api.savedExpressionPreview.and.returnValue(throwError(()=>new Error('stale')));
+  c.executeSaved();expect(c.result).toBeNull();expect(api.expressionPreview).not.toHaveBeenCalled();
+  c.setLabel(c.definitions[0],'جدید');const program=c.program;
+  api.expressionValidate.and.returnValue(of({reportGuid,program,symbols:[],requiresComplete:false}));
+  api.expressionSave.and.returnValue(throwError(()=>new Error('conflict')));
+  c.save();expect(c.uncertain).toBeTrue();expect(c.canSave).toBeFalse();expect(c.canExecuteSaved).toBeFalse();
+  c.reloadSaved();expect(c.uncertain).toBeFalse();expect(c.dirty).toBeFalse();expect(c.canExecuteSaved).toBeTrue();c.ngOnDestroy();
+ });
+ it('rejects duplicate stored scopes, tampered fields and stale save acknowledgements',()=>{
+  const {api,c}=setup();
+  const revision='11111111-1111-4111-8111-111111111111',program=c.program;
+  expect(()=>readExpressionBaseline(preview,{reportGuid,revisionGuid:revision,document:{contractVersion:1,tables:[],expressions:[program,program]}})).toThrow();
+  const invalid:ExpressionProgram={...program,bindings:[{symbolGuid:'33333333-3333-4333-8333-333333333333',sourceKind:'field',field:{...field,sqlType:56}}]};
+  expect(()=>readExpressionBaseline(preview,{reportGuid,revisionGuid:revision,document:{contractVersion:1,tables:[],expressions:[invalid]}})).toThrow();
+  api.layoutOpen.and.returnValue(of({reportGuid,revisionGuid:revision,document:{contractVersion:1,tables:[],expressions:[program]}}));
+  c.reloadSaved();c.setLabel(c.definitions[0],'تغییر');const changed=c.program;
+  api.expressionValidate.and.returnValue(of({reportGuid,program:changed,symbols:[],requiresComplete:false}));
+  api.expressionSave.and.returnValue(of({reportGuid,revisionGuid:revision,document:{contractVersion:1,tables:[],expressions:[changed]}}));
+  c.save();expect(c.uncertain).toBeTrue();expect(c.baseline?.programs).toEqual([program]);expect(c.canSave).toBeFalse();c.ngOnDestroy();
  });
  it('prevents dangling cell references and prunes unused bindings from the request',()=>{
   const {c,d}=setup();

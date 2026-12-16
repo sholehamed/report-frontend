@@ -1,11 +1,28 @@
 <p-panel header="فرمول‌های گزارش">
  <section class="editor" dir="rtl">
-  <button pButton type="button" class="expression-toggle" [disabled]="disabled||!datasets.length" (click)="toggle()">{{open?'بستن ویرایشگر و کنار گذاشتن پیش‌نویس':'طراحی فرمول'}}</button>
+  <button pButton type="button" class="expression-toggle" [disabled]="disabled||busy||!datasets.length" (click)="toggle()">{{open?'بستن ویرایشگر و کنار گذاشتن پیش‌نویس':'طراحی فرمول'}}</button>
   @if(open){
-   <p class="muted">فرمول‌ها با عنوان فیلدهای مجاز، پارامترها و توابع تعریف می‌شوند. محاسبه و اعتبارسنجی در سرور انجام می‌شود. در این بخش فقط پیش‌نمایش موقت داریم.</p>
+   <p class="muted">فرمول‌ها با عنوان فیلدهای مجاز، پارامترها و توابع تعریف می‌شوند. محاسبه و اعتبارسنجی در سرور انجام می‌شود. برای ذخیره، ابتدا نسخه طرح را از سرور دریافت کنید.</p>
+   <section class="definition" aria-label="مدیریت نسخه فرمول">
+    <div class="actions">
+     <button pButton type="button" class="expression-reload" severity="secondary" [outlined]="true" [disabled]="!canReload" (click)="reloadSaved()">{{baseline||uncertain?'بازخوانی و کنار گذاشتن تغییرات محلی':'دریافت طرح ذخیره‌شده'}}</button>
+     @if(baseline){
+      <button pButton type="button" class="expression-save" [disabled]="!canSave" (click)="save()">ذخیره فرمول‌های دامنه جاری</button>
+      <button type="button" [disabled]="locked||!dirty" (click)="discardDraft()">بازگردانی تغییرات</button>
+      <button type="button" class="expression-delete" [disabled]="!canDelete" (click)="confirmDelete=true">حذف فرمول‌های ذخیره‌شده</button>
+     }
+    </div>
+    @if(confirmDelete){
+     <p role="alert">فقط فرمول‌های مجموعه و دامنه جاری حذف می‌شوند. سایر بخش‌های طرح باقی می‌مانند.</p>
+     <div class="actions"><button type="button" class="expression-delete-confirm" [disabled]="!canDelete" (click)="deleteSaved()">تأیید حذف</button><button type="button" (click)="confirmDelete=false">انصراف</button></div>
+    }
+    @if(uncertain){<p role="alert">برای ادامه، نسخه طرح را مجدداً دریافت کنید.</p>}
+    @if(notice){<p role="status">{{notice}}</p>}
+    @if(dirty){<small>تغییرات ذخیره نشده‌اند.</small>}
+   </section>
    <div class="actions">
-    <app-dropdown [ValueMode]="true" [Options]="datasets" DataIdName="datasetGuid" OptionName="label" [Data]="datasetGuid" (DataValueChange)="chooseDataset($event)" [ReadOnly]="locked||!!definitions.length" AriaLabel="مجموعه داده فرمول" Placeholder="انتخاب مجموعه داده"/>
-    <app-dropdown [ValueMode]="true" [Options]="scopes" DataIdName="value" OptionName="label" [Data]="scope" (DataValueChange)="chooseScope($event)" [ReadOnly]="locked||!!definitions.length" AriaLabel="دامنه محاسبه"/>
+    <app-dropdown [ValueMode]="true" [Options]="datasets" DataIdName="datasetGuid" OptionName="label" [Data]="datasetGuid" (DataValueChange)="chooseDataset($event)" [ReadOnly]="!canSwitch" AriaLabel="مجموعه داده فرمول" Placeholder="انتخاب مجموعه داده"/>
+    <app-dropdown [ValueMode]="true" [Options]="scopes" DataIdName="value" OptionName="label" [Data]="scope" (DataValueChange)="chooseScope($event)" [ReadOnly]="!canSwitch" AriaLabel="دامنه محاسبه"/>
     @if(dataset&&!catalog){<button pButton type="button" [disabled]="locked" (click)="loadCatalog()">دریافت کاتالوگ</button>}
    </div>
    @if(catalog){
@@ -21,13 +38,14 @@
      <button pButton type="button" class="expression-add" [disabled]="locked||definitions.length>=catalog.maxDefinitions" (click)="addDefinition()">افزودن فرمول</button>
      <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="locked||!definitions.length" (click)="clear()">پاک کردن پیش‌نویس</button>
      <button pButton type="button" class="expression-preview" [disabled]="!canPreview" (click)="generate()">اعتبارسنجی و پیش‌نمایش</button>
+     <button pButton type="button" class="expression-execute-saved" [disabled]="!canExecuteSaved" (click)="executeSaved()">اجرای نسخه ذخیره‌شده</button>
     </div>
     @if(definitions.length&&!canPreview&&!locked){<small role="status">عنوان، نوع و ارجاع‌های فرمول را کامل کنید.</small>}
    }
    @if(busy){<p role="status">در حال ارتباط با سرور...</p>}
    @if(error){<p role="alert" class="error">{{error}}</p>}
    @if(result;as calculated){
-    <p role="status">پیش‌نمایش موقت — {{calculated.rowsRead}} ردیف مبنای محاسبه. {{calculated.complete?'خواندن کامل':'خواندن نمونه'}} @if(calculated.hasMore){ · ردیف‌های بیشتری وجود دارد.}</p>
+    <p role="status">{{resultMode==='saved'?'اجرای نسخه ذخیره‌شده':'پیش‌نمایش موقت'}} — {{calculated.rowsRead}} ردیف مبنای محاسبه. {{calculated.complete?'خواندن کامل':'خواندن نمونه'}} @if(calculated.hasMore){ · ردیف‌های بیشتری وجود دارد.}</p>
     <div class="scroll" tabindex="0" aria-label="نتیجه فرمول"><table class="expression-result">
      <thead><tr>@for(d of definitions;track d.cellGuid){<th scope="col">{{d.label}}</th>}</tr></thead>
      <tbody>
