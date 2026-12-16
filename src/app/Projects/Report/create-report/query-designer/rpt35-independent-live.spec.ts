@@ -70,6 +70,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
   fixture.detectChanges();
   function editor(){return fixture.debugElement.query(By.directive(ParameterDesignerComponent))?.componentInstance as ParameterDesignerComponent|undefined;}
   async function settled(description:string,allowError=false){
+   console.log('[live acceptance] '+description);
    const deadline=performance.now()+60000;
    do{
     fixture.detectChanges();const e=editor();
@@ -457,13 +458,14 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
   const admission=()=>fixture.debugElement.query(By.directive(IndependentExportJobComponent))?.componentInstance as IndependentExportJobComponent|undefined;
   const history=()=>fixture.debugElement.query(By.directive(IndependentExportHistoryComponent))?.componentInstance as IndependentExportHistoryComponent|undefined;
   async function until(description:string,condition:()=>boolean,timeout=60000){
+   console.log('[export acceptance] '+description);
    const deadline=performance.now()+timeout;
    do{
     fixture.detectChanges();
     if(condition())return;
     await new Promise<void>(resolve=>setTimeout(resolve,30));
    }while(performance.now()<deadline);
-   throw new Error('Timed out: '+description);
+   throw new Error('Timed out: '+description+'; admission='+String(admission()?.job?.status??'none')+'; history='+String(history()?.selected?.status??'none')+'; admission error='+String(admission()?.error??'')+'; history error='+String(history()?.error??''));
   }
   function press(scope:string,label:string){
    fixture.detectChanges();
