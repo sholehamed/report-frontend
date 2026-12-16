@@ -22,6 +22,8 @@ import type {JobFormat} from './independent-export-job.service';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 import {updateFooterCell,setFooterScope} from './report-table-footer';
 import {IndependentPivotComponent} from './independent-pivot.component';
+import {IndependentExpressionEditorComponent} from './independent-expression-editor.component';
+import {sameExpressionPrograms} from './independent-expression';
 import {bindingFixture as data} from './rpt34-binding-live-fixture';
 
 interface Values{region:string;area:string;child:string}
@@ -37,6 +39,8 @@ interface LayoutFixture{
 }
 interface ExportFixture{reportGuid:string;revisionGuid:string;token:string;otherToken:string;expiredToken:string;cancelledId:string}
 interface PivotFixture{reportGuid:string;initialRevisionGuid:string;datasetGuid:string;sharedParameterId:string;emptyShared:string;completeRowCount:number;completeSum:string;decimalValue:string;exportHttpVerified:boolean;exportBrowserEnabled:boolean}
+interface ExpressionFixture{reportGuid:string;initialRevisionGuid:string;datasetGuid:string;sharedParameterId:string;tableGuid:string;completeRowCount:number;completeSum:string;decimalValue:string;sampleLimit:number;emptyShared:string;httpVerified:boolean}
+const expressionFixture=data.expressions as ExpressionFixture;
 const pivotFixture=data.pivot as PivotFixture;
 const exportsFixture=data.exports as ExportFixture;
 const layout=data.layout as LayoutFixture;
@@ -50,7 +54,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
   const auth:HttpInterceptorFn=(req,next)=>{
    if(!req.url.startsWith(data.baseUrl+'/'))throw new Error('Unexpected non-fixture HTTP request');
    const entry:{route:string;status?:number;body?:unknown}={route:req.url.slice(data.baseUrl.length)};
-   if(entry.route.includes('/IndependentReports/Pivot/')||entry.route==='/Report/IndependentPivotExports/Download')entry.body=clone(req.body);
+   if(entry.route.includes('/IndependentReports/Pivot/')||entry.route.includes('/IndependentReports/Expressions/')||entry.route==='/Report/IndependentPivotExports/Download')entry.body=clone(req.body);
    requests.push(entry);
    const token=(req.url.startsWith(data.baseUrl+'/Report/IndependentExportJobs')||entry.route==='/Report/IndependentPivotExports/Download')?exportToken:'report-local-demo:demo-admin';
    return next(req.clone({setHeaders:{Authorization:'Bearer '+token,UserRole:role}})).pipe(
@@ -752,6 +756,150 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(route('AdvancedPreview').length).toBe(draftCount);
    expect(downloadRoute().length).toBe(7);expect(filenames.length).toBe(4);
   }finally{setRole('101');setExportToken(exportsFixture.token);fixture.destroy();}
+ },360000);
+
+ it('RPT-38j.2 authors typed row and dataset formulas, persists both scopes and denies stale or unauthorized executions through real HTTP/SQL',async()=>{
+  const seed=expressionFixture;
+  if(!seed?.reportGuid||seed.httpVerified!==true)throw new Error('Missing reviewed expression HTTP fixture');
+  const {fixture,workspace:w,host,requests,setRole,settled,click,requireEditor,openSaved}=await setup();
+  const api=TestBed.inject(IndependentReportService);
+  const component=()=>fixture.debugElement.query(By.directive(IndependentExpressionEditorComponent))?.componentInstance as IndependentExpressionEditorComponent|undefined;
+  const editor=()=>{const c=component();if(!c)throw new Error('Missing expression editor');return c;};
+  async function idle(description:string,denied=false){
+   console.log('[expression acceptance] '+description);
+   const deadline=performance.now()+60000;
+   do{
+    fixture.detectChanges();const c=editor();
+    if(!c.busy){
+     if(!denied&&c.error)throw new Error(description+': '+c.error);
+     if(denied&&!c.error)throw new Error('Expected denial: '+description);
+     return;
+    }
+    await new Promise<void>(resolve=>setTimeout(resolve,30));
+   }while(performance.now()<deadline);
+   throw new Error('Timed out: '+description);
+  }
+  function choose(label:string,value:unknown,index=0){
+   fixture.detectChanges();
+   const root=fixture.debugElement.query(By.directive(IndependentExpressionEditorComponent));
+   const controls=root.queryAll(By.directive(DropdownComponent)).map(n=>n.componentInstance as DropdownComponent).filter(d=>d.AriaLabel===label);
+   const control=controls[index];
+   if(!control||control.ReadOnly||!control.Options.some(o=>Object.is(o[control.DataIdName],value)))throw new Error('Missing expression dropdown option '+label+' '+String(value));
+   control.valueChanged(value);fixture.detectChanges();
+  }
+  function input(selector:string,value:string,index=0){
+   fixture.detectChanges();const control=host.querySelectorAll<HTMLInputElement>(selector)[index];
+   if(!control||control.readOnly||control.disabled)throw new Error('Missing expression input '+selector);
+   control.value=value;control.dispatchEvent(new Event('input',{bubbles:true}));fixture.detectChanges();
+  }
+  function add(label:string){
+   click('.expression-add');const c=editor();
+   input('app-independent-expression-editor .definition > label > input',label,c.definitions.length-1);
+   expect(c.definitions[c.definitions.length-1].label).toBe(label);
+  }
+  function reference(definition:number,match:(r:ReturnType<IndependentExpressionEditorComponent['referenceOptions']>[number])=>boolean,index:number){
+   const c=editor(),d=c.definitions[definition],option=c.referenceOptions(d,'number').find(match);
+   if(!option)throw new Error('Missing authorized reference');
+   choose('مرجع مجاز فرمول',option.value,index);
+  }
+  const route=(name:string)=>requests.filter(r=>r.route.endsWith('/IndependentReports/Expressions/'+name));
+  const resultCells=()=>Array.from(host.querySelectorAll('.expression-result tbody tr')).map(row=>Array.from(row.querySelectorAll('td bdi')).map(n=>n.textContent?.trim()));
+  function assertDataset(mode:'draft'|'saved',empty=false){
+   const c=editor();expect(c.resultMode).toBe(mode);expect(c.result?.complete).toBeTrue();
+   expect(c.result?.rowsRead).toBe(empty?0:seed.completeRowCount);
+   const values:Record<string,string|null>={'تعداد':empty?'0':'104','جمع':empty?null:seed.completeSum,'متن ترکیبی':empty?'تعداد: 0':'تعداد: 104','تعداد اصلاح شده':empty?'0':'104'};
+   expect(c.definitions.length).toBe(3);
+   expect(c.definitions.map(d=>c.result?.values.find(v=>v.cellGuid===d.cellGuid)?.value)).toEqual(c.definitions.map(d=>values[d.label]));
+   expect(resultCells()).toEqual([c.definitions.map(d=>values[d.label]??'NULL')]);
+  }
+  async function runtime(){
+   await openSaved(seed.reportGuid);click('.open-independent-preview');await settled('expression runtime');
+   const e=requireEditor();expect(e.independentExpressionEditorEnabled).toBeFalse();
+   Object.defineProperty(e,'independentExpressionEditorEnabled',{value:true});
+   click('.profile-preview');await settled('expression source sample');
+   click('.expression-toggle');click('.expression-reload');await idle('read expression baseline');
+   return e;
+  }
+  try{
+   let e=await runtime(),c=editor();
+   expect(c.baseline?.revisionGuid).toBe(seed.initialRevisionGuid);expect(c.baseline?.programs).toEqual([]);
+   if(c.datasetGuid!==seed.datasetGuid){choose('مجموعه داده فرمول',seed.datasetGuid);await idle('choose query dataset');}
+   expect(c.dataset?.rows.length).toBe(seed.sampleLimit);
+   const ordinal=c.dataset!.columns[c.dataset!.columns.length-1].ordinal;
+   add('اختلاف');
+   choose('عملگر یا نوع عبارت','subtract',0);
+   choose('عملگر یا نوع عبارت','reference',1);
+   reference(0,r=>r.binding?.sourceKind==='field'&&r.binding.field?.ordinal===ordinal,0);
+   choose('عملگر یا نوع عبارت','reference',2);
+   reference(0,r=>r.binding?.sourceKind==='parameter'&&r.binding.parameterId===seed.sharedParameterId,1);
+   click('.expression-preview');await idle('row arithmetic sample');
+   expect(c.resultMode).toBe('draft');expect(c.result?.complete).toBeFalse();expect(c.result?.rowsRead).toBe(seed.sampleLimit);
+   expect(resultCells()).toEqual(Array.from({length:seed.sampleLimit},()=>['12.24']));
+   click('.expression-save');await idle('save row formula');
+   const rowRevision=c.baseline?.revisionGuid;
+   if(!rowRevision||rowRevision===seed.initialRevisionGuid)throw new Error('Missing row revision');
+   const rowProgram=clone(c.savedProgram!);expect(c.dirty).toBeFalse();
+   choose('دامنه محاسبه','dataset');await idle('dataset catalog');
+   expect(c.definitions).toEqual([]);
+   add('تعداد');choose('عملگر یا نوع عبارت','reference',0);
+   reference(0,r=>r.binding?.operation==='countRows',0);
+   add('جمع');choose('عملگر یا نوع عبارت','reference',1);
+   reference(1,r=>r.binding?.operation==='sum'&&r.binding.field?.ordinal===ordinal,1);
+   add('متن ترکیبی');choose('نوع نتیجه فرمول','text',2);choose('عملگر یا نوع عبارت','concat',2);
+   input('app-independent-expression-editor .node input:not([type=checkbox])','تعداد: ');
+   choose('عملگر یا نوع عبارت','toText:number',4);choose('عملگر یا نوع عبارت','reference',5);
+   reference(2,r=>r.cellGuid===c.definitions[0].cellGuid,2);
+   expect(c.canPreview).toBeTrue();
+   click('.expression-preview');await idle('full SQL dataset aggregation and Persian text');assertDataset('draft');
+   click('.expression-save');await idle('save dataset formulas without replacing row scope');
+   const revision=c.baseline?.revisionGuid;
+   if(!revision||revision===rowRevision)throw new Error('Missing dataset revision');
+   const saved=clone(c.baseline!.programs);expect(saved.length).toBe(2);
+   expect(sameExpressionPrograms(saved.filter(p=>p.scope==='row'),[rowProgram])).toBeTrue();
+   expect(route('Save').slice(-1)[0]?.body).toEqual({reportGuid:seed.reportGuid,expectedRevisionGuid:rowRevision,expressions:saved,inputs:e.pivotInputs});
+   click('.expression-execute-saved');await idle('saved aggregate execution');assertDataset('saved');
+   expect(route('SavedPreview').slice(-1)[0]?.body).toEqual({reportGuid:seed.reportGuid,expectedRevisionGuid:revision,datasetGuid:seed.datasetGuid,scope:'dataset',inputs:e.pivotInputs});
+   e.requestClose();fixture.detectChanges();w.closeSaved();fixture.detectChanges();expect(component()).toBeUndefined();
+   e=await runtime();c=editor();expect(c.baseline?.revisionGuid).toBe(revision);
+   expect(sameExpressionPrograms(c.baseline!.programs,saved)).toBeTrue();
+   if(c.scope!=='dataset'){choose('دامنه محاسبه','dataset');await idle('reopen dataset scope');}
+   click('.expression-execute-saved');await idle('reopened saved aggregate');assertDataset('saved');
+   const drafts=route('Preview').length;
+   setRole('102');click('.expression-execute-saved');await idle('wrong role',true);
+   expect(c.result).toBeNull();expect(route('SavedPreview').slice(-1)[0]?.status).toBe(400);setRole('101');
+   const remote=clone(saved);remote.find(p=>p.scope==='dataset')!.definitions.find(d=>d.label==='تعداد')!.label='تعداد اصلاح شده';
+   const changed=await firstValueFrom(api.expressionSave(seed.reportGuid,revision,remote,e.pivotInputs));
+   if(!changed.revisionGuid||changed.revisionGuid===revision)throw new Error('Expected remote revision advancement');
+   click('.expression-execute-saved');await idle('stale saved revision',true);
+   expect(c.result).toBeNull();expect(route('SavedPreview').slice(-1)[0]?.status).toBe(400);
+   input('app-independent-expression-editor .definition > label > input','ویرایش همزمان');
+   click('.expression-save');await idle('stale write CAS denial',true);
+   expect(c.uncertain).toBeTrue();expect(c.canSave).toBeFalse();
+   click('.expression-reload');await idle('recover current revision');
+   expect(c.baseline?.revisionGuid).toBe(changed.revisionGuid);expect(c.uncertain).toBeFalse();
+   click('.expression-execute-saved');await idle('current saved execution');assertDataset('saved');
+   const shared=e.parameters.find(p=>p.id===seed.sharedParameterId);
+   if(!shared)throw new Error('Missing applied shared parameter');
+   e.setRuntimeMode(shared,'value');e.setRuntime(shared,seed.emptyShared);fixture.detectChanges();
+   click('.profile-preview');await settled('empty filtered source');
+   click('.expression-toggle');click('.expression-reload');await idle('reload filtered report');c=editor();
+   if(c.scope!=='dataset'){choose('دامنه محاسبه','dataset');await idle('filtered dataset scope');}
+   click('.expression-execute-saved');await idle('empty saved aggregate');assertDataset('saved',true);
+   expect(route('SavedPreview').slice(-1)[0]?.body).toEqual({reportGuid:seed.reportGuid,expectedRevisionGuid:changed.revisionGuid,datasetGuid:seed.datasetGuid,scope:'dataset',inputs:[{parameterId:seed.sharedParameterId,value:{mode:'value',values:[seed.emptyShared]}}]});
+   e.setRuntimeMode(shared,'omit');fixture.detectChanges();click('.profile-preview');await settled('restore source default');
+   click('.expression-toggle');click('.expression-reload');await idle('reload before deletion');c=editor();
+   if(c.scope!=='dataset'){choose('دامنه محاسبه','dataset');await idle('delete dataset scope');}
+   click('.expression-delete');click('.expression-delete-confirm');await idle('delete dataset formulas');
+   expect(c.baseline?.programs.length).toBe(1);expect(c.baseline?.programs[0].scope).toBe('row');
+   choose('دامنه محاسبه','row');await idle('restore row formula');
+   click('.expression-execute-saved');await idle('retained row execution');
+   expect(resultCells()).toEqual(Array.from({length:seed.sampleLimit},()=>['12.24']));
+   click('.expression-delete');click('.expression-delete-confirm');await idle('delete row formulas');
+   const final=await firstValueFrom(api.layoutOpen(seed.reportGuid,e.pivotInputs));
+   expect(final.document?.expressions??[]).toEqual([]);
+   expect(final.document?.tables.map(t=>t.table.tableGuid)).toEqual([seed.tableGuid]);
+   expect(route('Preview').length).toBe(drafts);expect(c.canExecuteSaved).toBeFalse();
+  }finally{setRole('101');fixture.destroy();}
  },360000);
 
 });

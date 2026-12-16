@@ -104,6 +104,12 @@ if(!pivot||!['reportGuid','initialRevisionGuid','datasetGuid','sharedParameterId
  [layout.reportGuid,exportsFixture.reportGuid,independent.cascadeReportGuid,independent.mixedReportGuid].includes(pivot.reportGuid)||
  pivot.exportHttpVerified!==true||pivot.exportBrowserEnabled!==true||pivot.completeRowCount!==104||pivot.completeSum!=='1283.36'||pivot.decimalValue!=='12.34'||pivot.emptyShared!=='13')
  throw new Error('Invalid isolated pivot browser fixture metadata');
+const expressions=data.expressions;
+if(!expressions||!['reportGuid','initialRevisionGuid','datasetGuid','sharedParameterId','tableGuid'].every(k=>guid(expressions[k]))||
+ [pivot.reportGuid,layout.reportGuid,exportsFixture.reportGuid,independent.cascadeReportGuid,independent.mixedReportGuid].includes(expressions.reportGuid)||
+ expressions.httpVerified!==true||expressions.completeRowCount!==104||expressions.completeSum!=='1283.36'||
+ expressions.decimalValue!=='12.34'||expressions.emptyShared!=='13'||expressions.sampleLimit!==100)
+ throw new Error('Invalid isolated expression browser fixture metadata');
 fs.writeFileSync(process.argv[3],'export const bindingFixture='+JSON.stringify(data)+';\n');
 NODE
 npx ng test --configuration=binding-live --watch=false --browsers=ChromeHeadless
