@@ -11,6 +11,8 @@ import type {IndependentLayoutDocument,IndependentLayoutState} from './independe
 import type {IndependentPrintSettings,PrintFontReference,PrintFontCatalog,PrintFontPreview,PrintPdfPreview} from './independent-print-settings';
 import type {IndependentLayoutPreview} from './independent-layout-preview';
 
+import type {ExpressionScope,ExpressionProgram,ExpressionCatalog,ExpressionValidation,ExpressionPreview,ExpressionLayoutState,SavedExpressionPreview} from './independent-expression';
+
 export type PivotExportFormat='csv'|'xlsx'|'pdf';
 const pivotExportMime:Record<PivotExportFormat,string>={csv:'text/csv',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf'};
 const pivotExportGuid=(v:unknown):v is string=>typeof v==='string'&&
@@ -108,6 +110,21 @@ export class IndependentReportService {
  }
  printPdfPreview(reportGuid:string,expectedRevisionGuid:string|null,settings:IndependentPrintSettings|null,inputs:ParameterInput[]){
   return this.http.post<PrintPdfPreview>(this.url+'/Print/PdfPreview',{reportGuid,expectedRevisionGuid,settings,inputs});
+ }
+ expressionCatalog(reportGuid:string,datasetGuid:string,scope:ExpressionScope,inputs:ParameterInput[]){
+  return this.http.post<ExpressionCatalog>(this.url+'/Expressions/Catalog',{reportGuid,datasetGuid,scope,inputs:structuredClone(inputs)});
+ }
+ expressionValidate(reportGuid:string,program:ExpressionProgram,inputs:ParameterInput[]){
+  return this.http.post<ExpressionValidation>(this.url+'/Expressions/Validate',{reportGuid,program:structuredClone(program),inputs:structuredClone(inputs)});
+ }
+ expressionPreview(reportGuid:string,program:ExpressionProgram,inputs:ParameterInput[]){
+  return this.http.post<ExpressionPreview>(this.url+'/Expressions/Preview',{reportGuid,program:structuredClone(program),inputs:structuredClone(inputs)});
+ }
+ expressionSave(reportGuid:string,expectedRevisionGuid:string|null,expressions:ExpressionProgram[],inputs:ParameterInput[]){
+  return this.http.post<ExpressionLayoutState>(this.url+'/Expressions/Save',{reportGuid,expectedRevisionGuid,expressions:structuredClone(expressions),inputs:structuredClone(inputs)});
+ }
+ savedExpressionPreview(reportGuid:string,expectedRevisionGuid:string,datasetGuid:string,scope:ExpressionScope,inputs:ParameterInput[]){
+  return this.http.post<SavedExpressionPreview>(this.url+'/Expressions/SavedPreview',{reportGuid,expectedRevisionGuid,datasetGuid,scope,inputs:structuredClone(inputs)});
  }
  pivotSave(reportGuid:string,expectedRevisionGuid:string|null,pivots:PivotDefinition[],inputs:ParameterInput[]){
   return this.http.post<IndependentLayoutState>(this.url+'/Pivot/Save',{reportGuid,expectedRevisionGuid,pivots:structuredClone(pivots),inputs:structuredClone(inputs)});
