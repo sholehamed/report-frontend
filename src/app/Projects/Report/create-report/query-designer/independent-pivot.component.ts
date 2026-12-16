@@ -1,4 +1,5 @@
 import {Component,Input,OnChanges,OnDestroy,SimpleChanges} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
@@ -9,13 +10,15 @@ import {IndependentReportService,IndependentReportPreview} from './independent-r
 import type {ParameterInput} from './parameter-profile.service';
 import {PivotDefinition,PivotMeasure,PivotOperation,PivotKey,PivotResult,pivotOperations,pivotField,numericPivotField,validatePivotDefinition,verifiedPivotResult} from './independent-pivot';
 
+import {PivotFormula,PivotFormulaKind,formulaKinds,formulaBinary,newFormula,formulaSize,formulaLabel,freezeFormula} from './pivot-formula';
+
 function newGuid(){
  const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
  const h=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');
  return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
 }
 type Axis='row'|'column';
-@Component({selector:'app-independent-pivot',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent],
+@Component({selector:'app-independent-pivot',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,NgTemplateOutlet],
  templateUrl:'./independent-pivot.component.html',styleUrls:['./independent-pivot.component.scss']})
 export class IndependentPivotComponent implements OnChanges,OnDestroy{
  @Input({required:true}) preview!:IndependentReportPreview;
@@ -25,6 +28,7 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
  measures:PivotMeasure[]=[];rowSubtotals=false;columnSubtotals=false;
  result:PivotResult|null=null;busy=false;error='';
  readonly operations=pivotOperations;
+ readonly formulaKinds=formulaKinds;
  private request?:Subscription;private epoch=0;
  constructor(private api:IndependentReportService){}
  get datasets(){return this.preview?.datasets.filter(d=>d.columns.length>=2)??[];}
@@ -48,9 +52,42 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
  setSubtotal(a:Axis,value:boolean){if(this.disabled)return;this.invalidate();if(a==='row')this.rowSubtotals=value;else this.columnSubtotals=value;}
  addMeasure(){if(this.disabled||!this.dataset||this.measures.length>=8)return;this.invalidate();this.measures.push({measureGuid:newGuid(),label:'تعداد ردیف',operation:'countRows',value:null});}
  updateLabel(m:PivotMeasure,value:string){if(this.disabled||!this.measures.includes(m))return;this.invalidate();m.label=value;}
- setOperation(m:PivotMeasure,op:PivotOperation){if(this.disabled||!this.measures.includes(m)||!this.operations.some(o=>o.value===op))return;this.invalidate();m.operation=op;m.value=null;}
+ setOperation(m:PivotMeasure,op:PivotOperation){if(this.disabled||!this.measures.includes(m)||m.operation===op||!this.operations.some(o=>o.value===op))return;this.invalidate();m.operation=op;m.value=null;if(op==='formula')m.formula=newFormula('measure');else delete m.formula;}
  valueOptions(m:PivotMeasure){return (this.dataset?.columns??[]).filter(c=>m.operation==='count'||numericPivotField(pivotField(c)));}
- setValue(m:PivotMeasure,ordinal:unknown){if(this.disabled||!this.measures.includes(m)||m.operation==='countRows')return;const c=this.valueOptions(m).find(f=>f.ordinal===ordinal);if(!c)return;this.invalidate();m.value=pivotField(c);}
+ setValue(m:PivotMeasure,ordinal:unknown){if(this.disabled||!this.measures.includes(m)||(m.operation==='countRows'||m.operation==='formula'))return;const c=this.valueOptions(m).find(f=>f.ordinal===ordinal);if(!c)return;this.invalidate();m.value=pivotField(c);}
+ get baseMeasures(){return this.measures.filter(m=>m.operation!=='formula');}
+ formulaText(m:PivotMeasure){return formulaLabel(m.formula,id=>this.baseMeasures.find(b=>b.measureGuid===id)?.label??'');}
+ formulaValid(m:PivotMeasure){try{freezeFormula(m.formula,new Set(this.baseMeasures.map(b=>b.measureGuid)));return true;}catch{return false;}}
+ binary(node:PivotFormula){return formulaBinary(node.kind);}
+ kindOptions(m:PivotMeasure,node:PivotFormula,depth:number){
+  const canBranch=depth<8&&formulaSize(m.formula)-formulaSize(node)+3<=32;
+  return this.formulaKinds.filter(k=>!formulaBinary(k.value)||canBranch||k.value===node.kind);
+ }
+ changeKind(m:PivotMeasure,node:PivotFormula,kind:PivotFormulaKind,depth:number){
+  if(this.disabled||m.operation!=='formula'||node.kind===kind||!this.kindOptions(m,node,depth).some(k=>k.value===kind))return;
+  const replacement=formulaBinary(node.kind)&&formulaBinary(kind)?{...node,kind}:newFormula(kind);
+  this.replaceNode(m,node,replacement);
+ }
+ changeReference(m:PivotMeasure,node:PivotFormula,id:unknown){
+  if(this.disabled||node.kind!=='measure'||typeof id!=='string'||!this.baseMeasures.some(b=>b.measureGuid===id))return;
+  this.replaceNode(m,node,{kind:'measure',measureGuid:id});
+ }
+ changeConstant(m:PivotMeasure,node:PivotFormula,value:string){
+  if(this.disabled||node.kind!=='constant'||typeof value!=='string'||value.length>30)return;
+  this.replaceNode(m,node,{kind:'constant',constant:value});
+ }
+ private replaceNode(m:PivotMeasure,target:PivotFormula,replacement:PivotFormula){
+  if(this.disabled||!this.measures.includes(m)||m.operation!=='formula'||!m.formula)return;
+  let found=false;
+  const visit=(node:PivotFormula):PivotFormula=>{
+   if(node===target){found=true;return replacement;}
+   if(!formulaBinary(node.kind))return node;
+   return {...node,left:node.left?visit(node.left):null,right:node.right?visit(node.right):null};
+  };
+  const next=visit(m.formula);
+  if(!found||formulaSize(next)>32)return;
+  this.invalidate();m.formula=next;
+ }
  removeMeasure(i:number){if(this.disabled||i<0||i>=this.measures.length)return;this.invalidate();this.measures.splice(i,1);}
  moveMeasure(i:number,delta:number){const j=i+delta;if(this.disabled||i<0||i>=this.measures.length||j<0||j>=this.measures.length)return;this.invalidate();[this.measures[i],this.measures[j]]=[this.measures[j],this.measures[i]];}
  private definition():PivotDefinition{
