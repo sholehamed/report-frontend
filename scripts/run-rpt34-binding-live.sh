@@ -11,6 +11,9 @@ export REPORT_BINDING_BROWSER_DONE_FILE="$work/done"
 export REPORT_BINDING_BROWSER_EXTENDED=true
 export REPORT_BINDING_BROWSER_LAYOUTS=true
 export REPORT_BINDING_BROWSER_PRINT=true
+export REPORT_BINDING_BROWSER_EXPORTS=true
+: "${REPORT_TEST_PDFUNITE:?Provision native pdfunite before live acceptance}"
+: "${REPORT_TEST_PDFINFO:?Provision native pdfinfo before live acceptance}"
 : "${REPORT_PDF_BUNDLE_ROOT:?Provision the reviewed offline PDF bundle before live acceptance}"
 [[ -f "$REPORT_PDF_BUNDLE_ROOT/pdf-bundle.json" ]] || { echo "Missing PDF bundle manifest" >&2; exit 1; }
 pid=""
@@ -86,6 +89,13 @@ if(!layout||!['reportGuid','queryDatasetGuid','compositionDatasetGuid','sharedPa
  layout.decimalValue!=='12.34'||layout.completeSum!=='1283.36'||layout.visibleSum!=='1234'||
  layout.alternateRight!=='0.1'||layout.emptyShared!=='13')
  throw new Error('Invalid isolated layout browser fixture metadata');
+const exportsFixture=data.exports;
+const jwt=value=>typeof value==='string'&&/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value);
+if(!exportsFixture||!['reportGuid','revisionGuid','cancelledId'].every(k=>guid(exportsFixture[k]))||
+ [layout.reportGuid,independent.cascadeReportGuid,independent.mixedReportGuid].includes(exportsFixture.reportGuid)||
+ !['token','otherToken','expiredToken'].every(k=>jwt(exportsFixture[k]))||
+ new Set([exportsFixture.token,exportsFixture.otherToken,exportsFixture.expiredToken]).size!==3)
+ throw new Error('Invalid isolated export browser fixture metadata');
 fs.writeFileSync(process.argv[3],'export const bindingFixture='+JSON.stringify(data)+';\n');
 NODE
 npx ng test --configuration=binding-live --watch=false --browsers=ChromeHeadless
