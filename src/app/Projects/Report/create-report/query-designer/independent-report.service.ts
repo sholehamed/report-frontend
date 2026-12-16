@@ -1,5 +1,6 @@
 import {Injectable,Inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
+import {map} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {CustomQueryVerifiedColumn} from './custom-query-author.service';
 import {ParameterDocument,ParameterInput,ParameterLookupPage,ParameterTarget,QueryLookupInput,QueryLookupInputCatalog,ParameterQueryColumns} from './parameter-profile.service';
@@ -9,6 +10,11 @@ import type {IndependentLayoutDocument,IndependentLayoutState} from './independe
 
 import type {IndependentPrintSettings,PrintFontReference,PrintFontCatalog,PrintFontPreview,PrintPdfPreview} from './independent-print-settings';
 import type {IndependentLayoutPreview} from './independent-layout-preview';
+
+export type PivotExportFormat='csv'|'xlsx'|'pdf';
+const pivotExportMime:Record<PivotExportFormat,string>={csv:'text/csv',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf'};
+const pivotExportGuid=(v:unknown):v is string=>typeof v==='string'&&
+ /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
 
 export type IndependentSourceKind='query'|'composition';
 export interface IndependentDatasetReference {
@@ -108,6 +114,17 @@ export class IndependentReportService {
  }
  savedPivotPreview(reportGuid:string,expectedRevisionGuid:string,datasetGuid:string,inputs:ParameterInput[]){
   return this.http.post<SavedPivotPreview>(this.url+'/Pivot/SavedPreview',{reportGuid,expectedRevisionGuid,datasetGuid,inputs:structuredClone(inputs)});
+ }
+ pivotDownload(reportGuid:string,expectedRevisionGuid:string,datasetGuid:string,format:PivotExportFormat,inputs:ParameterInput[]){
+  if(![reportGuid,expectedRevisionGuid,datasetGuid].every(pivotExportGuid)||!['csv','xlsx','pdf'].includes(format))
+   throw new Error('Invalid saved pivot export request');
+  const body={reportGuid,expectedRevisionGuid,datasetGuid,format,inputs:structuredClone(inputs)};
+  const url=this.base.replace(/\/$/,'')+'/Report/IndependentPivotExports/Download';
+  return this.http.post(url,body,{responseType:'blob'}).pipe(map(blob=>{
+   if(!(blob instanceof Blob)||blob.size<1||blob.size>24_000_000||
+    blob.type.toLowerCase().split(';')[0].trim()!==pivotExportMime[format])throw new Error('Invalid pivot export file');
+   return {blob,name:'pivot-'+reportGuid.replace(/-/g,'').toLowerCase()+'.'+format};
+  }));
  }
  advancedPivotPreview(reportGuid:string,definition:PivotDefinition,inputs:ParameterInput[]){
   return this.http.post<PivotResult>(this.url+'/Pivot/AdvancedPreview',{reportGuid,definition:structuredClone(definition),inputs:structuredClone(inputs)});
