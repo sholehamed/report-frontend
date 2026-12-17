@@ -1,0 +1,2 @@
+# RPT-40B — Visual tabular outputs
+The existing revision-pinned export job requests need no API change. Explain that PDF preserves printable flow, whereas Excel/CSV project ordered data blocks, matrix results and chart values, not graphical chart objects or physical print placement. Quick reports remain unchanged. The live binding CI pins merged RPT-40A; the paired backend independently tests the new full-data projection until paired live acceptance.
