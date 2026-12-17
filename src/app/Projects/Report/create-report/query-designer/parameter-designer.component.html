@@ -277,7 +277,7 @@
      @if(canOpenLayout){<button pButton type="button" class="open-persistent-layout" (click)="openLayout()">طراحی و ذخیره ساختار گزارش</button>}
      @if(renderedLayout;as layoutResult){
       @if(independentExportJobsEnabled&&independentTableLayoutsEnabled){<app-independent-export-job [reportGuid]="layoutResult.reportGuid" [revision]="layoutResult.revisionGuid" [inputs]="exportJobInputs"/>}
-      @if(layoutResult.visualLayout && independentExportJobsEnabled){<p class="notice">PDF کامل مطابق چیدمان ذخیره‌شده تولید می‌شود. Excel و CSV فعلاً خروجی داده‌ای با قالب عادی هستند.</p>}
+      @if(layoutResult.visualLayout && independentExportJobsEnabled){<p class="notice">PDF مطابق چیدمان چاپی ذخیره‌شده تولید می‌شود. Excel و CSV ترتیب اجزا، جدول‌ها و دادهٔ نمودار را حفظ می‌کنند؛ برای نمایش گرافیکی و صفحه‌بندی از PDF استفاده کنید.</p>}
       <p class="notice" role="status">@if(layoutResult.revisionGuid){پیش‌نمایش نسخه ذخیره‌شده طرح}@else{هنوز طرحی ذخیره نشده است. خروجی عادی نمایش داده می‌شود.}</p>
      }
      @if(independentPivotPreviewEnabled&&independentDefinition){<app-independent-pivot [preview]="sample" [inputs]="pivotInputs" [disabled]="busy||confirmDiscard" [persistenceEnabled]="independentTableLayoutsEnabled" [exportEnabled]="independentPivotExportEnabled"/>}
