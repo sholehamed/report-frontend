@@ -1,6 +1,9 @@
 import {TestBed} from '@angular/core/testing';
 import type {IndependentSavedDefinition} from './independent-report.service';
 import {freezeLayoutPreview,IndependentLayoutPreview,IndependentRenderedExpression} from './independent-layout-preview';
+import {IndependentRenderedVisualComponent} from './independent-rendered-visual.component';
+import {createVisualBlock} from './independent-visual-layout';
+import {pivotField,type PivotDefinition} from './independent-pivot';
 import {IndependentRenderedExpressionComponent} from './independent-rendered-expression.component';
 
 describe('RPT-38k saved expression presentation',()=>{
@@ -96,4 +99,34 @@ describe('RPT-38k saved expression presentation',()=>{
   fixture.componentRef.setInput('result',summary);fixture.detectChanges();
   expect(host.textContent).toContain('NULL');expect(host.textContent).not.toContain('متن خالی');
  });
+ it('validates and renders the ordered saved visual layout, matching the same snapshot',()=>{
+  const value=response(),dataset=value.preview.datasets[0];
+  dataset.columns.push({...dataset.columns[0],ordinal:2,label:'گروه'});dataset.rows[0].push('B');
+  const measureGuid=id(12);
+  const pivot:PivotDefinition={contractVersion:2,datasetGuid,rowDimensions:[pivotField(dataset.columns[0])],
+   columnDimensions:[pivotField(dataset.columns[1])],rowSubtotals:false,columnSubtotals:false,
+   measures:[{measureGuid,label:'تعداد',operation:'countRows',value:null}]};
+  value.visualLayout={contractVersion:1,blocks:[
+   {...createVisualBlock('text'),text:'<strong>عنوان</strong>'},createVisualBlock('datasetExpressions',datasetGuid),
+   createVisualBlock('pivot',datasetGuid),createVisualBlock('table',datasetGuid),createVisualBlock('signature')]};
+  value.visualPivots=[{definition:pivot,result:{datasetGuid,sourceRows:1,measures:pivot.measures,columns:[['B']],
+   rows:[{key:['الف'],cells:[['1']],totals:['1']}],columnTotals:[['1']],grandTotals:['1']}}];
+  const checked=freezeLayoutPreview(definition,value);
+  const fixture=TestBed.createComponent(IndependentRenderedVisualComponent);
+  fixture.componentRef.setInput('result',checked);fixture.detectChanges();
+  const host=fixture.nativeElement as HTMLElement;
+  expect(Array.from(host.querySelectorAll('.visual-output-block')).map(b=>b.getAttribute('data-kind')))
+   .toEqual(['text','datasetExpressions','pivot','table','signature']);
+  expect(host.querySelector('.runtime-pivot tfoot')?.textContent).toContain('1');
+  expect(host.querySelector('.visual-text strong')).toBeNull();
+  expect(host.querySelector('.visual-text')?.textContent).toContain('<strong>عنوان</strong>');
+  expect(host.querySelectorAll('app-independent-rendered-expression').length).toBe(1);
+  value.visualPivots[0].result.sourceRows=2;expect(()=>freezeLayoutPreview(definition,value)).toThrow();
+  value.visualPivots[0].result.sourceRows=1;
+  value.visualLayout.blocks.push(createVisualBlock('pivotChart',datasetGuid,id(99)));
+  expect(()=>freezeLayoutPreview(definition,value)).toThrow();
+  value.visualLayout.blocks.pop();
+  value.visualPivots=[];expect(()=>freezeLayoutPreview(definition,value)).toThrow();
+ });
+
 });

@@ -1,0 +1,4 @@
+# RPT-39C — Saved visual preview
+The existing saved-layout preview can carry the server-authorized visual flow and one validated matrix per referenced Pivot dataset. The displayed blocks use their stored order; tables and expressions use the existing renderers; charts use the same bounded matrix model as the designer. Legacy responses without the visual flow still render normally.
+The client rejects orphaned references, invalid result identities and mismatched row coverage. Text is escaped through Angular interpolation. Full export jobs keep the previous rendering contract and the UI explicitly identifies that limitation; sample PDF rendering is provided by the paired backend.
+The live binding workflow pins the merged RPT-39B backend. Angular tests cover the new RPT-39C response and renderer; paired live acceptance follows on the merged backend.
