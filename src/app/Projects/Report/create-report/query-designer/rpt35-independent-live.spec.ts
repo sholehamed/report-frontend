@@ -812,9 +812,37 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(c.definitions.map(d=>c.result?.values.find(v=>v.cellGuid===d.cellGuid)?.value)).toEqual(c.definitions.map(d=>values[d.label]));
    expect(resultCells()).toEqual([c.definitions.map(d=>values[d.label]??'NULL')]);
   }
-  async function runtime(){
+  async function checkLayout(revision:string,renamed=false,empty=false){
+   const before=route('Preview').length,executions=route('SavedPreview').length;
+   click('.profile-layout-preview');await settled('render saved formulas with original table');
+   const layout=requireEditor().renderedLayout;
+   expect(layout?.revisionGuid).toBe(revision);
+   expect(layout?.tables.map(t=>t.header.layout.tableGuid)).toEqual([seed.tableGuid]);
+   expect(layout?.expressions?.length).toBe(2);
+   expect(host.querySelectorAll('.independent-preview-dataset .layout-formulas').length).toBe(2);
+   const row=host.querySelector('.layout-formulas[data-scope="row"]')!;
+   const summary=host.querySelector('.layout-formulas[data-scope="dataset"]')!;
+   expect(row.closest('.independent-preview-dataset')).toBe(summary.closest('.independent-preview-dataset'));
+   const total=empty?0:seed.completeRowCount;
+   expect(row.querySelector('.formula-coverage')?.textContent).toContain(String(total));
+   expect(summary.querySelector('.formula-coverage')?.textContent).toContain(String(total));
+   expect(Array.from(row.querySelectorAll('tbody td'),td=>td.textContent?.trim())).toEqual(Array.from({length:empty?0:seed.sampleLimit},()=>'12.24'));
+   const cells=Array.from(summary.querySelectorAll('tbody td'),td=>td.textContent?.trim());
+   const labels=Array.from(summary.querySelectorAll('thead th'),th=>th.textContent?.trim());
+   const values:Record<string,string>={[renamed?'تعداد اصلاح شده':'تعداد']:String(total),'جمع':empty?'NULL':seed.completeSum,'متن ترکیبی':'تعداد: '+total};
+   expect(labels.length).toBe(3);
+   expect(cells).toEqual(labels.map(label=>values[label!]));
+   expect(route('Preview').length).toBe(before);expect(route('SavedPreview').length).toBe(executions);
+  }
+  async function runtime(savedRevision?:string){
    await openSaved(seed.reportGuid);click('.open-independent-preview');await settled('expression runtime');
    const e=requireEditor();expect(e.independentExpressionEditorEnabled).toBeFalse();
+   if(savedRevision){
+    click('.profile-layout-preview');await settled('saved layout with expression UI disabled');
+    expect(e.renderedLayout?.revisionGuid).toBe(savedRevision);
+    expect(host.querySelector('.layout-formulas')).toBeNull();
+    expect(component()).toBeUndefined();
+   }
    Object.defineProperty(e,'independentExpressionEditorEnabled',{value:true});
    click('.profile-preview');await settled('expression source sample');
    click('.expression-toggle');click('.expression-reload');await idle('read expression baseline');
@@ -859,8 +887,11 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(route('Save').slice(-1)[0]?.body).toEqual({reportGuid:seed.reportGuid,expectedRevisionGuid:rowRevision,expressions:saved,inputs:e.pivotInputs});
    click('.expression-execute-saved');await idle('saved aggregate execution');assertDataset('saved');
    expect(route('SavedPreview').slice(-1)[0]?.body).toEqual({reportGuid:seed.reportGuid,expectedRevisionGuid:revision,datasetGuid:seed.datasetGuid,scope:'dataset',inputs:e.pivotInputs});
+   await checkLayout(revision);
+   setRole('102');click('.profile-layout-preview');await settled('denied formula layout',true);
+   expect(e.renderedLayout).toBeNull();expect(host.querySelector('.layout-formulas')).toBeNull();setRole('101');
    e.requestClose();fixture.detectChanges();w.closeSaved();fixture.detectChanges();expect(component()).toBeUndefined();
-   e=await runtime();c=editor();expect(c.baseline?.revisionGuid).toBe(revision);
+   e=await runtime(revision);c=editor();expect(c.baseline?.revisionGuid).toBe(revision);
    expect(sameExpressionPrograms(c.baseline!.programs,saved)).toBeTrue();
    if(c.scope!=='dataset'){choose('دامنه محاسبه','dataset');await idle('reopen dataset scope');}
    click('.expression-execute-saved');await idle('reopened saved aggregate');assertDataset('saved');
@@ -878,18 +909,23 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    click('.expression-reload');await idle('recover current revision');
    expect(c.baseline?.revisionGuid).toBe(changed.revisionGuid);expect(c.uncertain).toBeFalse();
    click('.expression-execute-saved');await idle('current saved execution');assertDataset('saved');
+   await checkLayout(changed.revisionGuid,true);
    const shared=e.parameters.find(p=>p.id===seed.sharedParameterId);
    if(!shared)throw new Error('Missing applied shared parameter');
    e.setRuntimeMode(shared,'value');e.setRuntime(shared,seed.emptyShared);fixture.detectChanges();
+   expect(host.querySelector('.layout-formulas')).toBeNull();
+   await checkLayout(changed.revisionGuid,true,true);
    click('.profile-preview');await settled('empty filtered source');
    click('.expression-toggle');click('.expression-reload');await idle('reload filtered report');c=editor();
    if(c.scope!=='dataset'){choose('دامنه محاسبه','dataset');await idle('filtered dataset scope');}
    click('.expression-execute-saved');await idle('empty saved aggregate');assertDataset('saved',true);
    expect(route('SavedPreview').slice(-1)[0]?.body).toEqual({reportGuid:seed.reportGuid,expectedRevisionGuid:changed.revisionGuid,datasetGuid:seed.datasetGuid,scope:'dataset',inputs:[{parameterId:seed.sharedParameterId,value:{mode:'value',values:[seed.emptyShared]}}]});
-   e.setRuntimeMode(shared,'omit');fixture.detectChanges();click('.profile-preview');await settled('restore source default');
+   e.setRuntimeMode(shared,'omit');fixture.detectChanges();await checkLayout(changed.revisionGuid,true);
    click('.expression-toggle');click('.expression-reload');await idle('reload before deletion');c=editor();
    if(c.scope!=='dataset'){choose('دامنه محاسبه','dataset');await idle('delete dataset scope');}
+   expect(host.querySelectorAll('.layout-formulas').length).toBe(2);
    click('.expression-delete');click('.expression-delete-confirm');await idle('delete dataset formulas');
+   expect(e.renderedLayout).toBeNull();expect(host.querySelector('.layout-formulas')).toBeNull();
    expect(c.baseline?.programs.length).toBe(1);expect(c.baseline?.programs[0].scope).toBe('row');
    choose('دامنه محاسبه','row');await idle('restore row formula');
    click('.expression-execute-saved');await idle('retained row execution');
@@ -899,6 +935,9 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(final.document?.expressions??[]).toEqual([]);
    expect(final.document?.tables.map(t=>t.table.tableGuid)).toEqual([seed.tableGuid]);
    expect(route('Preview').length).toBe(drafts);expect(c.canExecuteSaved).toBeFalse();
+   click('.profile-layout-preview');await settled('original table after formula deletion');
+   expect(e.renderedLayout?.tables.map(t=>t.header.layout.tableGuid)).toEqual([seed.tableGuid]);
+   expect(e.renderedLayout?.expressions).toBeUndefined();expect(host.querySelector('.layout-formulas')).toBeNull();
   }finally{setRole('101');fixture.destroy();}
  },360000);
 

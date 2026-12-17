@@ -1,0 +1,52 @@
+import {ChangeDetectionStrategy,Component,Input} from '@angular/core';
+import type {IndependentRenderedExpression} from './independent-layout-preview';
+
+@Component({
+ selector:'app-independent-rendered-expression',standalone:true,changeDetection:ChangeDetectionStrategy.OnPush,
+ template:`
+  @let perRow = result.scope==='row';
+  <section class="layout-formulas" dir="rtl" [attr.data-scope]="result.scope">
+   <h4>{{perRow?'فرمول‌های ردیفی':'فرمول‌های مجموعه داده'}}</h4>
+   <p class="formula-coverage">
+    @if(result.complete){محاسبه با همهٔ {{result.rowsRead}} ردیف}
+    @else{محاسبه با نمونهٔ {{result.rowsRead}} ردیفی}
+    @if(perRow && result.hasMore){ · نمایش {{result.rows.length}} ردیف اول}
+   </p>
+   @if(perRow && !result.rows.length){
+    <p>ردیفی برای نمایش نتیجهٔ فرمول وجود ندارد.</p>
+   }@else{
+    <div tabindex="0" role="region" [attr.aria-label]="perRow?'نتیجهٔ فرمول‌های ردیفی':'نتیجهٔ فرمول‌های مجموعه داده'">
+     <table>
+      <thead><tr>
+       @if(perRow){<th scope="col">ردیف</th>}
+       @for(col of result.columns;track col.cellGuid){<th scope="col"><bdi>{{col.label}}</bdi></th>}
+      </tr></thead>
+      <tbody>
+       @for(row of (perRow ? result.rows : [result.values]);track $index){
+        <tr>
+         @if(perRow){<th scope="row">{{$index+1}}</th>}
+         @for(cell of row;track cell.cellGuid){
+          <td>@if(cell.value===null){<span>NULL</span>}@else if(cell.value===''){<span>متن خالی</span>}@else{<bdi>{{cell.value}}</bdi>}</td>
+         }
+        </tr>
+       }
+      </tbody>
+     </table>
+    </div>
+   }
+  </section>
+ `,
+ styles:[`
+  :host{display:block;min-width:0;margin-block:1rem}
+  h4,p{margin:0 0 .45rem}p,span{color:var(--p-text-muted-color,#64748b)}
+  div{max-height:24rem;overflow:auto;border:1px solid var(--p-content-border-color,#cbd5e1);border-radius:.5rem}
+  table{width:100%;border-spacing:0;font-variant-numeric:tabular-nums}
+  th,td{padding:.5rem .75rem;text-align:start;border-bottom:1px solid var(--p-content-border-color,#cbd5e1)}
+  thead th{position:sticky;top:0;background:var(--p-content-hover-background,#f1f5f9)}
+  tbody tr:last-child>*{border-bottom:0}
+  bdi{display:block;white-space:pre-wrap;overflow-wrap:anywhere;min-width:7rem;max-width:36rem}
+ `]
+})
+export class IndependentRenderedExpressionComponent{
+ @Input({required:true}) result!:IndependentRenderedExpression;
+}
