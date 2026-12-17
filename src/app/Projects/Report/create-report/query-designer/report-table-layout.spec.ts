@@ -334,6 +334,17 @@ describe('RPT-36D.3 persisted layout workspace',()=>{
   expect(parent.layoutSessionOpen).toBeFalse();expect(parent.independentResult).toBeNull();
   expect(parent.layoutInputs).toEqual([]);parent.requestClose();expect(closed).toBeTrue();
  });
+ it('leaves Quick mode unchanged and opens the optional visual workspace only on explicit opt-in',()=>{
+  const {fixture,http,host,component,click,open}=setup();open(state(null,null));
+  expect(host.querySelector('.open-visual-designer')).toBeNull();
+  Object.defineProperty(component,'visualEnabled',{value:true});fixture.detectChanges();
+  click('.open-visual-designer');expect(component.visualOpen).toBeTrue();
+  expect(host.querySelector('app-independent-visual-layout')).not.toBeNull();
+  open(state(null,null));
+  click('.visual-close');expect(component.visualOpen).toBeFalse();
+  open(state(null,null));expect(host.querySelector('.layout-edit-table')).not.toBeNull();
+  http.verify();
+ });
  it('validates exact report, revision pair, dataset uniqueness and schema drift',()=>{
   const p=preview(),d=design(p,0),document:IndependentLayoutDocument={contractVersion:1,tables:[d]};
   expect(freezeLayoutState(p,state(null,null)).document).toBeNull();

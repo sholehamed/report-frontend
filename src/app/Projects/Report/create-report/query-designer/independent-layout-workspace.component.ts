@@ -1,3 +1,5 @@
+import {environment} from '../../../../../environments/environment';
+import {IndependentVisualLayoutComponent} from './independent-visual-layout.component';
 import {Component,Input,Output,EventEmitter,OnInit,OnDestroy} from '@angular/core';
 import {Observable,Subscription} from 'rxjs';
 import {IndependentReportPreview,IndependentReportService} from './independent-report.service';
@@ -6,14 +8,20 @@ import {IndependentLayoutState,IndependentLayoutDocument,IndependentTableDesign,
 import {IndependentPrintWorkspaceComponent} from './independent-print-workspace.component';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
 
-@Component({selector:'app-independent-layout-workspace',standalone:true,imports:[ReportTableDesignerComponent,IndependentPrintWorkspaceComponent],
+@Component({selector:'app-independent-layout-workspace',standalone:true,imports:[ReportTableDesignerComponent,IndependentPrintWorkspaceComponent,IndependentVisualLayoutComponent],
  templateUrl:'./independent-layout-workspace.component.html',styleUrl:'./independent-layout-workspace.component.scss'})
 export class IndependentLayoutWorkspaceComponent implements OnInit,OnDestroy{
  @Input({required:true}) preview!:IndependentReportPreview;
  @Input({required:true}) inputs:ParameterInput[]=[];
  @Output() close=new EventEmitter<void>();
  printOpen=false;
- get canOpenPrint(){return this.editable&&!this.dirty&&!this.editing&&!this.printOpen;}
+ readonly visualEnabled=environment.independentVisualLayoutEnabled;
+ visualOpen=false;
+ get canOpenVisual(){return this.visualEnabled&&this.editable&&!this.dirty&&!this.editing&&!this.printOpen&&!this.visualOpen;}
+ openVisual(){if(this.canOpenVisual)this.visualOpen=true;}
+ closeVisual(){this.visualOpen=false;this.baseline=null;this.draft=emptyLayout();this.reload();}
+
+ get canOpenPrint(){return this.editable&&!this.dirty&&!this.editing&&!this.printOpen&&!this.visualOpen;}
  openPrint(){if(this.canOpenPrint)this.printOpen=true;}
  closePrint(){this.printOpen=false;this.baseline=null;this.draft=emptyLayout();this.reload();}
  baseline:IndependentLayoutState|null=null;

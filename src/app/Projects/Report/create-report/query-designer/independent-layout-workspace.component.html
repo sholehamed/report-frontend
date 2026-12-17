@@ -1,4 +1,6 @@
-@if(printOpen){
+@if(visualOpen){
+ <app-independent-visual-layout [preview]="preview" [inputs]="inputs" (close)="closeVisual()"/>
+}@else if(printOpen){
  <app-independent-print-workspace [preview]="preview" [inputs]="inputs" (close)="closePrint()"/>
 }@else{
 <section class="layout-workspace" dir="rtl" aria-label="طرح ذخیره‌شدنی گزارش">
@@ -15,6 +17,9 @@
  }@else{
   <div class="layout-actions">
    <button type="button" class="layout-reload" [disabled]="busy||!!editing||!!remote||(!uncertain&&dirty)" (click)="reload()">{{uncertain?'بازخوانی و بررسی نتیجه':'بازخوانی طرح'}}</button>
+   @if(visualEnabled){
+    <button type="button" class="open-visual-designer" [disabled]="!canOpenVisual" (click)="openVisual()">طراحی بصری پیشرفته</button>
+   }
    <button type="button" class="open-print-designer" [disabled]="!canOpenPrint" (click)="openPrint()">طراحی چاپ</button>
    <button type="button" class="layout-save" [disabled]="!canSave" (click)="save()">ذخیره کل طرح</button>
    @if(baseline){<small>{{dirty?'تغییرات ذخیره‌نشده':baseline.revisionGuid?'نسخه ذخیره‌شده':'هنوز طرحی ذخیره نشده است'}}</small>}
