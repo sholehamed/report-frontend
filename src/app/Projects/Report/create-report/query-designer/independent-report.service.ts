@@ -1,3 +1,4 @@
+import type {VisualLayout} from './independent-visual-layout';
 import {Injectable,Inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
 import {map} from 'rxjs';
@@ -94,6 +95,10 @@ export class IndependentReportService {
  }
  layoutSave(reportGuid:string,expectedRevisionGuid:string|null,document:IndependentLayoutDocument,inputs:ParameterInput[]){
   return this.http.post<IndependentLayoutState>(this.url+'/Layout/Save',{reportGuid,expectedRevisionGuid,document,inputs});
+ }
+ visualLayoutSave(reportGuid:string,expectedRevisionGuid:string|null,visualLayout:VisualLayout|null,inputs:ParameterInput[]){
+  return this.http.post<IndependentLayoutState>(this.url+'/Layout/Visual/Save',{reportGuid,expectedRevisionGuid,
+   visualLayout:structuredClone(visualLayout),inputs:structuredClone(inputs)});
  }
  layoutPreview(reportGuid:string,inputs:ParameterInput[]){
   return this.http.post<IndependentLayoutPreview>(this.url+'/Layout/Preview',{reportGuid,inputs});
