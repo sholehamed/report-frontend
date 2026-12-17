@@ -1,0 +1,2 @@
+# RPT-40A — Full visual PDF
+The saved visual preview already carries its revision and the applied parameter snapshot. The existing PDF export job now honors that layout on the paired backend; no request changes. The UI distinguishes the visual PDF from Excel and CSV, which still use the established tabular output. The live binding regression pins merged RPT-39C; RPT-40A backend separately verifies full streaming and native PDF assembly.
