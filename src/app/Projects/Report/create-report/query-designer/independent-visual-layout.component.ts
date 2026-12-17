@@ -4,10 +4,18 @@ import {IndependentReportPreview,IndependentReportService} from './independent-r
 import type {ParameterInput} from './parameter-profile.service';
 import type {IndependentLayoutState} from './independent-layout';
 import {compileTable,CompiledTableLayout} from './report-table-layout';
+import {IndependentRenderedExpressionComponent} from './independent-rendered-expression.component';
+import {IndependentVisualChartComponent} from './independent-visual-chart.component';
+import type {IndependentRenderedExpression} from './independent-layout-preview';
+import {verifiedSavedPivot,type PivotResult} from './independent-pivot';
+import {verifiedSavedExpression,verifiedExpressionFormats,orderedExpressionCells} from './independent-expression';
+import {pivotAxisLabel} from './independent-visual-chart';
 import {createVisualBlock,copyVisualBlock,quickVisual,freezeVisual,readVisualState,sameVisual,
- VisualBlock,VisualBlockKind,VisualLayout,VisualState,VisualAlignment,VisualTextStyle,visualLabels} from './independent-visual-layout';
+ VisualBlock,VisualBlockKind,VisualLayout,VisualState,VisualAlignment,VisualTextStyle,VisualChartMode,visualLabels,
+ isVisualData,expressionScope,stackable,visualSourceAvailable,visualSourceKey,visualDataKinds} from './independent-visual-layout';
 
 @Component({selector:'app-independent-visual-layout',standalone:true,
+ imports:[IndependentRenderedExpressionComponent,IndependentVisualChartComponent],
  templateUrl:'./independent-visual-layout.component.html',styleUrl:'./independent-visual-layout.component.scss'})
 export class IndependentVisualLayoutComponent implements OnInit,OnDestroy{
  @Input({required:true}) preview!:IndependentReportPreview;
@@ -15,6 +23,9 @@ export class IndependentVisualLayoutComponent implements OnInit,OnDestroy{
  @Output() close=new EventEmitter<void>();
  readonly labels=visualLabels;
  readonly palette:VisualBlockKind[]=['text','divider','spacer','pageBreak','signature'];
+ readonly dataKinds=visualDataKinds;
+ readonly isData=isVisualData;
+ readonly axisLabel=pivotAxisLabel;
  baseline:VisualState|null=null;
  remote:VisualState|null=null;
  draft:VisualLayout|null=null;
@@ -28,15 +39,21 @@ export class IndependentVisualLayoutComponent implements OnInit,OnDestroy{
  private destroyed=false;
  private dragged:string|null=null;
  private samples=new Map<string,CompiledTableLayout>();
+ private pivotResults=new Map<string,PivotResult>();
+ private expressionResults=new Map<string,IndependentRenderedExpression>();
+ private resultErrors=new Map<string,string>();
+ private dataPending?:Subscription;
+ dataBusy:string|null=null;
  constructor(private api:IndependentReportService){}
  ngOnInit(){this.frozenInputs=structuredClone(this.inputs);this.reload();}
- ngOnDestroy(){this.destroyed=true;this.pending?.unsubscribe();}
+ ngOnDestroy(){this.destroyed=true;this.pending?.unsubscribe();this.dataPending?.unsubscribe();}
  get blocks(){return this.draft?.blocks??[];}
  get selected(){return this.blocks.find(b=>b.blockGuid===this.selectedId);}
  get selectedIndex(){return this.blocks.findIndex(b=>b.blockGuid===this.selectedId);}
  get dirty(){return !!this.baseline&&!sameVisual(this.draft,this.baseline.visual);}
  get editable(){return !!this.baseline&&!this.busy&&!this.uncertain&&!this.remote&&!this.confirmClose&&!this.confirmQuick;}
- get canSave(){return this.editable&&this.dirty&&!this.error;}
+ get missingSources(){return this.blocks.filter(b=>!this.sourceAvailable(b)).length;}
+ get canSave(){return this.editable&&this.dirty&&!this.error&&!this.missingSources;}
  get canUndo(){return this.editable&&this.previous.length>0;}
  get canRedo(){return this.editable&&this.next.length>0;}
  get paperWidth(){
@@ -50,7 +67,55 @@ export class IndependentVisualLayoutComponent implements OnInit,OnDestroy{
  sample(id:string|null){return id?this.samples.get(id):undefined;}
  headerRows(table:CompiledTableLayout){return Array.from({length:table.headerRows},(_,i)=>i);}
  headers(table:CompiledTableLayout,row:number){return table.headerCells.filter(c=>c.row===row);}
- blockLabel(b:VisualBlock){return b.kind==='table'?(this.dataset(b.datasetGuid)?.label??this.labels.table):this.labels[b.kind];}
+ blockLabel(b:VisualBlock){
+  const name=this.dataset(b.datasetGuid)?.label;
+  return b.kind==='table'?(name??this.labels.table):isVisualData(b.kind)&&name?this.labels[b.kind]+' · '+name:this.labels[b.kind];
+ }
+ pivotDefinition(b:VisualBlock){return this.baseline?.pivots.find(p=>p.datasetGuid===b.datasetGuid);}
+ expressionDefinition(b:VisualBlock){return this.baseline?.expressions.find(p=>p.datasetGuid===b.datasetGuid&&p.scope===expressionScope(b.kind));}
+ sourceAvailable(b:VisualBlock){return !!this.baseline&&visualSourceAvailable(this.baseline,b);}
+ datasetsFor(kind:VisualBlockKind){
+  if(kind==='pivot'||kind==='pivotChart')return this.preview.datasets.filter(d=>this.baseline?.pivots.some(p=>p.datasetGuid===d.datasetGuid));
+  if(kind==='rowExpressions'||kind==='datasetExpressions')return this.preview.datasets.filter(d=>this.baseline?.expressions.some(p=>p.datasetGuid===d.datasetGuid&&p.scope===expressionScope(kind)));
+  return this.preview.datasets;
+ }
+ canAddData(kind:VisualBlockKind,id:string){return this.datasetsFor(kind).some(d=>d.datasetGuid===id);}
+ chartStackable(b:VisualBlock){return stackable(this.pivotDefinition(b)?.measures.find(m=>m.measureGuid===b.measureGuid));}
+ pivotResult(b:VisualBlock){return this.pivotResults.get(visualSourceKey(b));}
+ expressionResult(b:VisualBlock){return this.expressionResults.get(visualSourceKey(b));}
+ previewError(b:VisualBlock){return this.resultErrors.get(visualSourceKey(b));}
+ isLoading(b:VisualBlock){return this.dataBusy===visualSourceKey(b);}
+ private clearData(){
+  this.dataPending?.unsubscribe();this.dataBusy=null;this.pivotResults.clear();this.expressionResults.clear();this.resultErrors.clear();
+ }
+ loadData(b:VisualBlock){
+  const revision=this.baseline?.revisionGuid;
+  if(!revision||!this.editable||this.dataBusy||!isVisualData(b.kind)||!this.sourceAvailable(b)||!b.datasetGuid)return;
+  const key=visualSourceKey(b),datasetGuid=b.datasetGuid;
+  this.dataBusy=key;this.resultErrors.delete(key);this.pivotResults.delete(key);this.expressionResults.delete(key);
+  const current=()=>!this.destroyed&&this.baseline?.revisionGuid===revision&&this.dataBusy===key;
+  const failed=()=>{if(current()){this.dataBusy=null;this.resultErrors.set(key,'اجرای نسخه ذخیره‌شده ناموفق بود. دسترسی یا نسخه گزارش را بررسی کنید.');}};
+  if(b.kind==='pivot'||b.kind==='pivotChart'){
+   const definition=this.pivotDefinition(b)!;
+   this.dataPending=this.api.savedPivotPreview(this.preview.guid,revision,datasetGuid,this.frozenInputs).subscribe({
+    next:value=>{if(!current())return;try{
+     this.pivotResults.set(key,verifiedSavedPivot(value,this.preview.guid,revision,definition));this.dataBusy=null;
+    }catch{failed();}},error:failed
+   });
+  }else{
+   const program=this.expressionDefinition(b)!;
+   this.dataPending=this.api.savedExpressionPreview(this.preview.guid,revision,datasetGuid,program.scope,this.frozenInputs).subscribe({
+    next:value=>{if(!current())return;try{
+     const result=verifiedSavedExpression(value,this.preview.guid,revision,program);
+     const columns=verifiedExpressionFormats(program.definitions);
+     this.expressionResults.set(key,{datasetGuid,scope:program.scope,complete:result.complete,rowsRead:result.rowsRead,
+      hasMore:result.hasMore,columns,rows:result.rows.slice(0,5).map(row=>orderedExpressionCells(row,columns)),
+      values:program.scope==='dataset'?orderedExpressionCells(result.values,columns):[]});
+     this.dataBusy=null;
+    }catch{failed();}},error:failed
+   });
+  }
+ }
  private run(request:Observable<IndependentLayoutState>,accept:(state:VisualState)=>void,failed:()=>void){
   if(this.busy||this.destroyed)return;
   this.busy=true;this.error='';this.notice='';
@@ -60,7 +125,7 @@ export class IndependentVisualLayoutComponent implements OnInit,OnDestroy{
   });
  }
  private setBaseline(s:VisualState){
-  this.baseline=s;this.samples=new Map(s.tables.map(d=>[d.table.datasetGuid,compileTable(d.table,this.dataset(d.table.datasetGuid)!)]));
+  this.clearData();this.baseline=s;this.samples=new Map(s.tables.map(d=>[d.table.datasetGuid,compileTable(d.table,this.dataset(d.table.datasetGuid)!)]));
  }
  private adopt(s:VisualState){
   this.setBaseline(s);this.draft=s.visual;this.remote=null;this.uncertain=false;this.sent=undefined;
@@ -90,17 +155,19 @@ export class IndependentVisualLayoutComponent implements OnInit,OnDestroy{
    this.error='';this.notice='';
   }catch{this.error='مقادیر بلوک یا تعداد اجزا معتبر نیست.';}
  }
- convert(){if(!this.draft&&this.editable)this.change(quickVisual(this.preview));}
+ convert(){if(!this.draft&&this.editable)this.change(quickVisual(this.preview,this.baseline??undefined));}
  requestQuick(){if(this.editable&&this.draft)this.confirmQuick=true;}
  toQuick(){if(!this.confirmQuick)return;this.confirmQuick=false;this.change(null,null);}
  add(kind:VisualBlockKind,datasetGuid:string|null=null){
   if(!this.editable||!this.draft)return;
-  const item=createVisualBlock(kind,datasetGuid);const blocks=[...this.blocks];
+  if(isVisualData(kind)&&(!datasetGuid||!this.canAddData(kind,datasetGuid)))return;
+  const measure=kind==='pivotChart'?this.baseline?.pivots.find(p=>p.datasetGuid===datasetGuid)?.measures[0]?.measureGuid??null:null;
+  const item=createVisualBlock(kind,datasetGuid,measure);const blocks=[...this.blocks];
   const i=this.selectedIndex;blocks.splice(i<0?blocks.length:i+1,0,item);
   this.change({contractVersion:1,blocks},item.blockGuid);
  }
  select(id:string){if(this.blocks.some(b=>b.blockGuid===id))this.selectedId=id;}
- update(patch:Partial<Pick<VisualBlock,'text'|'textStyle'|'alignment'|'heightMm'|'datasetGuid'>>){
+ update(patch:Partial<Pick<VisualBlock,'text'|'textStyle'|'alignment'|'heightMm'|'datasetGuid'|'measureGuid'|'chartMode'>>){
   if(!this.selected)return;
   this.change({contractVersion:1,blocks:this.blocks.map(b=>b.blockGuid===this.selectedId?{...b,...patch}:b)});
  }
@@ -108,7 +175,24 @@ export class IndependentVisualLayoutComponent implements OnInit,OnDestroy{
  updateAlignment(event:Event){this.update({alignment:(event.target as HTMLSelectElement).value as VisualAlignment});}
  updateStyle(event:Event){this.update({textStyle:(event.target as HTMLSelectElement).value as VisualTextStyle});}
  updateHeight(event:Event){this.update({heightMm:Number((event.target as HTMLInputElement).value)});}
- updateDataset(event:Event){this.update({datasetGuid:(event.target as HTMLSelectElement).value});}
+ updateDataset(event:Event){
+  const datasetGuid=(event.target as HTMLSelectElement).value,b=this.selected;
+  if(!b||!this.canAddData(b.kind,datasetGuid))return;
+  if(b.kind==='pivotChart'){
+   const measureGuid=this.baseline?.pivots.find(p=>p.datasetGuid===datasetGuid)?.measures[0]?.measureGuid;
+   if(measureGuid)this.update({datasetGuid,measureGuid,chartMode:'grouped'});
+  }else this.update({datasetGuid});
+ }
+ updateMeasure(event:Event){
+  const b=this.selected,measureGuid=(event.target as HTMLSelectElement).value;
+  if(!b||b.kind!=='pivotChart')return;
+  const m=this.pivotDefinition(b)?.measures.find(m=>m.measureGuid===measureGuid);
+  if(m)this.update({measureGuid,chartMode:b.chartMode==='stacked'&&!stackable(m)?'grouped':b.chartMode});
+ }
+ updateChartMode(event:Event){
+  const b=this.selected,chartMode=(event.target as HTMLSelectElement).value as VisualChartMode;
+  if(b?.kind==='pivotChart'&&(chartMode==='grouped'||chartMode==='stacked'&&this.chartStackable(b)))this.update({chartMode});
+ }
  move(delta:-1|1){
   const i=this.selectedIndex,j=i+delta;if(i<0||j<0||j>=this.blocks.length)return;
   const blocks=[...this.blocks];[blocks[i],blocks[j]]=[blocks[j],blocks[i]];this.change({contractVersion:1,blocks});
@@ -149,7 +233,7 @@ export class IndependentVisualLayoutComponent implements OnInit,OnDestroy{
  save(){
   if(!this.canSave||!this.baseline)return;
   const expected=this.baseline.revisionGuid,sent=freezeVisual(this.preview,this.draft);this.sent=sent;
-  const fail=()=>{this.uncertain=true;this.error='نتیجه ذخیره قطعی نیست. ابتدا نسخه سرور را بازخوانی کنید.';};
+  const fail=()=>{this.clearData();this.uncertain=true;this.error='نتیجه ذخیره قطعی نیست. ابتدا نسخه سرور را بازخوانی کنید.';};
   this.run(this.api.visualLayoutSave(this.preview.guid,expected,sent,this.frozenInputs),s=>{
    if(!s.revisionGuid||s.revisionGuid===expected||!sameVisual(sent,s.visual))throw new Error('invalid visual save');
    this.adopt(s);this.notice='چیدمان ذخیره شد.';
