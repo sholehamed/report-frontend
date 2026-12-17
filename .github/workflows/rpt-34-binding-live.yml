@@ -30,11 +30,11 @@ jobs:
         with:
           path: frontend
           persist-credentials: false
-      - name: Checkout reviewed backend fixture
+      - name: Checkout exact paired backend fixture
         uses: actions/checkout@v4
         with:
           repository: sholehamed/report-backend
-          ref: 693ecdc7276f80e9e41d34155f1625d3adaa0109
+          ref: 74be72c98d45631e6578edbb15661b83831cbd18
           path: backend
           persist-credentials: false
       - name: Record paired revisions
