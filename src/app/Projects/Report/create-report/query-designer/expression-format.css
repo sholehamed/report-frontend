@@ -1,0 +1,9 @@
+/* Fixed palette with readable foreground and background pairs. */
+tr[data-tone="positive"] > *, td[data-tone="positive"] {background-color:#dcfce7;color:#14532d}
+tr[data-tone="warning"] > *, td[data-tone="warning"] {background-color:#fef3c7;color:#78350f}
+tr[data-tone="negative"] > *, td[data-tone="negative"] {background-color:#fee2e2;color:#7f1d1d}
+tr[data-tone="emphasis"] > *, td[data-tone="emphasis"] {background-color:#dbeafe;color:#1e3a8a}
+td[data-tone="positive"] {background-color:#dcfce7;color:#14532d}
+td[data-tone="warning"] {background-color:#fef3c7;color:#78350f}
+td[data-tone="negative"] {background-color:#fee2e2;color:#7f1d1d}
+td[data-tone="emphasis"] {background-color:#dbeafe;color:#1e3a8a}

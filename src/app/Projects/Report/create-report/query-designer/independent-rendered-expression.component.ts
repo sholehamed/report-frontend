@@ -1,4 +1,5 @@
 import {ChangeDetectionStrategy,Component,Input} from '@angular/core';
+import {expressionFormatTone,expressionRowTone,type ExpressionValue} from './independent-expression';
 import type {IndependentRenderedExpression} from './independent-layout-preview';
 
 @Component({
@@ -23,10 +24,10 @@ import type {IndependentRenderedExpression} from './independent-layout-preview';
       </tr></thead>
       <tbody>
        @for(row of (perRow ? result.rows : [result.values]);track $index){
-        <tr>
+        <tr [attr.data-tone]="rowTone(row)">
          @if(perRow){<th scope="row">{{$index+1}}</th>}
          @for(cell of row;track cell.cellGuid){
-          <td>@if(cell.value===null){<span>NULL</span>}@else if(cell.value===''){<span>متن خالی</span>}@else{<bdi>{{cell.value}}</bdi>}</td>
+          <td [attr.data-tone]="cellTone(row,cell.cellGuid)">@if(cell.value===null){<span>NULL</span>}@else if(cell.value===''){<span>متن خالی</span>}@else{<bdi>{{cell.value}}</bdi>}</td>
          }
         </tr>
        }
@@ -36,6 +37,7 @@ import type {IndependentRenderedExpression} from './independent-layout-preview';
    }
   </section>
  `,
+ styleUrls:['./expression-format.css'],
  styles:[`
   :host{display:block;min-width:0;margin-block:1rem}
   h4,p{margin:0 0 .45rem}p,span{color:var(--p-text-muted-color,#64748b)}
@@ -49,4 +51,6 @@ import type {IndependentRenderedExpression} from './independent-layout-preview';
 })
 export class IndependentRenderedExpressionComponent{
  @Input({required:true}) result!:IndependentRenderedExpression;
+ rowTone(row:ExpressionValue[]){return expressionRowTone(row,this.result.columns);}
+ cellTone(row:ExpressionValue[],id:string){return expressionFormatTone(row,this.result.columns.find(c=>c.cellGuid===id));}
 }

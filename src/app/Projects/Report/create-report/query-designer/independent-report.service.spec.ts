@@ -260,6 +260,16 @@ describe('RPT-38h typed expression editor',()=>{
   const c=new IndependentExpressionEditorComponent(api);c.preview=preview;c.toggle();c.chooseDataset(datasetGuid);c.addDefinition();
   const d=c.definitions[0];c.setType(d,'text');return {api,c,d};
  }
+ it('persists format choices in the draft and removes conditions when their boolean cells disappear',()=>{
+  const {c,d}=setup();c.addDefinition();const condition=c.definitions[1];
+  c.setType(condition,'boolean');c.changeLiteral(condition,condition.expression,'true');
+  c.setFormatCondition(d,condition.cellGuid);c.setFormatTone(d,'negative');c.setFormatTarget(d,'row');
+  expect(c.program.definitions[0].conditionalFormat).toEqual({conditionCellGuid:condition.cellGuid,tone:'negative',wholeRow:true});
+  c.setFormatCondition(condition,condition.cellGuid);c.setFormatTarget(condition,'row');
+  expect(condition.conditionalFormat?.wholeRow).toBeFalse();
+  c.removeDefinition(condition);
+  expect(c.program.definitions[0].conditionalFormat).toBeUndefined();
+ });
  it('builds nested text expressions using catalog references and server-only computation',()=>{
   const {api,c,d}=setup();
   c.changeKind(d,d.expression,'text','concat',1);
