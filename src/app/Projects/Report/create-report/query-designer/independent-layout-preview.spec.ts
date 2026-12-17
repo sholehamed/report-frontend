@@ -64,6 +64,27 @@ describe('RPT-38k saved expression presentation',()=>{
   row.rows[0].push(...[9,10].map(n=>({...row.rows[0][0],cellGuid:id(n)})));
   expect(()=>freezeLayoutPreview(definition,value)).toThrow();
  });
+ it('renders saved conditional cell and row tones only for true and rejects unverified conditions',()=>{
+  const value=response(),row=value.expressions![0];
+  row.columns.push({cellGuid:id(9),label:'شرط',valueType:'boolean'});
+  row.rows[0].push({cellGuid:id(9),valueType:'boolean',value:'true'});
+  row.columns[0].conditionalFormat={conditionCellGuid:id(9),tone:'warning',wholeRow:false};
+  row.columns[1].conditionalFormat={conditionCellGuid:id(9),tone:'positive',wholeRow:true};
+  const fixture=TestBed.createComponent(IndependentRenderedExpressionComponent),host=fixture.nativeElement as HTMLElement;
+  const show=()=>{fixture.componentRef.setInput('result',freezeLayoutPreview(definition,value).expressions![0]);fixture.detectChanges();};
+  show();
+  expect(host.querySelector('tbody tr[data-tone="positive"]')).not.toBeNull();
+  expect(host.querySelector('td[data-tone="warning"]')?.textContent).toContain('9007199254740993');
+  for(const falseValue of ['false',null]){
+   row.rows[0][2].value=falseValue;show();
+   expect(host.querySelector('tbody [data-tone]')).toBeNull();
+  }
+  row.columns[0].conditionalFormat!.conditionCellGuid=id(6);
+  expect(()=>freezeLayoutPreview(definition,value)).toThrow();
+  row.columns[0].conditionalFormat!.conditionCellGuid=id(9);
+  row.columns[0].conditionalFormat!.wholeRow=true;
+  expect(()=>freezeLayoutPreview(definition,value)).toThrow();
+ });
  it('renders literal text, empty strings, exact numeric strings and null distinctly',()=>{
   const value=response();value.expressions![0].columns[0].label='<em>جمع</em>';
   const [row,summary]=freezeLayoutPreview(definition,value).expressions!;

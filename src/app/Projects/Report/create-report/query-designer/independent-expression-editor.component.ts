@@ -9,7 +9,7 @@ import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown
 import {IndependentReportService,IndependentReportPreview} from './independent-report.service';
 import type {IndependentLayoutState} from './independent-layout';
 import type {ParameterInput} from './parameter-profile.service';
-import {ExpressionBinding,ExpressionCatalog,ExpressionDefinition,ExpressionKind,ExpressionPreview,ExpressionProgram,ExpressionScope,ExpressionType,LayoutExpression,verifiedExpressionCatalog,verifiedExpressionPreview,verifiedExpressionValidation,verifiedSavedExpression,ExpressionBaseline,readExpressionBaseline,sameExpressionPrograms} from './independent-expression';
+import {ExpressionBinding,ExpressionCatalog,ExpressionDefinition,ExpressionKind,ExpressionPreview,ExpressionProgram,ExpressionScope,ExpressionType,LayoutExpression,verifiedExpressionCatalog,verifiedExpressionPreview,verifiedExpressionValidation,verifiedSavedExpression,ExpressionBaseline,readExpressionBaseline,sameExpressionPrograms,ExpressionTone,expressionTones,verifiedExpressionFormats,expressionFormatTone,expressionRowTone} from './independent-expression';
 
 type Option={value:string;label:string};
 type ReferenceOption=Option&{type:ExpressionType;binding?:Omit<ExpressionBinding,'symbolGuid'>;cellGuid?:string};
@@ -32,7 +32,7 @@ const bindingKey=(b:Omit<ExpressionBinding,'symbolGuid'>)=>JSON.stringify([b.sou
 
 @Component({selector:'app-independent-expression-editor',standalone:true,
  imports:[FormsModule,NgTemplateOutlet,PanelModule,ButtonModule,InputTextModule,DropdownComponent],
- templateUrl:'./independent-expression-editor.component.html',
+ templateUrl:'./independent-expression-editor.component.html',styleUrls:['./expression-format.css'],
  styles:[`
  .editor,.definition,.node{display:grid;gap:.65rem;min-width:0}
  .definition,.node{border:1px solid var(--p-content-border-color,#aaa);border-radius:.5rem;padding:.65rem}
@@ -55,6 +55,29 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
  readonly valueTypes=types.map(value=>({value,label:names[value]}));
  readonly booleanOptions=[{value:'true',label:'درست'},{value:'false',label:'نادرست'}];
  readonly operandSlots=slots;
+ readonly formatTones:Option[]=[{value:'positive',label:'موفقیت (سبز)'},{value:'warning',label:'هشدار (زرد)'},{value:'negative',label:'خطا (قرمز)'},{value:'emphasis',label:'تأکید (آبی)'}];
+ readonly formatTargets:Option[]=[{value:'cell',label:'سلول فرمول'},{value:'row',label:'کل ردیف نتیجه فرمول'}];
+ readonly formatTone=expressionFormatTone;
+ rowTone(row:Parameters<typeof expressionRowTone>[0]){return expressionRowTone(row,this.definitions);}
+ get formatConditions():Option[]{return [{value:'none',label:'بدون قالب‌بندی شرطی'},...this.definitions.filter(d=>d.valueType==='boolean').map(d=>({value:d.cellGuid,label:d.label}))];}
+ setFormatCondition(d:ExpressionDefinition,value:unknown){
+  if(this.locked||!this.definitions.includes(d))return;
+  if(value==='none'){this.invalidate();delete d.conditionalFormat;return;}
+  if(typeof value!=='string'||!this.definitions.some(c=>c.cellGuid===value&&c.valueType==='boolean'))return;
+  this.invalidate();d.conditionalFormat={conditionCellGuid:value,tone:d.conditionalFormat?.tone??'warning',wholeRow:d.conditionalFormat?.wholeRow??false};
+ }
+ setFormatTone(d:ExpressionDefinition,value:unknown){
+  if(this.locked||!this.definitions.includes(d)||!d.conditionalFormat||!expressionTones.includes(value as ExpressionTone))return;
+  this.invalidate();d.conditionalFormat={...d.conditionalFormat,tone:value as ExpressionTone};
+ }
+ setFormatTarget(d:ExpressionDefinition,value:unknown){
+  if(this.locked||!this.definitions.includes(d)||!d.conditionalFormat||(value!=='cell'&&value!=='row')||
+   (value==='row'&&this.definitions.some(c=>c!==d&&c.conditionalFormat?.wholeRow)))return;
+  this.invalidate();d.conditionalFormat={...d.conditionalFormat,wholeRow:value==='row'};
+ }
+ formatTargetOptions(d:ExpressionDefinition){return this.definitions.some(c=>c!==d&&c.conditionalFormat?.wholeRow)?this.formatTargets.slice(0,1):this.formatTargets;}
+ private clearFormatsUsing(id:string){for(const d of this.definitions)if(d.conditionalFormat?.conditionCellGuid===id)delete d.conditionalFormat;}
+
  private request?:Subscription;private epoch=0;
  constructor(private api:IndependentReportService){}
  get datasets(){return this.preview?.datasets??[];}
@@ -98,13 +121,13 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
  addDefinition(){if(this.locked||!this.catalog||this.definitions.length>=this.catalog.maxDefinitions)return;
   this.invalidate();this.definitions.push({cellGuid:newGuid(),label:'فرمول '+(this.definitions.length+1),valueType:'number',expression:literal('number')});}
  removeDefinition(d:ExpressionDefinition){
-  if(this.locked||!this.definitions.includes(d))return;this.invalidate();this.definitions=this.definitions.filter(x=>x!==d);
+  if(this.locked||!this.definitions.includes(d))return;this.invalidate();this.definitions=this.definitions.filter(x=>x!==d);this.clearFormatsUsing(d.cellGuid);
  }
  clear(){if(this.locked)return;this.invalidate();this.definitions=[];this.bindings=[];}
  setLabel(d:ExpressionDefinition,v:string){if(this.locked||!this.definitions.includes(d))return;this.invalidate();d.label=v;}
  setType(d:ExpressionDefinition,v:unknown){
   if(this.locked||!this.definitions.includes(d)||!types.includes(v as ExpressionType)||v===d.valueType)return;
-  this.invalidate();d.valueType=v as ExpressionType;d.expression=literal(d.valueType);
+  this.invalidate();if(v!=='boolean')this.clearFormatsUsing(d.cellGuid);d.valueType=v as ExpressionType;d.expression=literal(d.valueType);
  }
  functionOptions(t:ExpressionType):FunctionOption[]{
   const result:FunctionOption[]=[];
@@ -196,6 +219,7 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
    for(const s of slots)if(n[s])visit(n[s]!,depth+1);
   };
   for(const d of this.definitions){if(!d.label.trim()||d.label.trim().length>256||this.nodeType(d.expression,d)!==d.valueType)throw Error('Invalid definition');visit(d.expression,1);}
+  verifiedExpressionFormats(this.definitions);
   const bindings=this.bindings.filter(b=>used.has(b.symbolGuid));
   if(bindings.length>this.catalog.maxSymbols)throw Error('Too many symbols');
   return structuredClone({contractVersion:1,datasetGuid:this.datasetGuid,scope:this.scope,bindings,definitions:this.definitions});

@@ -11,7 +11,9 @@ export interface LayoutExpression {
  kind:ExpressionKind;referenceGuid?:string|null;literalType?:ExpressionType|null;literal?:string|null;
  left?:LayoutExpression|null;right?:LayoutExpression|null;else?:LayoutExpression|null;
 }
-export interface ExpressionDefinition {cellGuid:string;label:string;valueType:ExpressionType;expression:LayoutExpression}
+export type ExpressionTone='positive'|'warning'|'negative'|'emphasis';
+export interface ExpressionConditionalFormat {conditionCellGuid:string;tone:ExpressionTone;wholeRow:boolean}
+export interface ExpressionDefinition {cellGuid:string;label:string;valueType:ExpressionType;expression:LayoutExpression;conditionalFormat?:ExpressionConditionalFormat|null}
 export interface ExpressionBinding {symbolGuid:string;sourceKind:ExpressionSource;field?:TableLayoutField|null;parameterId?:string|null;operation?:ExpressionAggregate|null}
 export interface ExpressionProgram {contractVersion:1;datasetGuid:string;scope:ExpressionScope;bindings:ExpressionBinding[];definitions:ExpressionDefinition[]}
 export interface ExpressionBindingInfo {symbolGuid:string;sourceKind:ExpressionSource;valueType:ExpressionType;label:string}
@@ -66,7 +68,30 @@ function verifySymbols(symbols:ExpressionBindingInfo[],program:ExpressionProgram
  }
 }
 // Cells may arrive in evaluation order. Only display verified values in definition order.
-export type ExpressionColumn=Pick<ExpressionDefinition,'cellGuid'|'label'|'valueType'>;
+export type ExpressionColumn=Pick<ExpressionDefinition,'cellGuid'|'label'|'valueType'|'conditionalFormat'>;
+export const expressionTones:ExpressionTone[]=['positive','warning','negative','emphasis'];
+
+// Validate all references together, including forward references; never accept arbitrary CSS.
+export function verifiedExpressionFormats(columns:ExpressionColumn[]):ExpressionColumn[]{
+ let rowRules=0;
+ return columns.map(({cellGuid,label,valueType,conditionalFormat:f})=>{
+  const result:ExpressionColumn={cellGuid,label,valueType};
+  if(f!=null){
+   if(!expressionGuid(f.conditionCellGuid)||!expressionTones.includes(f.tone)||typeof f.wholeRow!=='boolean'||
+    !columns.some(c=>c.cellGuid===f.conditionCellGuid&&c.valueType==='boolean')||(f.wholeRow&&++rowRules>1))throw invalid();
+   result.conditionalFormat={conditionCellGuid:f.conditionCellGuid,tone:f.tone,wholeRow:f.wholeRow};
+  }
+  return result;
+ });
+}
+export function expressionFormatTone(row:ExpressionValue[],column:ExpressionColumn|undefined,wholeRow=false):ExpressionTone|null{
+ const f=column?.conditionalFormat;
+ return f&&f.wholeRow===wholeRow&&row.some(c=>c.cellGuid===f.conditionCellGuid&&c.valueType==='boolean'&&c.value==='true')?f.tone:null;
+}
+export function expressionRowTone(row:ExpressionValue[],columns:ExpressionColumn[]):ExpressionTone|null{
+ return expressionFormatTone(row,columns.find(c=>c.conditionalFormat?.wholeRow),true);
+}
+function formatKey(column:ExpressionColumn){const f=column.conditionalFormat;return f?JSON.stringify([f.conditionCellGuid,f.tone,f.wholeRow]):null;}
 export function orderedExpressionCells(cells:ExpressionValue[],columns:ExpressionColumn[]):ExpressionValue[]{
  if(!Array.isArray(cells)||cells.length!==columns.length)throw invalid();
  const byId=new Map(cells.map(cell=>[cell.cellGuid,cell] as const));
@@ -138,6 +163,7 @@ export function verifiedExpressionValidation(value:ExpressionValidation,reportGu
   !Array.isArray(p.definitions)||p.definitions.length!==requested.definitions.length||p.definitions.length<1||p.definitions.length>64||
   value.requiresComplete!==requested.bindings.some(b=>b.sourceKind==='aggregate'))throw invalid();
  verifySymbols(value.symbols,requested);
+ verifiedExpressionFormats(p.definitions);verifiedExpressionFormats(requested.definitions);
  const expectedBindings=new Set(requested.bindings.map(bindingKey));
  for(const b of p.bindings)if(!expectedBindings.delete(bindingKey(b)))throw invalid();
  if(expectedBindings.size)throw invalid();
@@ -146,7 +172,7 @@ export function verifiedExpressionValidation(value:ExpressionValidation,reportGu
  for(const d of p.definitions){
   const original=expected.get(d?.cellGuid);
   if(!original||!expressionGuid(d.cellGuid)||!types.includes(d.valueType)||d.valueType!==original.valueType||
-   d.label!==original.label.trim()||JSON.stringify(canonicalNode(d.expression,1,actualBudget))!==JSON.stringify(canonicalNode(original.expression,1,expectedBudget)))throw invalid();
+   d.label!==original.label.trim()||formatKey(d)!==formatKey(original)||JSON.stringify(canonicalNode(d.expression,1,actualBudget))!==JSON.stringify(canonicalNode(original.expression,1,expectedBudget)))throw invalid();
   expected.delete(d.cellGuid);
  }
  if(expected.size)throw invalid();
@@ -160,7 +186,7 @@ export function sameExpressionPrograms(a:ExpressionProgram[],b:ExpressionProgram
   const key=(programs:ExpressionProgram[])=>programs.map(p=>JSON.stringify({
    datasetGuid:p.datasetGuid,scope:p.scope,contractVersion:p.contractVersion,
    bindings:p.bindings.map(bindingKey).sort(),
-   definitions:p.definitions.map(d=>JSON.stringify({cellGuid:d.cellGuid,label:d.label.trim(),valueType:d.valueType,expression:canonicalNode(d.expression)})).sort()
+   definitions:p.definitions.map(d=>JSON.stringify({cellGuid:d.cellGuid,label:d.label.trim(),valueType:d.valueType,conditionalFormat:formatKey(d),expression:canonicalNode(d.expression)})).sort()
   })).sort();
   return JSON.stringify(key(a))===JSON.stringify(key(b));
  }catch{return false;}
@@ -204,6 +230,7 @@ export function readExpressionBaseline(preview:IndependentReportPreview,state:In
    known.add(d.cellGuid);allCells.add(d.cellGuid);
    if(allCells.size>256)throw invalid();
   }
+  verifiedExpressionFormats(p.definitions);
   // Existing server programs may contain unused bindings. Preserve them on
   // other scopes; the draft editor prunes its own unused bindings.
  }

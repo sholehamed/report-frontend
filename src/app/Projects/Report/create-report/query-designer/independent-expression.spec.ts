@@ -80,6 +80,15 @@ describe('RPT-38g expression client',()=>{
   expect(()=>verifiedExpressionValidation(tampered,reportGuid,requested)).toThrow();
   expect(()=>verifiedExpressionPreview({...preview,values:[preview.values[0],preview.values[0]]},reportGuid,requested)).toThrow();
  });
+ it('rejects conditional format substitutions in canonical validation',()=>{
+  const request=structuredClone(program);
+  request.definitions.push({cellGuid:revisionGuid,label:'شرط',valueType:'boolean',expression:{kind:'literal',literalType:'boolean',literal:'true'}});
+  request.definitions[0].conditionalFormat={conditionCellGuid:revisionGuid,tone:'warning',wholeRow:false};
+  const canonical={...validation,program:structuredClone(request)};
+  expect(verifiedExpressionValidation(canonical,reportGuid,request)).toEqual(canonical);
+  canonical.program.definitions[0].conditionalFormat!.tone='negative';
+  expect(()=>verifiedExpressionValidation(canonical,reportGuid,request)).toThrow();
+ });
  it('validates row preview limits, null results and exact cell shape',()=>{
   const rowProgram:ExpressionProgram={...program,scope:'row',bindings:[],definitions:[{...program.definitions[0],expression:{kind:'literal',literalType:'number',literal:null}}]};
   const row:ExpressionPreview={...preview,scope:'row',complete:false,rowsRead:100,hasMore:true,symbols:[],values:[],

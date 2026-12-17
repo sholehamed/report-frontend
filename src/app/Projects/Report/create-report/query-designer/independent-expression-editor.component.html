@@ -31,6 +31,17 @@
       <label>عنوان فرمول<input pInputText [ngModel]="d.label" (ngModelChange)="setLabel(d,$event)" [readonly]="locked" maxlength="256"/></label>
       <app-dropdown [ValueMode]="true" [Options]="valueTypes" DataIdName="value" OptionName="label" [Data]="d.valueType" (DataValueChange)="setType(d,$event)" [ReadOnly]="locked" AriaLabel="نوع نتیجه فرمول"/>
       <ng-container *ngTemplateOutlet="expressionNode;context:{$implicit:d.expression,definition:d,type:d.valueType,depth:1}"/>
+      @if(formatConditions.length>1){
+       <label>قالب‌بندی شرطی (وقتی نتیجهٔ شرط درست است)
+        <app-dropdown [ValueMode]="true" [Options]="formatConditions" DataIdName="value" OptionName="label" [Data]="d.conditionalFormat?.conditionCellGuid??'none'" (DataValueChange)="setFormatCondition(d,$event)" [ReadOnly]="locked" AriaLabel="شرط قالب‌بندی"/>
+       </label>
+       @if(d.conditionalFormat;as format){
+        <div class="actions">
+         <app-dropdown [ValueMode]="true" [Options]="formatTones" DataIdName="value" OptionName="label" [Data]="format.tone" (DataValueChange)="setFormatTone(d,$event)" [ReadOnly]="locked" AriaLabel="رنگ قالب‌بندی"/>
+         <app-dropdown [ValueMode]="true" [Options]="formatTargetOptions(d)" DataIdName="value" OptionName="label" [Data]="format.wholeRow?'row':'cell'" (DataValueChange)="setFormatTarget(d,$event)" [ReadOnly]="locked" AriaLabel="محدوده قالب‌بندی"/>
+        </div>
+       }
+      }
       <button type="button" [disabled]="locked" (click)="removeDefinition(d)">حذف فرمول</button>
      </section>
     }
@@ -49,8 +60,8 @@
     <div class="scroll" tabindex="0" aria-label="نتیجه فرمول"><table class="expression-result">
      <thead><tr>@for(d of definitions;track d.cellGuid){<th scope="col">{{d.label}}</th>}</tr></thead>
      <tbody>
-     @if(calculated.scope==='dataset'){<tr>@for(d of definitions;track d.cellGuid){<td><bdi>{{display(calculated.values,d.cellGuid)}}</bdi></td>}</tr>}
-     @else{@for(row of calculated.rows;track $index){<tr>@for(d of definitions;track d.cellGuid){<td><bdi>{{display(row,d.cellGuid)}}</bdi></td>}</tr>}}
+     @if(calculated.scope==='dataset'){<tr [attr.data-tone]="rowTone(calculated.values)">@for(d of definitions;track d.cellGuid){<td [attr.data-tone]="formatTone(calculated.values,d)"><bdi>{{display(calculated.values,d.cellGuid)}}</bdi></td>}</tr>}
+     @else{@for(row of calculated.rows;track $index){<tr [attr.data-tone]="rowTone(row)">@for(d of definitions;track d.cellGuid){<td [attr.data-tone]="formatTone(row,d)"><bdi>{{display(row,d.cellGuid)}}</bdi></td>}</tr>}}
      </tbody>
     </table></div>
    }

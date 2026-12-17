@@ -3,7 +3,7 @@ import {validCompositionColumns} from './composition-author.service';
 import {compileTable,CompiledTableLayout} from './report-table-layout';
 import {ReportTableFooter,TableGrouping} from './report-table-footer';
 import {freezeLayoutDocument} from './independent-layout';
-import {orderedExpressionCells,type ExpressionColumn,type ExpressionScope,type ExpressionValue} from './independent-expression';
+import {orderedExpressionCells,verifiedExpressionFormats,type ExpressionColumn,type ExpressionScope,type ExpressionValue} from './independent-expression';
 
 export interface TableFooterValue{cellGuid:string;row:number;column:number;colSpan:number;kind:'label'|'blank'|'aggregate';value:string|null}
 export interface TableGroupSubtotal{key:(string|null)[];rowCount:number;cells:TableFooterValue[]}
@@ -98,12 +98,12 @@ function freezeExpressions(preview:IndependentReportPreview,items:IndependentRen
   scopes.add(key);reads.set(datasetGuid,rowsRead);
   if(!Array.isArray(item.columns)||!item.columns.length||item.columns.length>64||
    !Array.isArray(item.rows)||!Array.isArray(item.values))throw invalid();
-  const columns=item.columns.map(({cellGuid,label,valueType})=>{
+  const columns=verifiedExpressionFormats(item.columns.map(({cellGuid,label,valueType,conditionalFormat})=>{
    if(!guid(cellGuid)||ids.has(cellGuid.toLowerCase())||typeof label!=='string'||!label.trim()||label.length>256||
     !['text','number','boolean'].includes(valueType))throw invalid();
    ids.add(cellGuid.toLowerCase());
-   return {cellGuid,label,valueType};
-  });
+   return {cellGuid,label,valueType,conditionalFormat};
+  }));
   const check=(cells:ExpressionValue[])=>{
    const ordered=orderedExpressionCells(cells,columns);
    for(const cell of ordered){
