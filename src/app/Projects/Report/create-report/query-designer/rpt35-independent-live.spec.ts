@@ -489,6 +489,37 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(workspace().baseline?.revisionGuid).toBe(resetRevision);
    click('.layout-close');click('.profile-layout-preview');await settled('group results after print reset');
    expect(e.renderedLayout?.revisionGuid).toBe(resetRevision);assertGroup(null);
+   // RPT-41: independent laboratory tables must keep their own headers, data
+   // and summary scope even when the authored flow reverses manifest order.
+   const flow:VisualLayout={contractVersion:1,blocks:[
+    {...createVisualBlock('text'),text:'گزارش نمونه آزمایش',textStyle:'title'},
+    createVisualBlock('table',layout.compositionDatasetGuid),
+    createVisualBlock('pageBreak'),
+    createVisualBlock('table',layout.queryDatasetGuid),
+    {...createVisualBlock('signature'),text:'تأیید نمونه'}
+   ]};
+   const visual=await firstValueFrom(api.visualLayoutSave(layout.reportGuid,resetRevision,flow,e.pivotInputs));
+   if(!visual.revisionGuid)throw new Error('Missing reference visual revision');
+   const reopened=await firstValueFrom(api.layoutOpen(layout.reportGuid,e.pivotInputs));
+   expect(reopened.document?.visualLayout).toEqual(visual.document?.visualLayout);
+   expect(reopened.document?.tables).toEqual(localDocument.tables);
+   click('.profile-layout-preview');await settled('reference two-table preview');
+   expect(e.renderedLayout?.revisionGuid).toBe(visual.revisionGuid);
+   const blocks=Array.from(host.querySelectorAll('.visual-output-block'));
+   expect(blocks.map(b=>b.getAttribute('data-kind'))).toEqual(flow.blocks.map(b=>b.kind));
+   expect(blocks[1].querySelector('h3')?.textContent?.trim()).toBe(definition.manifest.datasets[1].label);
+   expect(blocks[3].querySelector('h3')?.textContent?.trim()).toBe(definition.manifest.datasets[0].label);
+   for(const index of [1,3]){
+    expect(blocks[index].querySelector('thead th[colspan="2"]')?.textContent).toContain('نتیجه پذیرش');
+    expect(blocks[index].querySelectorAll('table.rendered-table:not(.group-footer) tbody tr').length).toBe(layout.sampleLimit);
+   }
+   expect(blocks[1].querySelector('.group-result')?.textContent).toContain(layout.completeSum);
+   expect(blocks[3].querySelector('tfoot')?.textContent).toContain(layout.completeSum);
+   expect(blocks[4].textContent).toContain('تأیید نمونه');
+   const quick=await firstValueFrom(api.visualLayoutSave(layout.reportGuid,visual.revisionGuid,null,e.pivotInputs));
+   expect(quick.document?.tables).toEqual(localDocument.tables);
+   click('.profile-layout-preview');await settled('reference restore quick');
+   expect(e.renderedLayout?.revisionGuid).toBe(quick.revisionGuid);assertGroup(null);
    for(const suffix of ['Print/Fonts','Print/FontPreview','Print/PdfPreview','Print/Save'])
     expect(requests.some(r=>r.route.endsWith('/IndependentReports/'+suffix))).withContext(suffix).toBeTrue();
    assertIsolatedRoutes();
