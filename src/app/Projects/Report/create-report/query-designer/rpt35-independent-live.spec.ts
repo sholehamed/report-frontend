@@ -24,6 +24,8 @@ import {updateFooterCell,setFooterScope} from './report-table-footer';
 import {IndependentPivotComponent} from './independent-pivot.component';
 import {IndependentExpressionEditorComponent} from './independent-expression-editor.component';
 import {sameExpressionPrograms} from './independent-expression';
+import {createVisualBlock,type VisualLayout} from './independent-visual-layout';
+import {pivotField,type PivotDefinition,type PivotResult} from './independent-pivot';
 import {bindingFixture as data} from './rpt34-binding-live-fixture';
 
 interface Values{region:string;area:string;child:string}
@@ -789,7 +791,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
   }finally{setRole('101');setExportToken(exportsFixture.token);fixture.destroy();}
  },360000);
 
- it('RPT-38N authors, persists, renders and exports typed formulas with semantic styles through real HTTP/SQL',async()=>{
+ it('RPT-40C authors formulas and validates saved visual layout exports through real Angular/HTTP/SQL',async()=>{
   const seed=expressionFixture;
   if(!seed?.reportGuid||seed.httpVerified!==true)throw new Error('Missing reviewed expression HTTP fixture');
   const {fixture,workspace:w,host,requests,setRole,setExportToken,settled,click,requireEditor,openSaved}=await setup();
@@ -867,7 +869,8 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(cells).toEqual(labels.map(label=>values[label!]));
    expect(route('Preview').length).toBe(before);expect(route('SavedPreview').length).toBe(executions);
   }
-  async function verifyFormulaDownloads(revision:string){
+  async function verifyFormulaDownloads(revision:string,matrix:PivotResult,tableHeaderRows:number){
+   const chartValues=matrix.rows.slice(0,8).map(r=>r.cells.slice(0,6).map(c=>c[0]??''));
    const admission=()=>fixture.debugElement.query(By.directive(IndependentExportJobComponent))?.componentInstance as IndependentExportJobComponent|undefined;
    const editor=requireEditor();
    Object.defineProperty(editor,'independentExportJobsEnabled',{value:true});
@@ -918,22 +921,38 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
      expect(filenames[n]).toBe('report-'+job.id.replace(/-/g,'')+'.'+(format==='csv'?'zip':format));
      if(format==='csv'){
       const archive=await fixtureZipText(blob);
-      const csv=Array.from(archive.entries()).filter(([name])=>/^dataset-\d+\.csv$/.test(name)).map(([,value])=>value.trimEnd().split('\r\n'));
-      expect(csv.length).toBe(4);
-      const rows=csv.find(lines=>lines[0]==='"اختلاف","اختلاف مثبت"');
-      expect(rows?.slice(1)).toEqual(Array.from({length:seed.completeRowCount},()=>'"12.24","true"'));
-      const totals=csv.find(lines=>lines[0]==='"تعداد","جمع","متن ترکیبی"');
-      expect(totals?.slice(1)).toEqual(['"104","1283.36","تعداد: 104"']);
+      const names=Array.from(archive.keys()).filter(name=>/^block-\d+\.csv$/.test(name));
+      expect(names).toEqual(Array.from({length:8},(_,i)=>'block-'+String(i+1).padStart(3,'0')+'.csv'));
+      const lines=(n:number)=>archive.get('block-'+String(n).padStart(3,'0')+'.csv')!.trimEnd().split('\r\n');
+      expect(lines(1)[1]).toBe('"VISUAL-START"');
+      expect(lines(2)[0]).toContain('104');
+      expect(lines(2).length).toBe(chartValues.length+2);
+      chartValues.forEach((values,i)=>expect(lines(2)[i+2].endsWith(','+values.map(v=>'"'+v+'"').join(','))).toBeTrue());
+      expect(lines(3)[0]).toBe('"اختلاف","اختلاف مثبت"');
+      expect(lines(3).slice(1)).toEqual(Array.from({length:seed.completeRowCount},()=>'"12.24","true"'));
+      expect(lines(4).length).toBe(tableHeaderRows+seed.completeRowCount);
+      expect(lines(5).at(-1)).toMatch(/^"جمع کل",.*,"104"$/);
+      expect(lines(6).slice(1)).toEqual(['"104","1283.36","تعداد: 104"']);
+      expect(lines(7)[1]).toBe('"شکست صفحه"');expect(lines(8)[1]).toBe('"VISUAL-END"');
+      expect(archive.get('report-index.csv')?.split('\r\n').filter(l=>l.includes('block-')).length).toBe(8);
      }else if(format==='xlsx'){
       const archive=await fixtureZipText(blob);
-      const sheets=Array.from(archive.entries()).filter(([name])=>/^xl\/worksheets\/sheet\d+\.xml$/.test(name))
-       .map(([,xml])=>Array.from(new DOMParser().parseFromString(xml,'application/xml').getElementsByTagNameNS('*','row'),
-        row=>Array.from(row.getElementsByTagNameNS('*','c'),c=>({value:c.textContent??'',style:c.getAttribute('s')}))));
-      const computed=sheets.find(rows=>rows[0]?.map(c=>c.value).join('|')==='اختلاف|اختلاف مثبت');
-      expect(computed?.length).toBe(seed.completeRowCount+1);
-      expect(computed?.slice(1)).toEqual(Array.from({length:seed.completeRowCount},()=>[{value:'12.24',style:'7'},{value:'true',style:'6'}]));
-      const totals=sheets.find(rows=>rows[0]?.map(c=>c.value).join('|')==='تعداد|جمع|متن ترکیبی');
-      expect(totals?.slice(1).map(row=>row.map(c=>c.value))).toEqual([['104','1283.36','تعداد: 104']]);
+      const workbook=new DOMParser().parseFromString(archive.get('xl/workbook.xml')!,'application/xml');
+      expect(workbook.getElementsByTagNameNS('*','sheet').length).toBe(9);
+      const sheet=(n:number)=>Array.from(new DOMParser().parseFromString(archive.get('xl/worksheets/sheet'+n+'.xml')!,'application/xml').getElementsByTagNameNS('*','row'),
+       row=>Array.from(row.getElementsByTagNameNS('*','c'),c=>({value:c.textContent??'',style:c.getAttribute('s')})));
+      expect(sheet(2)[1][0].value).toBe('VISUAL-START');
+      expect(sheet(3)[0][0].value).toContain('104');
+      expect(sheet(3).slice(2).map(row=>row.slice(1).map(c=>c.value))).toEqual(chartValues);
+      const computed=sheet(4);
+      expect(computed[0].map(c=>c.value).join('|')).toBe('اختلاف|اختلاف مثبت');
+      expect(computed.length).toBe(seed.completeRowCount+1);
+      expect(computed.slice(1)).toEqual(Array.from({length:seed.completeRowCount},()=>[{value:'12.24',style:'7'},{value:'true',style:'6'}]));
+      expect(sheet(5).length).toBe(tableHeaderRows+seed.completeRowCount);
+      expect(sheet(6).at(-1)?.[0].value).toBe('جمع کل');
+      expect(sheet(6).at(-1)?.at(-1)?.value).toBe('104');
+      expect(sheet(7).slice(1).map(row=>row.map(c=>c.value))).toEqual([['104','1283.36','تعداد: 104']]);
+      expect(sheet(8)[1][0].value).toBe('شکست صفحه');expect(sheet(9)[1][0].value).toBe('VISUAL-END');
      }else{
       expect(blob.type).toBe('application/pdf');expect(blob.size).toBeGreaterThan(1024);
       expect(await blob.slice(0,5).text()).toBe('%PDF-');
@@ -1001,7 +1020,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(c.canPreview).toBeTrue();
    click('.expression-preview');await idle('full SQL dataset aggregation and Persian text');assertDataset('draft');
    click('.expression-save');await idle('save dataset formulas without replacing row scope');
-   const revision=c.baseline?.revisionGuid;
+   let revision=c.baseline?.revisionGuid;
    if(!revision||revision===rowRevision)throw new Error('Missing dataset revision');
    const saved=clone(c.baseline!.programs);expect(saved.length).toBe(2);
    expect(sameExpressionPrograms(saved.filter(p=>p.scope==='row'),[rowProgram])).toBeTrue();
@@ -1009,7 +1028,45 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    click('.expression-execute-saved');await idle('saved aggregate execution');assertDataset('saved');
    expect(route('SavedPreview').slice(-1)[0]?.body).toEqual({reportGuid:seed.reportGuid,expectedRevisionGuid:revision,datasetGuid:seed.datasetGuid,scope:'dataset',inputs:e.pivotInputs});
    await checkLayout(revision);
-   await verifyFormulaDownloads(revision);
+   const fields=e.renderedLayout?.preview.datasets.find(d=>d.datasetGuid===seed.datasetGuid)?.columns;
+   if(!fields||fields.length<2)throw new Error('Missing verified visual Pivot fields');
+   const measureGuid=createVisualBlock('table',seed.datasetGuid).blockGuid;
+   const definition:PivotDefinition={contractVersion:2,datasetGuid:seed.datasetGuid,
+    rowDimensions:[pivotField(fields[0])],columnDimensions:[pivotField(fields[fields.length-1])],
+    measures:[{measureGuid,label:'تعداد نمودار',operation:'countRows',value:null}],rowSubtotals:false,columnSubtotals:false};
+   const pivotState=await firstValueFrom(api.pivotSave(seed.reportGuid,revision,[definition],e.pivotInputs));
+   if(!pivotState.revisionGuid)throw new Error('Missing visual Pivot revision');
+   const flow:VisualLayout={contractVersion:1,blocks:[
+    {...createVisualBlock('text'),text:'VISUAL-START',textStyle:'title'},
+    {...createVisualBlock('pivotChart',seed.datasetGuid,measureGuid),chartMode:'stacked'},
+    createVisualBlock('rowExpressions',seed.datasetGuid),
+    createVisualBlock('table',seed.datasetGuid),
+    createVisualBlock('pivot',seed.datasetGuid),
+    createVisualBlock('datasetExpressions',seed.datasetGuid),
+    createVisualBlock('pageBreak'),
+    {...createVisualBlock('signature'),text:'VISUAL-END'}
+   ]};
+   const visualState=await firstValueFrom(api.visualLayoutSave(seed.reportGuid,pivotState.revisionGuid,flow,e.pivotInputs));
+   if(!visualState.revisionGuid)throw new Error('Missing saved visual revision');
+   click('.profile-layout-preview');await settled('render saved visual flow');
+   expect(e.renderedLayout?.revisionGuid).toBe(visualState.revisionGuid);
+   expect(Array.from(host.querySelectorAll('.visual-output-block'),b=>b.getAttribute('data-kind'))).toEqual(flow.blocks.map(b=>b.kind));
+   expect(host.querySelector('.rendered-visual')?.textContent).toContain('VISUAL-START');
+   expect(host.querySelector('.rendered-visual')?.textContent).toContain('VISUAL-END');
+   expect(host.querySelector('app-independent-visual-chart')).not.toBeNull();
+   const matrix=e.renderedLayout?.visualPivots?.[0]?.result;
+   if(!matrix)throw new Error('Missing saved visual Pivot matrix');
+   expect(matrix.sourceRows).toBe(seed.completeRowCount);expect(matrix.grandTotals).toEqual(['104']);
+   const tableHeaderRows=e.renderedLayout?.tables[0]?.header.headerRows??1;
+   await verifyFormulaDownloads(visualState.revisionGuid,matrix,tableHeaderRows);
+   // Restore Quick without deleting the user's formula programs, so all
+   // original stale revision, denial and delete assertions run unchanged.
+   const quick=await firstValueFrom(api.visualLayoutSave(seed.reportGuid,visualState.revisionGuid,null,e.pivotInputs));
+   if(!quick.revisionGuid)throw new Error('Missing reset revision');
+   const cleared=await firstValueFrom(api.pivotSave(seed.reportGuid,quick.revisionGuid,[],e.pivotInputs));
+   if(!cleared.revisionGuid)throw new Error('Missing restored revision');
+   revision=cleared.revisionGuid;
+   await checkLayout(revision);
    setRole('102');click('.profile-layout-preview');await settled('denied formula layout',true);
    expect(e.renderedLayout).toBeNull();expect(host.querySelector('.layout-formulas')).toBeNull();setRole('101');
    e.requestClose();fixture.detectChanges();w.closeSaved();fixture.detectChanges();expect(component()).toBeUndefined();
