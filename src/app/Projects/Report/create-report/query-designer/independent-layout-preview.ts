@@ -5,6 +5,11 @@ import {ReportTableFooter,TableGrouping} from './report-table-footer';
 import {freezeLayoutDocument} from './independent-layout';
 import {orderedExpressionCells,verifiedExpressionFormats,type ExpressionColumn,type ExpressionScope,type ExpressionValue} from './independent-expression';
 
+import {freezeVisual,stackable,type VisualLayout} from './independent-visual-layout';
+import {verifiedPivotResult,type PivotDefinition,type PivotResult} from './independent-pivot';
+import {normalizePivots} from './pivot-persistence';
+
+export interface IndependentRenderedPivot{definition:PivotDefinition;result:PivotResult}
 export interface TableFooterValue{cellGuid:string;row:number;column:number;colSpan:number;kind:'label'|'blank'|'aggregate';value:string|null}
 export interface TableGroupSubtotal{key:(string|null)[];rowCount:number;cells:TableFooterValue[]}
 export interface IndependentRenderedTable{header:CompiledTableLayout;footer:ReportTableFooter|null;grouping:TableGrouping|null;cells:TableFooterValue[];groups:TableGroupSubtotal[]}
@@ -12,7 +17,7 @@ export interface IndependentRenderedExpression{
  datasetGuid:string;scope:ExpressionScope;rowsRead:number;complete:boolean;hasMore:boolean;
  columns:ExpressionColumn[];rows:ExpressionValue[][];values:ExpressionValue[];
 }
-export interface IndependentLayoutPreview{reportGuid:string;revisionGuid:string|null;preview:IndependentReportPreview;tables:IndependentRenderedTable[];expressions?:IndependentRenderedExpression[]}
+export interface IndependentLayoutPreview{reportGuid:string;revisionGuid:string|null;preview:IndependentReportPreview;tables:IndependentRenderedTable[];expressions?:IndependentRenderedExpression[];visualLayout?:VisualLayout;visualPivots?:IndependentRenderedPivot[]}
 
 const invalid=()=>new Error('ساختار پیش‌نمایش طرح گزارش معتبر نیست.');
 const guid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
@@ -147,6 +152,32 @@ export function freezeLayoutPreview(definition:IndependentSavedDefinition,value:
  if(value.expressions!==undefined){
   if(!value.revisionGuid)throw invalid();
   result.expressions=freezeExpressions(value.preview,value.expressions);
+ }
+ if(value.visualLayout!==undefined||value.visualPivots!==undefined){
+  if(!value.revisionGuid||!value.visualLayout||!Array.isArray(value.visualPivots))throw invalid();
+  const visual=freezeVisual(value.preview,value.visualLayout)!;
+  const ids=new Set(visual.blocks.filter(b=>b.kind==='pivot'||b.kind==='pivotChart').map(b=>b.datasetGuid));
+  if(value.visualPivots.length!==ids.size)throw invalid();
+  const seen=new Set<string>();
+  const pivots=value.visualPivots.map(item=>{
+   const dataset=value.preview.datasets.find(d=>d.datasetGuid===item.definition.datasetGuid);
+   if(!dataset||!ids.has(dataset.datasetGuid)||seen.has(dataset.datasetGuid))throw invalid();
+   seen.add(dataset.datasetGuid);
+   const definition=normalizePivots(value.preview,[item.definition])[0],matrix=verifiedPivotResult(item.result,definition);
+   if(dataset.hasMore?matrix.sourceRows<=dataset.rows.length:matrix.sourceRows!==dataset.rows.length)throw invalid();
+   if(result.expressions?.some(e=>e.datasetGuid===dataset.datasetGuid&&(!e.complete||e.rowsRead!==matrix.sourceRows)))throw invalid();
+   return {definition,result:{datasetGuid:matrix.datasetGuid,sourceRows:matrix.sourceRows,measures:definition.measures,columns:matrix.columns,rows:matrix.rows.map(r=>({key:r.key,cells:r.cells,totals:r.totals})),columnTotals:matrix.columnTotals,grandTotals:matrix.grandTotals}};
+  });
+  for(const block of visual.blocks){
+   if(block.kind==='pivotChart'){
+    const measure=pivots.find(p=>p.definition.datasetGuid===block.datasetGuid)?.definition.measures.find(m=>m.measureGuid===block.measureGuid);
+    if(!measure||block.chartMode==='stacked'&&!stackable(measure))throw invalid();
+   }
+   if(block.kind==='rowExpressions'||block.kind==='datasetExpressions'){
+    if(!result.expressions?.some(e=>e.datasetGuid===block.datasetGuid&&e.scope===(block.kind==='rowExpressions'?'row':'dataset')))throw invalid();
+   }
+  }
+  result.visualLayout=visual;result.visualPivots=pivots;
  }
  return result;
 }

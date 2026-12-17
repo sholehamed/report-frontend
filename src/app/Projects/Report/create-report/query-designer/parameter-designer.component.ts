@@ -15,6 +15,7 @@ import {IndependentExportJobComponent} from './independent-export-job.component'
 import {IndependentExportHistoryComponent} from './independent-export-history.component';
 import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
 import {IndependentRenderedExpressionComponent} from './independent-rendered-expression.component';
+import {IndependentRenderedVisualComponent} from './independent-rendered-visual.component';
 import {IndependentRenderedTableComponent} from './independent-rendered-table.component';
 import {IndependentLayoutPreview,freezeLayoutPreview,validIndependentPreview} from './independent-layout-preview';
 import {ProfileScalarInputComponent} from './profile-scalar-input.component';
@@ -36,7 +37,7 @@ function newId(){
  if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();
  return '00000000-0000-4000-8000-'+(Date.now().toString(16)+(++nextId).toString(16).padStart(4,'0')).slice(-12).padStart(12,'0');
 }
-@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent,IndependentRenderedExpressionComponent,IndependentExportJobComponent,IndependentExportHistoryComponent,IndependentPivotComponent,IndependentExpressionEditorComponent],
+@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent,IndependentRenderedExpressionComponent,IndependentRenderedVisualComponent,IndependentExportJobComponent,IndependentExportHistoryComponent,IndependentPivotComponent,IndependentExpressionEditorComponent],
  templateUrl:'./parameter-designer.component.html',styleUrl:'./parameter-designer.component.scss'})
 export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input({required:true}) designKind:ProfileDesignKind='query';
