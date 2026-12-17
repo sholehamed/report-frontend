@@ -19,6 +19,7 @@
  </div>
  @if(error){<p class="visual-error" role="alert">{{error}}</p>}
  @if(notice){<p role="status">{{notice}}</p>}
+ @if(missingSources){<p class="visual-error" role="alert">{{missingSources}} جزء به تعریف حذف‌شده یا نامعتبر متصل است. قبل از ذخیره، منبع آن را اصلاح کنید یا جزء را حذف کنید.</p>}
  @if(confirmClose){
   <div class="visual-confirm" role="alert">تغییرات ذخیره‌نشده کنار گذاشته شوند؟
    <button type="button" class="visual-confirm-exit" (click)="confirmExit()">صرف‌نظر و بازگشت</button>
@@ -54,12 +55,19 @@
     <h4>مجموعه‌های داده</h4>
     @for(d of preview.datasets;track d.datasetGuid){
      <button type="button" class="visual-add-table" [disabled]="!editable||blocks.length>=64" (click)="add('table',d.datasetGuid)"><i class="pi pi-table" aria-hidden="true"></i>{{d.label}}</button>
+     @for(kind of dataKinds;track kind){
+      @if(canAddData(kind,d.datasetGuid)){
+       <button type="button" class="visual-add-data" [attr.data-add]="kind" [disabled]="!editable||blocks.length>=64" (click)="add(kind,d.datasetGuid)">
+        <i [class]="kind==='pivotChart'?'pi pi-chart-bar':'pi pi-plus'" aria-hidden="true"></i>{{labels[kind]}} · {{d.label}}
+       </button>
+      }
+     }
     }
    </aside>
    <main class="visual-stage" aria-label="پیش‌نمایش چیدمان">
     <div class="visual-paper" [style.width.px]="canvasWidth">
      @for(b of blocks;track b.blockGuid){
-      <article class="visual-block" [class.selected]="selectedId===b.blockGuid"
+      <article class="visual-block" [attr.data-kind]="b.kind" [class.selected]="selectedId===b.blockGuid"
        (dragover)="allowDrop($event)" (drop)="drop($event,b.blockGuid)">
        <button type="button" class="block-select" [attr.aria-pressed]="selectedId===b.blockGuid"
         [attr.draggable]="editable" (dragstart)="drag($event,b.blockGuid)" (dragend)="dragEnd()" (click)="select(b.blockGuid)">
@@ -97,6 +105,67 @@
          }
         }
        }
+       @if(isData(b.kind)){
+        @if(!sourceAvailable(b)){
+         <p class="missing-source" role="status">تعریف این جزء موجود نیست. منبع را از ویژگی‌ها اصلاح کنید.</p>
+        }@else{
+         <div class="visual-data-header">
+          <button type="button" class="visual-preview-data" [disabled]="!editable||!!dataBusy" (click)="loadData(b)">
+           {{pivotResult(b)||expressionResult(b)?'اجرای مجدد':'اجرای نمونه'}}
+          </button>
+          @if(isLoading(b)){<small role="status">در حال اجرای نسخه ذخیره‌شده…</small>}
+         </div>
+         @if(previewError(b);as error){<p class="missing-source" role="alert">{{error}}</p>}
+         @if(pivotResult(b);as matrix){
+          @if(pivotDefinition(b);as definition){
+           @if(b.kind==='pivotChart'){
+            @if(b.measureGuid;as measure){
+             <app-independent-visual-chart [matrix]="matrix" [definition]="definition" [measureGuid]="measure" [mode]="b.chartMode??'grouped'"/>
+            }
+           }@else{
+            <p class="sample-caption">{{matrix.sourceRows}} ردیف مبنای محاسبه
+             @if(matrix.rows.length>5||matrix.columns.length>6){ · نمایش حداکثر ۵ سطر و ۶ گروه ستون؛ جمع‌ها مربوط به کل داده هستند.}
+            </p>
+            @if(matrix.sourceRows===0){<p class="sample-caption">داده‌ای یافت نشد.</p>}
+            <div class="sample-scroll">
+             <table class="paper-table visual-pivot-table">
+              <thead>
+               <tr><th rowspan="2" scope="col">گروه</th>
+                @for(key of matrix.columns.slice(0,6);track $index){
+                 <th scope="colgroup" [attr.colspan]="matrix.measures.length">{{axisLabel(key,definition.columnDimensions.length)}}</th>
+                }
+                <th scope="colgroup" [attr.colspan]="matrix.measures.length">جمع سطر</th>
+               </tr>
+               <tr>
+                @for(key of matrix.columns.slice(0,6);track $index){@for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}}
+                @for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}
+               </tr>
+              </thead>
+              <tbody>
+               @for(r of matrix.rows.slice(0,5);track $index){
+                <tr><th scope="row">{{axisLabel(r.key,definition.rowDimensions.length)}}</th>
+                 @for(cell of r.cells.slice(0,6);track $index){@for(v of cell;track $index){<td><bdi>{{v??'NULL'}}</bdi></td>}}
+                 @for(v of r.totals;track $index){<td><bdi>{{v??'NULL'}}</bdi></td>}
+                </tr>
+               }
+              </tbody>
+              <tfoot><tr><th scope="row">جمع کل</th>
+               @for(total of matrix.columnTotals.slice(0,6);track $index){@for(v of total;track $index){<td><bdi>{{v??'NULL'}}</bdi></td>}}
+               @for(v of matrix.grandTotals;track $index){<td><bdi>{{v??'NULL'}}</bdi></td>}
+              </tr></tfoot>
+             </table>
+            </div>
+           }
+          }
+         }
+         @if(expressionResult(b);as result){
+          <app-independent-rendered-expression [result]="result"/>
+          @if(result.scope==='row'&&result.rowsRead>result.rows.length&&!result.hasMore){
+           <small class="sample-caption">نمایش {{result.rows.length}} ردیف اول</small>
+          }
+         }
+        }
+       }
       </article>
      }
     </div>
@@ -117,10 +186,22 @@
      @if(b.kind==='spacer'){
       <label>ارتفاع (میلی‌متر)<input type="number" min="4" max="120" [value]="b.heightMm??12" [disabled]="!editable" (change)="updateHeight($event)"/></label>
      }
-     @if(b.kind==='table'){
-      <label>مجموعه داده<select [value]="b.datasetGuid??''" [disabled]="!editable" (change)="updateDataset($event)">
-       @for(d of preview.datasets;track d.datasetGuid){<option [value]="d.datasetGuid">{{d.label}}</option>}
+     @if(b.kind==='table'||isData(b.kind)){
+      <label>مجموعه داده<select [value]="canAddData(b.kind,b.datasetGuid??'')?(b.datasetGuid??''):''" [disabled]="!editable" (change)="updateDataset($event)">
+       @if(!canAddData(b.kind,b.datasetGuid??'')){<option value="" disabled>منبع تعریف نشده</option>}
+       @for(d of datasetsFor(b.kind);track d.datasetGuid){<option [value]="d.datasetGuid">{{d.label}}</option>}
       </select></label>
+     }
+     @if(b.kind==='pivotChart'){
+      @if(pivotDefinition(b);as definition){
+       <label>معیار نمودار<select [value]="b.measureGuid??''" [disabled]="!editable" (change)="updateMeasure($event)">
+        @if(!sourceAvailable(b)){<option value="" disabled>معیار نامعتبر</option>}
+        @for(m of definition.measures;track m.measureGuid){<option [value]="m.measureGuid">{{m.label}}</option>}
+       </select></label>
+       <label>نوع نمودار<select [value]="b.chartMode??'grouped'" [disabled]="!editable" (change)="updateChartMode($event)">
+        <option value="grouped">ستون‌های گروهی</option><option value="stacked" [disabled]="!chartStackable(b)">ستون‌های انباشته</option>
+       </select></label>
+      }
      }
      <div class="inspector-actions">
       <button type="button" class="visual-move-up" [disabled]="!editable||selectedIndex<=0" (click)="move(-1)">بالا</button>
