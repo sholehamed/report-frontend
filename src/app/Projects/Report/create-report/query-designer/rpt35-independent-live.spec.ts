@@ -46,6 +46,37 @@ const exportsFixture=data.exports as ExportFixture;
 const layout=data.layout as LayoutFixture;
 const independent=data.independent as IndependentFixture;
 const clone=<T>(v:T):T=>JSON.parse(JSON.stringify(v));
+
+// Read the small, server-produced acceptance archives rather than checking only their
+// magic bytes. Central directory sizes also work for ZIPs with data descriptors.
+async function fixtureZipText(blob:Blob):Promise<Map<string,string>>{
+ const bytes=new Uint8Array(await blob.arrayBuffer()),view=new DataView(bytes.buffer);
+ const u16=(p:number)=>view.getUint16(p,true),u32=(p:number)=>view.getUint32(p,true);
+ let end=bytes.length-22;
+ while(end>=Math.max(0,bytes.length-65557)&&u32(end)!==0x06054b50)end--;
+ if(end<0||u32(end)!==0x06054b50)throw new Error('Missing fixture ZIP central directory');
+ const count=u16(end+10);let offset=u32(end+16);
+ if(count<1||count>100)throw new Error('Unexpected fixture ZIP entry count');
+ const entries=new Map<string,string>(),decoder=new TextDecoder();
+ for(let i=0;i<count;i++){
+  if(u32(offset)!==0x02014b50)throw new Error('Invalid fixture ZIP entry');
+  const method=u16(offset+10),compressed=u32(offset+20),size=u32(offset+24);
+  const nameLength=u16(offset+28),extraLength=u16(offset+30),commentLength=u16(offset+32),local=u32(offset+42);
+  const name=decoder.decode(bytes.slice(offset+46,offset+46+nameLength));
+  if(size>4_000_000||u32(local)!==0x04034b50||entries.has(name))throw new Error('Invalid fixture ZIP part');
+  const start=local+30+u16(local+26)+u16(local+28);
+  if(start+compressed>bytes.length)throw new Error('Truncated fixture ZIP part');
+  const part=bytes.slice(start,start+compressed);
+  if(method!==0&&method!==8)throw new Error('Unexpected ZIP compression');
+  const decoded=method===0?part:new Uint8Array(await new Response(
+   new Blob([part]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  if(decoded.length!==size)throw new Error('ZIP part length mismatch');
+  entries.set(name,decoder.decode(decoded));
+  offset+=46+nameLength+extraLength+commentLength;
+ }
+ return entries;
+}
+
 describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
  async function setup(){
   if(!independent||!/^http:\/\/127\.0\.0\.1:\d+$/.test(data.baseUrl))throw new Error('Missing isolated independent fixture');
@@ -54,7 +85,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
   const auth:HttpInterceptorFn=(req,next)=>{
    if(!req.url.startsWith(data.baseUrl+'/'))throw new Error('Unexpected non-fixture HTTP request');
    const entry:{route:string;status?:number;body?:unknown}={route:req.url.slice(data.baseUrl.length)};
-   if(entry.route.includes('/IndependentReports/Pivot/')||entry.route.includes('/IndependentReports/Expressions/')||entry.route==='/Report/IndependentPivotExports/Download')entry.body=clone(req.body);
+   if(entry.route.includes('/IndependentReports/Pivot/')||entry.route.includes('/IndependentReports/Expressions/')||entry.route==='/Report/IndependentPivotExports/Download'||(entry.route==='/Report/IndependentExportJobs/'&&req.method==='POST'))entry.body=clone(req.body);
    requests.push(entry);
    const token=(req.url.startsWith(data.baseUrl+'/Report/IndependentExportJobs')||entry.route==='/Report/IndependentPivotExports/Download')?exportToken:'report-local-demo:demo-admin';
    return next(req.clone({setHeaders:{Authorization:'Bearer '+token,UserRole:role}})).pipe(
@@ -758,10 +789,10 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
   }finally{setRole('101');setExportToken(exportsFixture.token);fixture.destroy();}
  },360000);
 
- it('RPT-38j.2 authors typed row and dataset formulas, persists both scopes and denies stale or unauthorized executions through real HTTP/SQL',async()=>{
+ it('RPT-38N authors, persists, renders and exports typed formulas with semantic styles through real HTTP/SQL',async()=>{
   const seed=expressionFixture;
   if(!seed?.reportGuid||seed.httpVerified!==true)throw new Error('Missing reviewed expression HTTP fixture');
-  const {fixture,workspace:w,host,requests,setRole,settled,click,requireEditor,openSaved}=await setup();
+  const {fixture,workspace:w,host,requests,setRole,setExportToken,settled,click,requireEditor,openSaved}=await setup();
   const api=TestBed.inject(IndependentReportService);
   const component=()=>fixture.debugElement.query(By.directive(IndependentExpressionEditorComponent))?.componentInstance as IndependentExpressionEditorComponent|undefined;
   const editor=()=>{const c=component();if(!c)throw new Error('Missing expression editor');return c;};
@@ -836,6 +867,85 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    expect(cells).toEqual(labels.map(label=>values[label!]));
    expect(route('Preview').length).toBe(before);expect(route('SavedPreview').length).toBe(executions);
   }
+  async function verifyFormulaDownloads(revision:string){
+   const admission=()=>fixture.debugElement.query(By.directive(IndependentExportJobComponent))?.componentInstance as IndependentExportJobComponent|undefined;
+   const editor=requireEditor();
+   Object.defineProperty(editor,'independentExportJobsEnabled',{value:true});
+   fixture.detectChanges();
+   if(!admission())throw new Error('Missing formula export panel');
+   expect(admission()!.revision).toBe(revision);
+   const blobs:Blob[]=[],filenames:string[]=[];
+   const create=URL.createObjectURL.bind(URL);
+   const createSpy=spyOn(URL,'createObjectURL').and.callFake((blob:Blob|MediaSource)=>{
+    if(blob instanceof Blob)blobs.push(blob);return create(blob);
+   });
+   const clickSpy=spyOn(HTMLAnchorElement.prototype,'click').and.callFake(function(this:HTMLAnchorElement){
+    if(this.download)filenames.push(this.download);
+   });
+   function press(label:string){
+    fixture.detectChanges();
+    const button=Array.from(host.querySelectorAll<HTMLButtonElement>('app-independent-export-job button')).find(b=>b.textContent?.trim()===label);
+    if(!button||button.disabled)throw new Error('Missing formula export control '+label);
+    button.click();fixture.detectChanges();
+   }
+   async function until(description:string,condition:()=>boolean){
+    console.log('[formula export] '+description);
+    const deadline=performance.now()+120000;
+    do{
+     fixture.detectChanges();
+     if(admission()?.error||admission()?.job?.status==='Failed')throw new Error(description+': '+(admission()?.error||'job failed'));
+     if(condition())return;
+     await new Promise<void>(resolve=>setTimeout(resolve,30));
+    }while(performance.now()<deadline);
+    throw new Error('Timed out: '+description);
+   }
+   try{
+    // The prior export journey starts the worker; this repeat is idempotent and
+    // also lets this journey run alone.
+    await firstValueFrom(TestBed.inject(HttpClient).post(data.baseUrl+'/Report/IndependentExportJobsFixture/StartWorker',{}));
+    for(const [format,label] of [['csv','CSV (ZIP)'],['xlsx','Excel'],['pdf','PDF']] as const){
+     const n=blobs.length;
+     press(label);
+     await until('hosted '+format,()=>admission()?.job?.status==='Succeeded'&&!admission()?.busy);
+     const job=admission()!.job!;
+     expect(job.format).toBe(format);
+     const posted=requests.filter(r=>r.route==='/Report/IndependentExportJobs/'&&r.body).slice(-1)[0]?.body as {reportGuid:string;expectedRevision:string;format:string;inputs:unknown};
+     expect(posted?.reportGuid).toBe(seed.reportGuid);expect(posted?.expectedRevision).toBe(revision);
+     expect(posted?.format).toBe(format);expect(posted?.inputs).toEqual(editor.exportJobInputs);
+     press('دانلود فایل');
+     await until('download '+format,()=>filenames.length===n+1&&!admission()?.busy);
+     const blob=blobs[n];if(!blob)throw new Error('Missing downloaded formula file');
+     expect(filenames[n]).toBe('report-'+job.id.replace(/-/g,'')+'.'+(format==='csv'?'zip':format));
+     if(format==='csv'){
+      const archive=await fixtureZipText(blob);
+      const csv=Array.from(archive.entries()).filter(([name])=>/^dataset-\d+\.csv$/.test(name)).map(([,value])=>value.trimEnd().split('\r\n'));
+      expect(csv.length).toBe(4);
+      const rows=csv.find(lines=>lines[0]==='"اختلاف","اختلاف مثبت"');
+      expect(rows?.slice(1)).toEqual(Array.from({length:seed.completeRowCount},()=>'"12.24","true"'));
+      const totals=csv.find(lines=>lines[0]==='"تعداد","جمع","متن ترکیبی"');
+      expect(totals?.slice(1)).toEqual(['"104","1283.36","تعداد: 104"']);
+     }else if(format==='xlsx'){
+      const archive=await fixtureZipText(blob);
+      const sheets=Array.from(archive.entries()).filter(([name])=>/^xl\/worksheets\/sheet\d+\.xml$/.test(name))
+       .map(([,xml])=>Array.from(new DOMParser().parseFromString(xml,'application/xml').getElementsByTagNameNS('*','row'),
+        row=>Array.from(row.getElementsByTagNameNS('*','c'),c=>({value:c.textContent??'',style:c.getAttribute('s')}))));
+      const computed=sheets.find(rows=>rows[0]?.map(c=>c.value).join('|')==='اختلاف|اختلاف مثبت');
+      expect(computed?.length).toBe(seed.completeRowCount+1);
+      expect(computed?.slice(1)).toEqual(Array.from({length:seed.completeRowCount},()=>[{value:'12.24',style:'7'},{value:'true',style:'6'}]));
+      const totals=sheets.find(rows=>rows[0]?.map(c=>c.value).join('|')==='تعداد|جمع|متن ترکیبی');
+      expect(totals?.slice(1).map(row=>row.map(c=>c.value))).toEqual([['104','1283.36','تعداد: 104']]);
+     }else{
+      expect(blob.type).toBe('application/pdf');expect(blob.size).toBeGreaterThan(1024);
+      expect(await blob.slice(0,5).text()).toBe('%PDF-');
+     }
+     press('خروجی جدید');
+    }
+   }finally{
+    createSpy.and.callThrough();clickSpy.and.callThrough();
+    Object.defineProperty(editor,'independentExportJobsEnabled',{value:false});
+    fixture.detectChanges();
+   }
+  }
   async function runtime(savedRevision?:string){
    await openSaved(seed.reportGuid);click('.open-independent-preview');await settled('expression runtime');
    const e=requireEditor();expect(e.independentExpressionEditorEnabled).toBeFalse();
@@ -899,6 +1009,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    click('.expression-execute-saved');await idle('saved aggregate execution');assertDataset('saved');
    expect(route('SavedPreview').slice(-1)[0]?.body).toEqual({reportGuid:seed.reportGuid,expectedRevisionGuid:revision,datasetGuid:seed.datasetGuid,scope:'dataset',inputs:e.pivotInputs});
    await checkLayout(revision);
+   await verifyFormulaDownloads(revision);
    setRole('102');click('.profile-layout-preview');await settled('denied formula layout',true);
    expect(e.renderedLayout).toBeNull();expect(host.querySelector('.layout-formulas')).toBeNull();setRole('101');
    e.requestClose();fixture.detectChanges();w.closeSaved();fixture.detectChanges();expect(component()).toBeUndefined();
@@ -949,7 +1060,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
    click('.profile-layout-preview');await settled('original table after formula deletion');
    expect(e.renderedLayout?.tables.map(t=>t.header.layout.tableGuid)).toEqual([seed.tableGuid]);
    expect(e.renderedLayout?.expressions).toBeUndefined();expect(host.querySelector('.layout-formulas')).toBeNull();
-  }finally{setRole('101');fixture.destroy();}
- },360000);
+  }finally{setRole('101');setExportToken(exportsFixture.token);fixture.destroy();}
+ },540000);
 
 });
