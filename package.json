@@ -9,6 +9,8 @@
     "watch": "ng build --watch --configuration development",
     "format": "prettier --write \"**/*.{js,mjs,ts,mts,d.ts,html}\" --cache",
     "test": "ng test",
+    "start:designer": "node scripts/start-designer.mjs",
+    "build:designer": "ng build --configuration designer",
     "start:mock": "ng serve --configuration mock --host 127.0.0.1",
     "build:mock": "ng build --configuration mock"
   },

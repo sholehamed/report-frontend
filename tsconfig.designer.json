@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.app.json",
+  "files": ["src/main.designer.ts"],
+  "include": ["src/**/*.d.ts"]
+}
