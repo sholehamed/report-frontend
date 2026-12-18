@@ -1,4 +1,5 @@
 import {ParameterDesignerComponent} from './parameter-designer.component';
+import type {IndependentCompositionStart} from './independent-report.service';
 import {Component,Input,Output,EventEmitter,OnInit,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -36,6 +37,19 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
  @Input({required:true}) catalogGuid='';
  @Input() catalogName='';
  @Input() parametersEnabled=false;
+ @Input() independentStartEnabled=false;
+ @Output() startIndependent=new EventEmitter<IndependentCompositionStart>();
+ get canStartIndependent(){
+  const d=this.opened??this.saved;
+  const guid=(v:string)=>/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
+  return this.independentStartEnabled&&!this.busy&&!this.confirmClose&&!this.dirty&&!this.parameterDesign&&
+   !!d&&guid(d.guid)&&guid(this.catalogGuid)&&!!d.name.trim()&&d.name.trim().length<=256&&!/[\x00-\x1f\x7f-\x9f]/.test(d.name);
+ }
+ startReport(){
+  if(!this.canStartIndependent)return;
+  const d=this.opened??this.saved!;
+  this.startIndependent.emit({sourceKind:'composition',catalogGuid:this.catalogGuid,designGuid:d.guid,name:d.name.trim()});
+ }
  @Input() tableOptionsEnabled=false;
  @Input() viewOptionsEnabled=false;
  @Input() fkSuggestionsEnabled=false;

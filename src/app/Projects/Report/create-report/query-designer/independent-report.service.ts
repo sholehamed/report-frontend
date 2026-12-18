@@ -22,8 +22,13 @@ export type IndependentSourceKind='query'|'composition';
 // Client-only handoff. The capture endpoint still resolves and authorizes the
 // pinned design; sample values never become saved parameter defaults.
 export interface IndependentQueryStart {
- catalogGuid:string;designGuid:string;name:string;revisionGuid:string;sampleValues:Record<string,string|null>;
+ sourceKind?:'query';catalogGuid:string;designGuid:string;name:string;revisionGuid:string;sampleValues:Record<string,string|null>;
 }
+// Composition targets use separate server-assigned binding identities per source.
+export interface IndependentCompositionStart {
+ sourceKind:'composition';catalogGuid:string;designGuid:string;name:string;
+}
+export type IndependentReportStart=IndependentQueryStart|IndependentCompositionStart;
 export interface IndependentDatasetReference {
  datasetGuid:string;label:string;sourceKind:IndependentSourceKind;designGuid:string;
 }
