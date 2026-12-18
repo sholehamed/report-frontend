@@ -10,12 +10,14 @@ import {InputStringComponent} from '../../../../Shared/Components/input-string/i
 import {CreateSqlDatabaseCommand,SqlDatabaseClient} from '../../../../Services/Report-client';
 import {StaticFunctions} from '../../../../Shared/Services/StaticFunctions';
 import {Location} from '@angular/common';
+import {CatalogConnectionComponent} from './catalog-connection.component';
+import {environment} from '../../../../../environments/environment';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 
 
 @Component({
     selector: 'CreateSqlDatabase',
-    imports: [PanelModule,FormsModule,ButtonModule,InputStringComponent],
+    imports: [PanelModule,FormsModule,ButtonModule,InputStringComponent,CatalogConnectionComponent],
     providers:[SqlDatabaseClient],
     templateUrl: './CreateSqlDatabase.component.html',
     styleUrl: './CreateSqlDatabase.component.scss',
@@ -24,6 +26,8 @@ import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown
 export class CreateSqlDatabaseComponent {
     CreateSqlDatabaseCommand:CreateSqlDatabaseCommand=new CreateSqlDatabaseCommand();
     ChangePage: boolean = false;
+    connectionCatalogGuid: string|null=null;
+    readonly catalogConnectionsEnabled=environment.catalogConnectionsEnabled;
     constructor(private SqlDatabaseClient:SqlDatabaseClient,private _loc:Location,
         private MessageService: MessageService,
         private ActivatedRoute: ActivatedRoute,
@@ -40,6 +44,7 @@ export class CreateSqlDatabaseComponent {
     LoadData(guid: string) {
         this.SqlDatabaseClient.getSqlDatabaseById(guid).subscribe(Data => {
             this.CreateSqlDatabaseCommand = Data;
+            this.connectionCatalogGuid=guid;
         })
     }
 

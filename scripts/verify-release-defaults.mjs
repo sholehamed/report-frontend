@@ -23,7 +23,7 @@ assert.match(read('src/environments/mock-identity.enabled.ts'),
 const flags = [
     'independentExportJobsEnabled', 'independentPivotPreviewEnabled',
     'independentExpressionEditorEnabled', 'independentVisualLayoutEnabled',
-    'independentPivotExportEnabled'
+    'independentPivotExportEnabled', 'catalogConnectionsEnabled'
 ];
 for (const path of ['src/environments/environment.ts','src/environments/environment.Mapna.ts']) {
     const source = read(path);
@@ -40,3 +40,6 @@ assert.deepEqual(configs.local.fileReplacements, [
     {replace:'src/environments/mock-identity.ts',with:'src/environments/mock-identity.enabled.ts'},
     {replace:'src/environments/local-identity.ts',with:'src/environments/local-identity.enabled.ts'}
 ]);
+
+assert.match(read('src/environments/environment.Designer.ts'), /^\s*catalogConnectionsEnabled:\s*false,/m);
+assert.match(read('src/environments/environment.Local.ts'), /^\s*catalogConnectionsEnabled:\s*true,/m);
