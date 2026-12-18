@@ -135,8 +135,11 @@
   }
   <label for="composition-name">عنوان طرح گزارش</label><input pInputText id="composition-name" [(ngModel)]="name" (ngModelChange)="nameChanged()" [readonly]="busy||structureLocked" maxlength="256" placeholder="عنوان گزارش ترکیبی"/>
   @if(!opened){<button pButton type="button" class="composition-save" [disabled]="!canSave" (click)="save()">ذخیره طرح ترکیبی</button>}
+  @if(independentStartEnabled){
+   <button pButton type="button" class="start-composition-report" [disabled]="!canStartIndependent" (click)="startReport()"><i class="pi pi-file-edit" aria-hidden="true"></i> ساخت گزارش از این طرح</button>
+  }
   @if(canOpenParameters){<button pButton type="button" class="composition-parameters-open" (click)="openParameters()">طراحی پارامترها</button>}
-  @if(saved){<div role="status" class="notice">طرح «{{saved.name}}» ذخیره شد. اجرای نهایی گزارش هنوز فعال نیست.</div>}
+  @if(saved){<div role="status" class="notice">طرح «{{saved.name}}» ذخیره شد. برای طراحی Pivot و چاپ، «ساخت گزارش از این طرح» را انتخاب کنید.</div>}
  </p-panel>
 </div>
 

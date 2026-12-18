@@ -7,7 +7,7 @@ import {Observable,Subscription} from 'rxjs';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {CustomQueryAuthorService,CustomQueryDraftItem} from './custom-query-author.service';
 import {CompositionAuthorService} from './composition-author.service';
-import {IndependentReportService,IndependentDatasetManifest,IndependentDatasetReference,IndependentDraft,IndependentSourceKind,IndependentQueryStart} from './independent-report.service';
+import {IndependentReportService,IndependentDatasetManifest,IndependentDatasetReference,IndependentDraft,IndependentSourceKind,IndependentQueryStart,IndependentCompositionStart,IndependentReportStart} from './independent-report.service';
 import {ParameterDesignerComponent} from './parameter-designer.component';
 import {IndependentSaved,IndependentSavedDefinition,IndependentDraftTarget} from './independent-report.service';
 import {bindingKey,ParameterDocument,ParameterDefinition,scalarControl,validTargets,validTableSource,validQuerySource} from './parameter-profile.service';
@@ -35,7 +35,8 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  @Input({required:true}) catalogGuid='';
  @Input() catalogName='';
  @Input() initialQuery:IndependentQueryStart|null=null;
- quickStart:IndependentQueryStart|null=null;
+ @Input() initialComposition:IndependentCompositionStart|null=null;
+ quickStart:IndependentReportStart|null=null;
  @Input() enabled=false;
  @Input() queryEnabled=false;
  @Input() compositionEnabled=false;
@@ -82,15 +83,23 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   if(!this.available||this.datasets.some(d=>!this.allows(d.sourceKind))){
    this.cancel();this.datasets=[];this.draft=null;this.parameterOpen=false;this.savedReport=null;this.clearPicker();this.confirmClose=false;this.quickStart=null;
   }
-  if(changes['initialQuery']&&this.initialQuery&&!this.datasets.length&&!this.draft&&this.allows('query')){
-   const start=this.initialQuery;
-   if(start.catalogGuid!==this.catalogGuid||!guid(start.designGuid)||!guid(start.revisionGuid)||!label(start.name)){
-    this.error='طرح انتخابی برای ساخت گزارش معتبر نیست.';return;
+  if(!this.datasets.length&&!this.draft&&!this.busy){
+   if(this.initialQuery&&this.initialComposition){
+    this.error='فقط یک طرح اولیه برای ساخت گزارش انتخاب کنید.';return;
    }
-   this.quickStart=start;
-   this.datasets=[{datasetGuid:occurrenceId(),sourceKind:'query',designGuid:start.designGuid,label:start.name.trim()}];
-   this.capture();
+   if(changes['initialQuery']&&this.initialQuery)this.beginDirect(this.initialQuery,'query');
+   else if(changes['initialComposition']&&this.initialComposition)this.beginDirect(this.initialComposition,'composition');
   }
+ }
+ private beginDirect(start:IndependentReportStart,kind:IndependentSourceKind){
+  if(!this.allows(kind))return;
+  if(start.catalogGuid!==this.catalogGuid||!guid(start.designGuid)||!label(start.name)||
+   (kind==='query'?(start.sourceKind==='composition'||!guid(start.revisionGuid)):start.sourceKind!=='composition')){
+   this.error='طرح انتخابی برای ساخت گزارش معتبر نیست.';return;
+  }
+  this.quickStart=start;
+  this.datasets=[{datasetGuid:occurrenceId(),sourceKind:kind,designGuid:start.designGuid,label:start.name.trim()}];
+  this.capture();
  }
  ngOnDestroy(){this.pending?.unsubscribe();this.cleanup?.unsubscribe();}
  private run<T>(request:Observable<T>,accept:(data:T)=>void,message:string){

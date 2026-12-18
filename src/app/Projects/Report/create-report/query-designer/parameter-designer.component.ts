@@ -1,4 +1,4 @@
-import type {IndependentQueryStart} from './independent-report.service';
+import type {IndependentReportStart} from './independent-report.service';
 import {Component,Input,Output,EventEmitter,OnInit,OnChanges,SimpleChanges,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -45,7 +45,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input({required:true}) designGuid='';
  @Input() designName='';
  @Input() independentDraft:IndependentDraft|null=null;
- @Input() quickStart:IndependentQueryStart|null=null;
+ @Input() quickStart:IndependentReportStart|null=null;
  @Input() independentDefinition:IndependentSavedDefinition|null=null;
  independentResult:IndependentReportPreview|null=null;
  readonly independentExportJobsEnabled=reportUiFeatures.independentExportJobsEnabled;
@@ -153,16 +153,28 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
     !validTargets(draft.targets.map(t=>t.target))||draft.targets.some(t=>!draft.manifest.datasets.some(d=>d.datasetGuid===t.datasetGuid))){
     this.error='ساختار پارامترهای پیش‌نویس معتبر نیست.';return;
    }
-   this.targets=draft.targets.map(t=>({...clone(t.target),sourceLabel:draft.manifest.datasets.find(d=>d.datasetGuid===t.datasetGuid)!.label}));
+   this.targets=draft.targets.map(t=>{
+    const dataset=draft.manifest.datasets.find(d=>d.datasetGuid===t.datasetGuid)!;
+    return {...clone(t.target),sourceLabel:dataset.sourceKind==='composition'?t.target.sourceLabel:dataset.label};
+   });
    this.targetsReady=true;
-   // Quick start is limited to the exact single pinned query; initialize only
-   // user targets returned by the capture endpoint and keep values as samples.
+   // The server owns the target bindings. Composition sources may share a
+   // parameter name/revision, so never guess which sample belongs to which side.
    const start=this.quickStart,source=draft.manifest.datasets[0];
-   if(start&&start.catalogGuid===draft.catalogGuid&&draft.manifest.datasets.length===1&&source.sourceKind==='query'&&
-    source.designGuid===start.designGuid&&this.targets.every(t=>t.binding.revisionGuid===start.revisionGuid)){
+   if(start&&start.catalogGuid===draft.catalogGuid&&draft.manifest.datasets.length===1&&source.designGuid===start.designGuid&&
+    (start.sourceKind==='composition'?source.sourceKind==='composition':
+     source.sourceKind==='query'&&this.targets.every(t=>t.binding.revisionGuid===start.revisionGuid))){
     this.name=start.name;
     for(const target of this.userTargets){
+     const before=this.parameters.length;
      this.add(target);
+     if(this.parameters.length===before)continue;
+     if(start.sourceKind==='composition'){
+      const p=this.parameters[this.parameters.length-1];
+      if(this.userTargets.filter(t=>t.label===target.label).length>1)
+       p.presentation.label=target.label.slice(0,200)+' · '+target.sourceLabel.slice(-48);
+      continue;
+     }
      const p=this.parameters[this.parameters.length-1],key=target.binding.sqlParameter;
      if(!p||!key||!Object.prototype.hasOwnProperty.call(start.sampleValues,key))continue;
      const value=start.sampleValues[key];

@@ -121,6 +121,18 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   expect(host.querySelector('.independent-open')).toBeNull();
   fixture.destroy();http.verify();
  });
+ it('hands off the selected composition only from the active catalog and when authorized',async()=>{
+  const {fixture,http}=await setup(true,true,{canPreview:true,canDesign:true,canUseIndependentReports:true});
+  const c=fixture.componentInstance;
+  c.openComposition();expect(c.compositionOpen).toBeTrue();
+  const start={sourceKind:'composition' as const,catalogGuid:'c',designGuid:'d',name:'طرح ترکیبی'};
+  c.startCompositionReport({...start,catalogGuid:'other'});expect(c.independentOpen).toBeFalse();
+  c.locked=true;c.startCompositionReport(start);expect(c.independentOpen).toBeFalse();
+  c.locked=false;c.startCompositionReport(start);
+  expect(c.compositionOpen).toBeFalse();expect(c.independentOpen).toBeTrue();expect(c.independentCompositionStart).toEqual(start);
+  expect(c.independentStart).toBeNull();c.closeIndependent();expect(c.independentCompositionStart).toBeNull();
+  fixture.destroy();http.verify();
+ });
  it('creates a table analytics report without SQL and opens the pinned design',async()=>{
   const {fixture,http,host}=await setup(true,false,{canPreview:true,canDesign:true,canUseIndependentReports:true});
   const component=fixture.componentInstance;
@@ -556,6 +568,18 @@ describe('RPT-32C4B1 visual composition in Chrome',()=>{
  const column=(ordinal:number,label:string,sqlType=56)=>({ordinal,label,sqlType,sqlTypeName:sqlType===56?'int':'nvarchar(50)',maxLength:sqlType===56?4:100,precision:10,scale:0,nullable:false});
  const item={queryGuid:'q',revisionGuid:'v2',version:2,title:'آمار',created:'2026-12-13T00:00:00Z'};
  beforeEach(()=>TestBed.configureTestingModule({imports:[CompositionDesignerComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
+ it('offers direct report creation only for a saved/opened composition and emits its identity',()=>{
+  const fixture=TestBed.createComponent(CompositionDesignerComponent),editor=fixture.componentInstance;
+  editor.catalogGuid='10000000-0000-4000-8000-000000000001';editor.independentStartEnabled=true;
+  const emit=spyOn(editor.startIndependent,'emit');
+  editor.startReport();expect(emit).not.toHaveBeenCalled();
+  editor.opened={guid:'10000000-0000-4000-8000-000000000002',name:'طرح ترکیبی',metadataVerified:false,
+   definition:{contractVersion:1,left:{instanceGuid:'left',kind:'table',tableGuid:'t',queryGuid:null,revisionGuid:null,fieldGuids:['f']},
+   right:{instanceGuid:'right',kind:'query',tableGuid:null,queryGuid:'q',revisionGuid:'v',fieldGuids:[]},joinKind:'left',keys:[],projection:[]}};
+  editor.dirty=true;editor.startReport();expect(emit).not.toHaveBeenCalled();
+  editor.dirty=false;editor.startReport();expect(emit).toHaveBeenCalledOnceWith({sourceKind:'composition',catalogGuid:editor.catalogGuid,designGuid:editor.opened.guid,name:editor.opened.name});
+  editor.independentStartEnabled=false;expect(editor.canStartIndependent).toBeFalse();fixture.destroy();
+ });
  it('reopens immutable designs atomically and previews the saved definition with new values and movable cards',async()=>{
   const fixture=TestBed.createComponent(CompositionDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
   fixture.componentRef.setInput('catalogGuid',catalog);fixture.componentRef.setInput('catalogName','مجموعه');
@@ -1747,6 +1771,36 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
   expect(editor.unbound.length).toBe(0);expect(editor.canValidate).toBeTrue();
   http.expectNone(r=>r.url.includes('/CustomQueries/')||r.url.includes('/QueryReports/List'));
   fixture.destroy();
+ });
+ it('opens a composition directly with separate authorized same-name parameters and no guessed samples',()=>{
+  const {fixture,c,http}=setup();
+  fixture.componentRef.setInput('initialComposition',{sourceKind:'composition',catalogGuid:catalog,designGuid:composition,name:'آمار ترکیبی'});
+  fixture.detectChanges(false);
+  const expected=response(c),dataset=expected.manifest.datasets[0];
+  expect(dataset.sourceKind).toBe('composition');expect(dataset.designGuid).toBe(composition);
+  expected.targets=[id(8),id(9)].map((bindingId,i)=>({datasetGuid:dataset.datasetGuid,target:{
+   binding:{datasetGuid:bindingId,kind:'sql' as const,revisionGuid:revision,sqlParameter:'@min',filterGuid:null,fieldGuid:null},
+   label:'حداقل',sourceLabel:'آمار ترکیبی · '+(i===0?'منبع اول':'منبع دوم'),type:'integer' as const,cardinality:'single' as const,
+   operator:'sql' as const,required:true,system:false,allowedValues:null
+  }}));
+  const capture=http.expectOne(root+'/IndependentReports/Draft/Capture');
+  expect(capture.request.body).toEqual({manifest:expected.manifest});capture.flush(expected);
+  fixture.detectChanges(false);expect(c.parameterOpen).toBeTrue();
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  expect(editor.name).toBe('آمار ترکیبی');expect(editor.parameters.length).toBe(2);expect(editor.unbound.length).toBe(0);
+  expect(editor.parameters.map(p=>p.bindings[0].datasetGuid)).toEqual([id(8),id(9)]);
+  expect(editor.parameters[0].presentation.label).toContain('منبع اول');
+  expect(editor.parameters[1].presentation.label).toContain('منبع دوم');
+  expect(editor.parameters.every(p=>p.default===null&&!editor.inputs[p.id])).toBeTrue();
+  http.expectNone(r=>r.url.includes('/ComposedReports/'));fixture.destroy();
+ });
+ it('does not capture a composition handoff from another catalog or with disabled permission',()=>{
+  const {fixture,c,http}=setup();
+  fixture.componentRef.setInput('initialComposition',{sourceKind:'composition',catalogGuid:id(99),designGuid:composition,name:'نامعتبر'});
+  fixture.detectChanges(false);expect(c.datasets.length).toBe(0);expect(c.error).toContain('معتبر نیست');
+  fixture.componentRef.setInput('compositionEnabled',false);
+  fixture.componentRef.setInput('initialComposition',{sourceKind:'composition',catalogGuid:catalog,designGuid:composition,name:'محدود'});
+  fixture.detectChanges(false);expect(c.datasets.length).toBe(0);http.expectNone(root+'/IndependentReports/Draft/Capture');fixture.destroy();
  });
  it('selects a pinned historical query design, repeats it with unique occurrence IDs and captures in explicit order',()=>{
   const {fixture,c,http}=setup();
