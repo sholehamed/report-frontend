@@ -5,10 +5,10 @@ import { Report_BASE_URL } from '../../../../Services/Report-client';
 export interface CatalogConnectionAccess {enabled:boolean;canManage:boolean;developmentTrustAllowed:boolean;}
 export interface CatalogConnectionSettings {
     catalogGuid:string;databaseName:string;mode:'stored'|'configuration'|'none';
-    server:string|null;port:number|null;username:string|null;trustServerCertificate:boolean;version:string|null;
+    server:string|null;port:number|null;dataSource?:string|null;username:string|null;trustServerCertificate:boolean;version:string|null;
 }
 export interface CatalogConnectionInput {
-    server:string;port:number;username:string;password:string|null;
+    server:string;port:number|null;username:string;password:string|null;
     trustServerCertificate:boolean;expectedVersion:string|null;
 }
 @Injectable({providedIn:'root'})
