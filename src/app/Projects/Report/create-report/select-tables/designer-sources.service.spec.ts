@@ -158,21 +158,29 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   expect(component.independentStart).toEqual({catalogGuid:'c',designGuid:id,name:response.name,revisionGuid:revision,sampleValues:{}});
   fixture.destroy();http.verify();
  });
- it('does not enable direct table reports for views, unavailable capabilities or locked design',async()=>{
+ it('supports direct reports from views while retaining capability and lock checks',async()=>{
   const {fixture,http}=await setup(true,false,{canPreview:true,canDesign:true,canUseIndependentReports:true});
   const component=fixture.componentInstance;
   component.toggleDetails(sources[0]);
   http.expectOne(root+'/SourceDescriptor/s1').flush(response);
-  expect(component.showTableReport).toBeFalse();
-  await component.createTableReport();
-  component.loadDetails();
-  http.expectOne(root+'/SourceDescriptor/s1').flush({...response,kind:'table'});
+  expect(component.showTableReport).toBeTrue();
+  expect(component.canCreateTableReport).toBeFalse();
   component.selectAllTableReportFields();
   component.locked=true;
   await component.createTableReport();
   component.locked=false;component.canDesignQueries=false;
   await component.createTableReport();
   http.expectNone(root+'/QueryReports');
+  component.canDesignQueries=true;
+  const pending=component.createTableReport();
+  const request=http.expectOne(root+'/QueryReports');
+  expect(request.request.body.tableSource).toEqual({catalogGuid:'c',tableGuid:'s1',fieldGuids:['f1','f2']});
+  expect(request.request.body.sql).toBeUndefined();
+  // Unsafe or unsupported views must fail rather than opening an unverified designer.
+  request.flush({message:'نمای داده قابل تأیید نیست.'},{status:400,statusText:'Bad Request'});
+  await pending;
+  expect(component.independentOpen).toBeFalse();
+  expect(component.tableReportError).toBeTruthy();
   fixture.destroy();http.verify();
  });
  it('gates the composition entry independently of legacy report sources',async()=>{

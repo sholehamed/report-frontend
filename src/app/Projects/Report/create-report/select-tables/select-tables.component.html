@@ -31,6 +31,7 @@
          <label for="table-analytics-name">عنوان گزارش تحلیلی</label>
          <input id="table-analytics-name" pInputText [(ngModel)]="tableReportName" maxlength="256" [disabled]="saving||locked"/>
          <small>فیلدهای مورد نیاز برای Pivot و ستون‌های محاسباتی را انتخاب کنید. {{tableReportFields.length}} از ۶۴</small>
+         @if(detail.kind==='view'){<small>نمای سادهٔ تأییدشده با دسترسی معتبر به جدول پایه قابل استفاده است.</small>}
          <p-button label="انتخاب همه فیلدهای قابل استفاده" size="small" severity="secondary" [text]="true" [disabled]="saving||locked||!tableReportCandidates.length||tableReportCandidates.length>64" (onClick)="selectAllTableReportFields()"/>
          <p-button label="پاک کردن انتخاب" size="small" severity="secondary" [text]="true" [disabled]="saving||locked||!tableReportFields.length" (onClick)="tableReportFields=[]"/>
         </div>
