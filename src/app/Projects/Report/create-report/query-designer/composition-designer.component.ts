@@ -127,7 +127,7 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
    (s.kind==='table'?typeof s.tableGuid==='string'&&!!s.tableGuid&&s.queryGuid===null&&s.revisionGuid===null&&s.fieldGuids.length>0:
     s.kind==='query'&&s.tableGuid===null&&typeof s.queryGuid==='string'&&!!s.queryGuid&&typeof s.revisionGuid==='string'&&!!s.revisionGuid&&s.fieldGuids.length===0);
   if(!d||d.contractVersion!==1||!validSource(d.left)||!validSource(d.right)||d.left.instanceGuid===d.right.instanceGuid||
-    (d.left.kind!=='query'&&d.right.kind!=='query')||!['inner','left'].includes(d.joinKind)||
+    !['inner','left'].includes(d.joinKind)||
     !Array.isArray(d.keys)||d.keys.length<1||d.keys.length>8||!Array.isArray(d.projection)||d.projection.length<1||d.projection.length>64)return false;
   const validRef=(r:DatasetColumnRef,s:CompositionSourceDefinition)=>!!r&&r.instanceGuid===s.instanceGuid&&Number.isInteger(r.ordinal)&&r.ordinal>=1&&
    r.ordinal<=(s.kind==='table'?s.fieldGuids.length:64);
@@ -354,7 +354,7 @@ export class CompositionDesignerComponent implements OnInit,OnDestroy{
   this.moveCard(s,this.positions[s].x+delta[0],this.positions[s].y+delta[1]);
  }
  get canPreview(){return !this.busy&&!this.confirmClose&&this.left.columns.length>0&&this.right.columns.length>0&&
-  (this.left.kind==='query'||this.right.kind==='query')&&this.keys.length>0&&this.projection.length>0&&
+  this.keys.length>0&&this.projection.length>0&&
   this.keys.every(k=>{const a=this.column(k.left),b=this.column(k.right);return !!a&&!!b&&compatibleJoinTypes(a.sqlType,b.sqlType);})&&
   this.projection.every(r=>!!this.column(r));}
  private request():CompositionPreviewRequest{

@@ -28,6 +28,7 @@
   @if(opened){<p class="notice">طرح «{{opened.name}}» باز است. ساختار ذخیره‌شده ثابت است؛ مقادیر پارامترها قابل تغییرند.</p>}
  </p-panel>
  <p-panel header="۱. انتخاب منابع">
+  <p class="muted">برای هر سمت می‌توانید جدول یا کوئری ذخیره‌شده انتخاب کنید؛ ترکیب دو جدول نیازی به نوشتن SQL ندارد.</p>
   <div class="source-configs">
    @for(s of sides;track s){
     @let a=side(s);
