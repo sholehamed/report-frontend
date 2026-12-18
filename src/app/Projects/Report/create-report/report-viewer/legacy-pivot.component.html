@@ -31,9 +31,9 @@
    <p role="status">{{matrix.sourceRows}} ردیف مبنای محاسبات</p>
    @if(!matrix.rows.length){<p>داده‌ای مطابق شروط گزارش یافت نشد.</p>}
    <div class="matrix-scroll" tabindex="0" aria-label="نتیجه Pivot">
-    <table><thead><tr><th rowspan="2">محور سطر</th>@for(c of matrix.columns;track $index){<th [attr.colspan]="matrix.measures.length">{{c.length<cols.length?'جمع میانی: ':''}}{{key(c)}}</th>}<th [attr.colspan]="matrix.measures.length">جمع سطر</th></tr>
+    <table><thead><tr><th rowspan="2">محور سطر</th>@for(c of matrix.columns;track $index){<th [attr.colspan]="matrix.measures.length">{{cols.length > c.length ? 'جمع میانی: ' : ''}}{{key(c)}}</th>}<th [attr.colspan]="matrix.measures.length">جمع سطر</th></tr>
      <tr>@for(c of matrix.columns;track $index){@for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}}@for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}</tr></thead>
-     <tbody>@for(r of matrix.rows;track $index){<tr><th>{{r.key.length<rows.length?'جمع میانی: ':''}}{{key(r.key)}}</th>@for(c of r.cells;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of r.totals;track $index){<td class="total">{{v??'—'}}</td>}</tr>}</tbody>
+     <tbody>@for(r of matrix.rows;track $index){<tr><th>{{rows.length > r.key.length ? 'جمع میانی: ' : ''}}{{key(r.key)}}</th>@for(c of r.cells;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of r.totals;track $index){<td class="total">{{v??'—'}}</td>}</tr>}</tbody>
      <tfoot><tr><th>جمع کل</th>@for(c of matrix.columnTotals;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of matrix.grandTotals;track $index){<td>{{v??'—'}}</td>}</tr></tfoot>
     </table>
    </div>
