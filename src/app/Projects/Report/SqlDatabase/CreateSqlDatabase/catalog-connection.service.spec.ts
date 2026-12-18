@@ -10,8 +10,8 @@ describe('Catalog connection administration',()=>{
     const root='http://report.test/Report/SqlDatabase/CustomConnection';
     const id='00000000-0000-0000-0000-000000000046';
     const settings:CatalogConnectionSettings={catalogGuid:id,databaseName:'Sample',mode:'stored',
-        server:'sql.example',port:1433,username:'reader',trustServerCertificate:false,version:'v1'};
-    const input:CatalogConnectionInput={server:'sql.example',port:1433,username:'reader',
+        server:'sql.example',port:1433,dataSource:'tcp:sql.example,1433',username:'reader',trustServerCertificate:false,version:'v1'};
+    const input:CatalogConnectionInput={server:'tcp:sql.example,1433',port:null,username:'reader',
         password:'new-password',trustServerCertificate:false,expectedVersion:'v1'};
     beforeEach(()=>TestBed.configureTestingModule({providers:[
         provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:'http://report.test/'}
@@ -34,10 +34,10 @@ describe('Catalog connection administration',()=>{
     it('requires a new password if source settings change, and clears it after saving',()=>{
         const api=jasmine.createSpyObj<CatalogConnectionService>('CatalogConnectionService',['test','save']);
         api.test.and.returnValue(of({success:true}));
-        api.save.and.returnValue(of({...settings,server:'other.example',version:'v2'}));
+        api.save.and.returnValue(of({...settings,server:'other.example',dataSource:'other.example',version:'v2'}));
         const component=new CatalogConnectionComponent(api);
-        component.catalogGuid=id;component.settings=settings;component.server=settings.server!;
-        component.port=settings.port;component.username=settings.username!;
+        component.catalogGuid=id;component.settings=settings;component.server=settings.dataSource!;
+        component.username=settings.username!;
         expect(component.valid).toBeTrue();
         component.server='other.example';
         expect(component.valid).toBeFalse();
@@ -52,27 +52,23 @@ describe('Catalog connection administration',()=>{
         component.ngOnDestroy();
     });
 
-    it('sends local and named instance addresses without requiring a manual port',()=>{
+    it('sends exactly the authored Data Source with no default protocol or port, including sa',()=>{
         const api=jasmine.createSpyObj<CatalogConnectionService>('CatalogConnectionService',['test','save']);
         api.test.and.returnValue(of({success:true}));
         const component=new CatalogConnectionComponent(api);
-        component.catalogGuid=id;component.settings=settings;component.username='reader';component.password='new-password';
-        component.port=null;
-        for(const server of ['.','(local)','.\\SQLEXPRESS']){
+        component.catalogGuid=id;component.settings=settings;component.username='sa';component.password='new-password';
+        for(const server of ['.','(local)','.\\SQLEXPRESS','localhost','sql.example,1444','tcp:sql.example,1444','np:localhost']){
             component.server=server;
-            expect(component.usesInstanceAddress).toBeTrue();
             expect(component.valid).toBeTrue();
             component.test();
-            expect(api.test).toHaveBeenCalledWith(id,{...input,server});
+            expect(api.test).toHaveBeenCalledWith(id,{...input,server,username:'sa'});
         }
-        component.server='sql.example';
-        expect(component.usesInstanceAddress).toBeFalse();expect(component.valid).toBeFalse();
         component.ngOnDestroy();
     });
 
-    it('distinguishes a successful SQL login with excessive permissions from a network failure',()=>{
+    it('shows safe connection policy diagnostics',()=>{
         const api=jasmine.createSpyObj<CatalogConnectionService>('CatalogConnectionService',['test','save']);
-        const detail='اتصال به SQL برقرار شد، اما حساب SQL دسترسی گسترده دارد. برای اجرای گزارش از حساب محدود با مجوز SELECT روی جدول‌های مجاز استفاده کنید.';
+        const detail='سرور اتصال اختصاصی در فهرست مجاز نیست.';
         api.test.and.returnValue(throwError(()=>({error:{detail}})));
         api.save.and.returnValue(throwError(()=>({error:{message:detail}})));
         const component=new CatalogConnectionComponent(api);
