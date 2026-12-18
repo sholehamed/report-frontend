@@ -7,7 +7,7 @@ import {Observable,Subscription} from 'rxjs';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {CustomQueryAuthorService,CustomQueryDraftItem} from './custom-query-author.service';
 import {CompositionAuthorService} from './composition-author.service';
-import {IndependentReportService,IndependentDatasetManifest,IndependentDatasetReference,IndependentDraft,IndependentSourceKind} from './independent-report.service';
+import {IndependentReportService,IndependentDatasetManifest,IndependentDatasetReference,IndependentDraft,IndependentSourceKind,IndependentQueryStart} from './independent-report.service';
 import {ParameterDesignerComponent} from './parameter-designer.component';
 import {IndependentSaved,IndependentSavedDefinition,IndependentDraftTarget} from './independent-report.service';
 import {bindingKey,ParameterDocument,ParameterDefinition,scalarControl,validTargets,validTableSource,validQuerySource} from './parameter-profile.service';
@@ -34,6 +34,8 @@ function sameManifest(a:IndependentDatasetManifest,b:IndependentDatasetManifest)
 export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  @Input({required:true}) catalogGuid='';
  @Input() catalogName='';
+ @Input() initialQuery:IndependentQueryStart|null=null;
+ quickStart:IndependentQueryStart|null=null;
  @Input() enabled=false;
  @Input() queryEnabled=false;
  @Input() compositionEnabled=false;
@@ -74,11 +76,20 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
    this.cancel();this.clearSavedInventory();this.savedReport=null;
   }
   if(changes['catalogGuid']&&!changes['catalogGuid'].firstChange){
-   this.datasets=[];this.draft=null;this.parameterOpen=false;this.saveAttempted=false;this.confirmClose=false;this.clearPicker();
+   this.datasets=[];this.draft=null;this.parameterOpen=false;this.saveAttempted=false;this.confirmClose=false;this.quickStart=null;this.clearPicker();
   }
   if(!this.allows(this.kind)){this.cancel();this.clearPicker();this.kind=this.queryEnabled?'query':'composition';}
   if(!this.available||this.datasets.some(d=>!this.allows(d.sourceKind))){
-   this.cancel();this.datasets=[];this.draft=null;this.parameterOpen=false;this.savedReport=null;this.clearPicker();this.confirmClose=false;
+   this.cancel();this.datasets=[];this.draft=null;this.parameterOpen=false;this.savedReport=null;this.clearPicker();this.confirmClose=false;this.quickStart=null;
+  }
+  if(changes['initialQuery']&&this.initialQuery&&!this.datasets.length&&!this.draft&&this.allows('query')){
+   const start=this.initialQuery;
+   if(start.catalogGuid!==this.catalogGuid||!guid(start.designGuid)||!guid(start.revisionGuid)||!label(start.name)){
+    this.error='طرح انتخابی برای ساخت گزارش معتبر نیست.';return;
+   }
+   this.quickStart=start;
+   this.datasets=[{datasetGuid:occurrenceId(),sourceKind:'query',designGuid:start.designGuid,label:start.name.trim()}];
+   this.capture();
   }
  }
  ngOnDestroy(){this.pending?.unsubscribe();this.cleanup?.unsubscribe();}
@@ -140,11 +151,11 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  get canAdd(){return !this.locked&&this.datasets.length<8&&this.designs.some(d=>d.guid===this.designGuid)&&label(this.name)&&this.uniqueName(this.name);}
  add(){
   if(!this.canAdd)return;
-  this.datasets=[...this.datasets,{datasetGuid:occurrenceId(),label:this.name.trim(),sourceKind:this.kind,designGuid:this.designGuid}];
+  this.quickStart=null;this.datasets=[...this.datasets,{datasetGuid:occurrenceId(),label:this.name.trim(),sourceKind:this.kind,designGuid:this.designGuid}];
   this.name='';this.designGuid='';
  }
  rename(id:string,value:string){if(!this.locked)this.datasets=this.datasets.map(d=>d.datasetGuid===id?{...d,label:value}:d);}
- remove(id:string){if(!this.locked)this.datasets=this.datasets.filter(d=>d.datasetGuid!==id);}
+ remove(id:string){if(!this.locked){this.quickStart=null;this.datasets=this.datasets.filter(d=>d.datasetGuid!==id);}}
  move(i:number,delta:number){
   const n=i+delta;if(this.locked||i<0||n<0||i>=this.datasets.length||n>=this.datasets.length)return;
   const ds=[...this.datasets];[ds[i],ds[n]]=[ds[n],ds[i]];this.datasets=ds;
@@ -245,6 +256,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
     return;
    }
    this.datasets=manifest.datasets;this.draft=d;this.savedReport=null;this.notice='منابع ثبت شدند. ساختار پیش‌نویس تا زمان لغو ثابت است.';
+   if(this.quickStart)this.openParameters();
   },'ثبت منابع ناموفق بود؛ دسترسی و یکسان بودن مجموعه اطلاعات را بررسی کنید.');
  }
  get canOpenParameters(){return this.available&&!this.busy&&!!this.draft&&!this.confirmClose&&!this.parameterOpen&&!this.previewOpen&&!this.saveAttempted;}
@@ -257,7 +269,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  acceptSaved(saved:IndependentSaved){
   if(!this.parameterOpen||!this.draft||!this.saveAttempted)return;
   const id=this.draft.draftGuid;
-  this.clearSavedInventory();this.savedReport=saved;this.parameterOpen=false;this.saveAttempted=false;this.draft=null;this.datasets=[];this.clearPicker();
+  this.clearSavedInventory();this.savedReport=saved;this.quickStart=null;this.parameterOpen=false;this.saveAttempted=false;this.draft=null;this.datasets=[];this.clearPicker();
   this.notice='گزارش با موفقیت ذخیره شد.';this.error='';
   this.cleanup?.unsubscribe();this.cleanup=this.api.discard(id).subscribe({error:()=>{this.notice='گزارش ذخیره شد؛ پیش‌نویس قبلی خودکار منقضی می‌شود.';}});
  }
@@ -275,7 +287,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   if(this.busy||!this.available||!this.draft||this.confirmClose||this.parameterOpen||this.saveAttempted)return;
   this.run(this.api.discard(this.draft.draftGuid),ok=>{
    if(ok!==true){this.error='لغو پیش‌نویس تأیید نشد.';return;}
-   this.draft=null;this.notice='پیش‌نویس لغو شد؛ منابع قابل تغییر هستند.';
+   this.draft=null;this.quickStart=null;this.notice='پیش‌نویس لغو شد؛ منابع قابل تغییر هستند.';
   },'لغو پیش‌نویس ناموفق بود.');
  }
  abandonDraft(){

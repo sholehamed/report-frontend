@@ -8,6 +8,7 @@ import {DialogModule} from 'primeng/dialog';
 import {InputTextModule} from 'primeng/inputtext';
 import {firstValueFrom,Subscription} from 'rxjs';
 import {ReportClient,ReportTableClient,ReportCreateFromDesignerCommand,ReportTableInsertRelationsCommand} from '../../../../Services/Report-client';
+import type {IndependentQueryStart} from '../query-designer/independent-report.service';
 import {IndependentDraftWorkspaceComponent} from '../query-designer/independent-draft-workspace.component';
 import {CompositionDesignerComponent} from '../query-designer/composition-designer.component';
 import {CustomQueryEditorComponent} from '../query-designer/custom-query-editor.component';
@@ -60,6 +61,7 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     canUseIndependentLookups=false;
     canUseIndependentTableLayouts=false;
     independentOpen=false;
+    independentStart:IndependentQueryStart|null=null;
     independentCatalog='';
     independentCatalogName='';
     compositionOpen=false;
@@ -87,11 +89,20 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     }
     openIndependent(){
         if(!this.canUseIndependentReports||!this.catalogId||this.loading||this.saving||this.locked)return;
+        this.independentStart=null;
         this.independentCatalog=this.catalogId;
         this.independentCatalogName=this.catalogs.find(c=>c.guid===this.catalogId)?.name??'';
         this.independentOpen=true;
     }
-    closeIndependent(){this.independentOpen=false;this.independentCatalog='';this.independentCatalogName='';}
+    startQueryReport(start:IndependentQueryStart){
+        if(!this.queryEditorOpen||!this.canUseIndependentReports||!this.canDesignQueries||this.locked||this.loading||this.saving||
+            start.catalogGuid!==this.queryEditorCatalog||start.catalogGuid!==this.catalogId)return;
+        this.openIndependent();
+        if(!this.independentOpen)return;
+        this.independentStart=start;
+        this.closeQueryEditor();
+    }
+    closeIndependent(){this.independentOpen=false;this.independentStart=null;this.independentCatalog='';this.independentCatalogName='';}
     openComposition(){
         if(!this.canComposeQueries||!this.catalogId||this.loading||this.saving||this.locked)return;
         this.compositionCatalog=this.catalogId;

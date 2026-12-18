@@ -1,3 +1,4 @@
+import type {IndependentQueryStart} from './independent-report.service';
 import {Component,Input,Output,EventEmitter,OnInit,OnChanges,SimpleChanges,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
@@ -44,6 +45,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input({required:true}) designGuid='';
  @Input() designName='';
  @Input() independentDraft:IndependentDraft|null=null;
+ @Input() quickStart:IndependentQueryStart|null=null;
  @Input() independentDefinition:IndependentSavedDefinition|null=null;
  independentResult:IndependentReportPreview|null=null;
  readonly independentExportJobsEnabled=reportUiFeatures.independentExportJobsEnabled;
@@ -152,7 +154,23 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
     this.error='ساختار پارامترهای پیش‌نویس معتبر نیست.';return;
    }
    this.targets=draft.targets.map(t=>({...clone(t.target),sourceLabel:draft.manifest.datasets.find(d=>d.datasetGuid===t.datasetGuid)!.label}));
-   this.targetsReady=true;return;
+   this.targetsReady=true;
+   // Quick start is limited to the exact single pinned query; initialize only
+   // user targets returned by the capture endpoint and keep values as samples.
+   const start=this.quickStart,source=draft.manifest.datasets[0];
+   if(start&&start.catalogGuid===draft.catalogGuid&&draft.manifest.datasets.length===1&&source.sourceKind==='query'&&
+    source.designGuid===start.designGuid&&this.targets.every(t=>t.binding.revisionGuid===start.revisionGuid)){
+    this.name=start.name;
+    for(const target of this.userTargets){
+     this.add(target);
+     const p=this.parameters[this.parameters.length-1],key=target.binding.sqlParameter;
+     if(!p||!key||!Object.prototype.hasOwnProperty.call(start.sampleValues,key))continue;
+     const value=start.sampleValues[key];
+     if(typeof value==='string')this.inputs[p.id]={mode:'value',value};
+     else if(value===null&&!p.required)this.inputs[p.id]={mode:'null',value:null};
+    }
+   }
+   return;
   }
   this.run(this.api.targets(this.designKind,this.designGuid),d=>{
    if(!d||d.designKind!==this.designKind||d.designGuid!==this.designGuid||d.metadataVerified!==false||!validTargets(d.targets)){

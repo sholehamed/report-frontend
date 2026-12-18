@@ -160,3 +160,17 @@ describe('RPT-25 review: formula draft stability',()=>{
   expect(next.kind).toBe('sumWhere');
  });
 });
+
+describe('Text output calculations',()=>{
+ const first:SourceField={guid:'name',reportTableGuid:null,sourceName:'پرسنل',name:'نام',fieldType:'text'};
+ const last:SourceField={...first,guid:'last',name:'نام خانوادگی'};
+ it('validates text operands and keeps the computed output non-numeric and non-aggregate',()=>{
+  const col=createColumn(first,'full','formula');
+  col.formula={kind:'concat',otherFieldGuid:last.guid,conditions:[],separator:' '};
+  expect(validFormula(col.formula,first,[first,last])).toBeTrue();
+  expect(validFormula(col.formula,first,[first,{...last,fieldType:'number'}])).toBeFalse();
+  expect(validFormula({...col.formula,separator:'x'.repeat(257)},first,[first,last])).toBeFalse();
+  expect(numericResult(col,first)).toBeFalse();expect(isAggregate(col)).toBeFalse();
+  expect(changeFormulaKindDraft(col.formula,'add').separator).toBeUndefined();
+ });
+});

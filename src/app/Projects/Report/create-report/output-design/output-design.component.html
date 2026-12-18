@@ -83,9 +83,14 @@
   <label>فیلد مبنا<app-dropdown [ValueMode]="true" [Options]="formulaPrimaryFields | dropdownOptions:'guid':'{sourceName} — {name}':[{value:'',label:'انتخاب فیلد'}]" DataIdName="value" OptionName="label" [Data]="formulaPrimary" (DataValueChange)="changeFormulaPrimary($event)" AriaLabel="فیلد مبنا" Placeholder="انتخاب فیلد"/></label>
   <app-filter-expression [type]="field(formulaPrimary)?.fieldType??'other'" [label]="field(formulaPrimary)?.name??''" [steps]="formulaDraft.primaryTransformations" [disabled]="!editable||!formulaPrimary" (applied)="formulaDraft.primaryTransformations=$event"/>
   @if(!formulaConditional){
-   <label>فیلد دوم<app-dropdown [ValueMode]="true" [Options]="formulaNumericFields | dropdownOptions:'guid':'{sourceName} — {name}':[{value:null,label:'انتخاب فیلد (نتیجه باید عددی باشد)'}]" DataIdName="value" OptionName="label" [Data]="formulaDraft.otherFieldGuid" (DataValueChange)="changeFormulaOther($event)" AriaLabel="فیلد دوم" Placeholder="انتخاب فیلد (نتیجه باید عددی باشد)"/></label>
+   <label>فیلد دوم<app-dropdown [ValueMode]="true" [Options]="formulaNumericFields | dropdownOptions:'guid':'{sourceName} — {name}':[{value:null,label:'انتخاب فیلد'}]" DataIdName="value" OptionName="label" [Data]="formulaDraft.otherFieldGuid" (DataValueChange)="changeFormulaOther($event)" AriaLabel="فیلد دوم" Placeholder="انتخاب فیلد"/></label>
    <app-filter-expression [type]="field(formulaDraft.otherFieldGuid??'')?.fieldType??'other'" [label]="field(formulaDraft.otherFieldGuid??'')?.name??''" [steps]="formulaDraft.otherTransformations" [disabled]="!editable||!formulaDraft.otherFieldGuid" (applied)="formulaDraft.otherTransformations=$event"/>
-   <small>در صورت صفر بودن مخرج، نتیجه بدون مقدار است.</small>
+   @if(formulaDraft.kind==='concat'){
+    <label>جداکننده<input pInputText [ngModel]="formulaDraft.separator??' '" (ngModelChange)="formulaDraft.separator=$event" maxlength="256" placeholder="یک فاصله"/></label>
+    <small>هر دو فیلد باید متنی باشند. اگر یکی NULL باشد، نتیجه NULL است. برای اتصال بدون فاصله جداکننده را خالی بگذارید.</small>
+   }@else if(formulaDraft.kind==='divide'||formulaDraft.kind==='ratio'||formulaDraft.kind==='percentRatio'){
+    <small>در صورت صفر بودن مخرج، نتیجه بدون مقدار است.</small>
+   }
   }@else{
    <strong>شروط انتخاب موارد</strong><small>همه شروط باید برقرار باشند. فیلد شرط می‌تواند از منبع دیگری باشد.</small>
    @for(a of formulaDraft.conditions;track $index;let i=$index){

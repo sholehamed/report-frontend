@@ -1,3 +1,4 @@
+import type {IndependentQueryStart} from './independent-report.service';
 import {ParameterDesignerComponent} from './parameter-designer.component';
 import {Component,Input,Output,EventEmitter,OnInit,OnDestroy,ViewChild,ElementRef} from '@angular/core';
 import {FormsModule} from '@angular/forms';
@@ -16,6 +17,8 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
  @Input() catalogName='';
  @Input() previewEnabled=false;
  @Input() designEnabled=false;
+ @Input() independentStartEnabled=false;
+ @Output() startIndependent=new EventEmitter<IndependentQueryStart>();
  @Input() parametersEnabled=false;
  @Input() tableOptionsEnabled=false;
  @Input() viewOptionsEnabled=false;
@@ -199,14 +202,36 @@ export class CustomQueryEditorComponent implements OnInit,OnDestroy {
    this.designItems=p.items;this.designPage=p.page;this.designMore=p.hasMore;this.designListOpen=true;
   },'دریافت طرح‌های گزارش ناموفق بود.');
  }
+ get canStartIndependent(){return this.independentStartEnabled&&this.canUseDesign&&!!this.previewResult;}
+ get canStartFromDesign(){return this.independentStartEnabled&&this.canUseDesign&&!!this.activeDesign&&this.validDesign(this.activeDesign);}
+ startReport(){
+  if(!this.canStartIndependent||!this.snapshot||!this.previewResult)return;
+  const name=this.designName.trim()||this.snapshot.draft.title.trim();
+  const selected=this.designSelection.length?[...this.designSelection]:this.previewResult.columns.map(c=>c.ordinal);
+  if(!name||name.length>256||!selected.length||selected.some(n=>!this.previewResult!.columns.some(c=>c.ordinal===n)))return;
+  this.saveDesign(name,selected,true);
+ }
+ startFromDesign(){
+  if(!this.canStartFromDesign||!this.activeDesign)return;
+  this.emitIndependent(this.activeDesign);
+ }
+ private emitIndependent(design:QueryReportDesign){
+  if(!this.independentStartEnabled||!this.canUseDesign||!this.validDesign(design))return;
+  this.startIndependent.emit({catalogGuid:this.catalogGuid,designGuid:design.guid,name:design.name,
+   revisionGuid:design.revisionGuid,sampleValues:this.designValues()});
+ }
  createDesign(){
-  const s=this.snapshot;if(!this.canCreateDesign||!s)return;
-  const selected=[...this.designSelection];
-  this.run(this.api.createDesign({name:this.designName.trim(),queryGuid:s.queryGuid,revisionGuid:s.revisionGuid,
+  if(!this.canCreateDesign)return;
+  this.saveDesign(this.designName.trim(),[...this.designSelection],false);
+ }
+ private saveDesign(name:string,selected:number[],start:boolean){
+  const s=this.snapshot;if(!s)return;
+  this.run(this.api.createDesign({name,queryGuid:s.queryGuid,revisionGuid:s.revisionGuid,
    selectedOrdinals:selected,values:this.designValues()}),d=>{
    if(!this.validDesign(d)||JSON.stringify(d.selectedOrdinals)!==JSON.stringify(selected)){this.error='ساختار طرح دریافتی معتبر نیست.';return;}
    this.activeDesign=d;this.designPreview=null;this.designName='';this.designSelection=[];
    this.designListOpen=false;this.notice='طرح گزارش ذخیره شد.';
+   if(start)this.emitIndependent(d);
   },'ذخیره طرح گزارش ناموفق بود؛ انتخاب ستون‌ها محفوظ است.');
  }
  openDesign(item:QueryReportDesignItem){
