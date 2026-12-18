@@ -661,6 +661,44 @@ describe('RPT-32C4B1 visual composition in Chrome',()=>{
   editor.newDesign();expect(editor.opened).toBeNull();expect(editor.keys).toEqual([]);expect(editor.projection).toEqual([]);
   fixture.destroy();http.verify();
  });
+ it('previews, saves and reopens two related tables without selecting a query',()=>{
+  const fixture=TestBed.createComponent(CompositionDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
+  fixture.componentRef.setInput('catalogGuid',catalog);fixture.detectChanges(false);
+  http.expectOne(root+'/Sources/'+catalog).flush([{guid:'t1',name:'پروژه‌ها'},{guid:'t2',name:'نتایج'}]);
+  http.expectOne(root+'/CustomQueries/Catalog/'+catalog+'?page=1').flush({page:1,hasMore:false,items:[]});
+  const descriptor=(guid:string)=>({contractVersion:1,guid,name:guid==='t1'?'پروژه‌ها':'نتایج',kind:'table',fields:[
+   {guid:guid+'-id',name:'شناسه',fieldType:'number',available:true,nullable:false},
+   {guid:guid+'-title',name:'عنوان',fieldType:'text',available:true,nullable:false}]});
+  editor.changeKind('right','table');
+  for(const [side,id] of [['left','t1'],['right','t2']] as const){
+   editor.chooseTable(side,id);http.expectOne(root+'/SourceDescriptor/'+id).flush(descriptor(id));
+   editor.selectAllFields(side);editor.inspect(side);
+   const inspect=http.expectOne(url+'/Inspect');
+   expect(inspect.request.body.source.kind).toBe('table');expect(inspect.request.body.source.values).toEqual({});
+   inspect.flush({instanceGuid:editor.side(side).instanceGuid,metadataVerified:true,columns:[column(1,'شناسه'),column(2,'عنوان',231)]});
+  }
+  editor.connect('left',1);editor.connect('right',1);
+  editor.toggleOutput('left',2,true);editor.toggleOutput('right',2,true);
+  expect(editor.canPreview).toBeTrue();editor.preview();
+  const preview=http.expectOne(url+'/Preview'),request=preview.request.body.request;
+  expect(request.left.kind).toBe('table');expect(request.right.kind).toBe('table');
+  const columns=[column(1,'پروژه',231),{...column(2,'نتیجه',231),nullable:true}];
+  preview.flush({columns,rows:[['الف',null]],metadataVerified:true,previewLimit:100,hasMore:false});
+  editor.name='دو جدول';editor.nameChanged();expect(editor.canSave).toBeTrue();editor.save();
+  const save=http.expectOne(url);expect(save.request.body.values).toEqual({left:{},right:{}});
+  const definition=save.request.body.definition;
+  expect(definition).toEqual(compositionDefinition(request));
+  save.flush({guid:'d-table',name:'دو جدول',definition,columns,sourceKind:'composition',runtimeAvailable:false});
+  expect(editor.saved?.guid).toBe('d-table');editor.loadDesigns();
+  http.expectOne(url+'/List').flush({page:1,hasMore:false,items:[{guid:'d-table',name:'دو جدول'}]});
+  editor.openDesign(editor.designItems[0]);http.expectOne(url+'/Open').flush({guid:'d-table',name:'دو جدول',definition,metadataVerified:false});
+  http.expectOne(root+'/SourceDescriptor/t1').flush(descriptor('t1'));
+  http.expectOne(root+'/SourceDescriptor/t2').flush(descriptor('t2'));
+  expect(editor.opened?.guid).toBe('d-table');expect(editor.dirty).toBeFalse();
+  expect(editor.left.kind).toBe('table');expect(editor.right.kind).toBe('table');
+  http.expectNone(r=>r.url.includes('/CustomQueries/')&&r.url.includes('revisionGuid'));
+  fixture.destroy();http.verify();
+ });
  it('pins historical revision, connects semantic columns, projects in order and saves without runtime values in definition',async()=>{
   const fixture=TestBed.createComponent(CompositionDesignerComponent),http=TestBed.inject(HttpTestingController),editor=fixture.componentInstance;
   fixture.componentRef.setInput('catalogGuid',catalog);fixture.componentRef.setInput('catalogName','مجموعه');
@@ -1793,6 +1831,16 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
   expect(editor.parameters[1].presentation.label).toContain('منبع دوم');
   expect(editor.parameters.every(p=>p.default===null&&!editor.inputs[p.id])).toBeTrue();
   http.expectNone(r=>r.url.includes('/ComposedReports/'));fixture.destroy();
+ });
+ it('allows direct table-only composition with an empty authorized parameter document',()=>{
+  const {fixture,c,http}=setup();
+  fixture.componentRef.setInput('initialComposition',{sourceKind:'composition',catalogGuid:catalog,designGuid:composition,name:'دو جدول'});
+  fixture.detectChanges(false);
+  http.expectOne(root+'/IndependentReports/Draft/Capture').flush(response(c));
+  fixture.detectChanges(false);
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  expect(editor.name).toBe('دو جدول');expect(editor.userTargets.length).toBe(0);
+  expect(editor.parameters.length).toBe(0);expect(editor.canValidate).toBeTrue();fixture.destroy();
  });
  it('does not capture a composition handoff from another catalog or with disabled permission',()=>{
   const {fixture,c,http}=setup();
