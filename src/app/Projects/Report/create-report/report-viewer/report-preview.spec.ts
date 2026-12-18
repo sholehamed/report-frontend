@@ -65,6 +65,38 @@ describe('RPT-51C legacy report pivot',()=>{
   expect(verifyLegacyPivot((await pending).pivot,id,request).grandTotals).toEqual(['31']);
   http.verify();
  });
+ it('saves the definition separately and uses only its revision when running and exporting',async()=>{
+  const base='http://127.0.0.1:1006',revision='A'.repeat(64),next='B'.repeat(64),filters=[{filterGuid:a,values:['1']}];
+  TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]});
+  const http=TestBed.inject(HttpTestingController),api=TestBed.inject(ReportPreviewService),exports=TestBed.inject(ReportExportService);
+  const saving=firstValueFrom(api.savePivot(id,revision,request,filters));
+  const save=http.expectOne(base+'/Report/Report/Designer/Settings');
+  expect(save.request.method).toBe('PUT');expect(save.request.body).toEqual({reportGuid:id,revision,pivotUpdate:{remove:false,definition:request,filters}});
+  save.flush({revision:next,savedPivot:request});expect((await saving).revision).toBe(next);
+  const running=firstValueFrom(api.runSavedPivot(id,filters,next));
+  const run=http.expectOne(base+'/Report/Report/Preview/'+id);
+  expect(run.request.body).toEqual({pageNumber:1,pageSize:25,filters,savedPivotRevision:next});
+  run.flush({columns:[],data:[],totalCount:31,pageNumber:1,pageSize:25,totalPages:0,pivot:result,pivotRevision:next});
+  expect((await running).pivotRevision).toBe(next);
+  const csv=firstValueFrom(exports.file(id,'csv',filters,next)),file=http.expectOne(base+'/Report/Report/Export/'+id+'/csv');
+  expect(file.request.body).toEqual({filters,savedPivotRevision:next});file.flush(new Blob(['a'],{type:'text/csv'}));await csv;
+  const pdf=firstValueFrom(exports.pdf(id,filters,next)),pdfReq=http.expectOne(base+'/Report/Report/ExportPdfData/'+id);
+  expect(pdfReq.request.body).toEqual({filters,savedPivotRevision:next});pdfReq.flush({title:'pivot',headers:['a'],rows:[['1']]});await pdf;
+  http.verify();
+ });
+ it('restores a saved pivot and runs it against its revision without allowing viewer edits to persist',()=>{
+  const revision='A'.repeat(64),pending=new Subject<ReportPreview>();
+  const api=jasmine.createSpyObj<ReportPreviewService>('api',['pivot','runSavedPivot','savePivot']);
+  api.runSavedPivot.and.returnValue(pending);
+  const c=new LegacyPivotComponent(api);
+  c.reportId=id;c.columns=[{name:'a',persianName:'الف',outputGuid:a},{name:'b',persianName:'ب',outputGuid:b}];
+  c.savedPivot=request;c.pivotRevision=revision;c.ngOnChanges();c.toggle();
+  expect(c.rows).toEqual([a]);expect(c.cols).toEqual([b]);expect(c.savedCurrent).toBeTrue();
+  c.run();expect(api.runSavedPivot).toHaveBeenCalledWith(id,[],revision);
+  pending.next({columns:[],data:[],totalCount:31,pageNumber:1,pageSize:25,totalPages:0,pivot:result,pivotRevision:revision});
+  expect(c.result?.grandTotals).toEqual(['31']);expect(c.canSave).toBeFalse();
+  c.saveDefinition();expect(api.savePivot).not.toHaveBeenCalled();c.ngOnDestroy();
+ });
  it('rejects mismatched and malformed matrix results',()=>{
   expect(()=>verifyLegacyPivot({...result,sourceRows:10001},id,request)).toThrow();
   expect(()=>verifyLegacyPivot({...result,measures:[{...result.measures[0],measureGuid:a}]},id,request)).toThrow();

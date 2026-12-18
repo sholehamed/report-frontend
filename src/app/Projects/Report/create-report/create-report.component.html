@@ -35,7 +35,7 @@
             }
             @case(1){@if(ReportGUID){<app-filter-designer [reportGuid]="ReportGUID" (dirtyChange)="filterDirty=$event"/>}}
             @case(2){@if(ReportGUID){<app-chart-designer [reportGuid]="ReportGUID" (dirtyChange)="chartDirty=$event"/>}}
-            @case(3){@if(ReportGUID){<app-report-viewer [reportGUID]="ReportGUID"/>}}
+            @case(3){@if(ReportGUID){<app-report-viewer [reportGUID]="ReportGUID" [allowPivotSave]="true"/>}}
         }
     </main>
     <footer class="workspace-footer">
