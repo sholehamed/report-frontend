@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { Report_BASE_URL } from '../../../../Services/Report-client';
 import { CatalogConnectionService, CatalogConnectionInput, CatalogConnectionSettings } from './catalog-connection.service';
 import { CatalogConnectionComponent } from './catalog-connection.component';
@@ -49,6 +49,36 @@ describe('Catalog connection administration',()=>{
         component.save();
         expect(api.save).toHaveBeenCalledWith(id,{...input,server:'other.example'});
         expect(component.password).toBe('');expect(component.settings?.version).toBe('v2');
+        component.ngOnDestroy();
+    });
+
+    it('sends local and named instance addresses without requiring a manual port',()=>{
+        const api=jasmine.createSpyObj<CatalogConnectionService>('CatalogConnectionService',['test','save']);
+        api.test.and.returnValue(of({success:true}));
+        const component=new CatalogConnectionComponent(api);
+        component.catalogGuid=id;component.settings=settings;component.username='reader';component.password='new-password';
+        component.port=null;
+        for(const server of ['.','(local)','.\\SQLEXPRESS']){
+            component.server=server;
+            expect(component.usesInstanceAddress).toBeTrue();
+            expect(component.valid).toBeTrue();
+            component.test();
+            expect(api.test).toHaveBeenCalledWith(id,{...input,server});
+        }
+        component.server='sql.example';
+        expect(component.usesInstanceAddress).toBeFalse();expect(component.valid).toBeFalse();
+        component.ngOnDestroy();
+    });
+
+    it('distinguishes a successful SQL login with excessive permissions from a network failure',()=>{
+        const api=jasmine.createSpyObj<CatalogConnectionService>('CatalogConnectionService',['test','save']);
+        const detail='اتصال به SQL برقرار شد، اما حساب SQL دسترسی گسترده دارد. برای اجرای گزارش از حساب محدود با مجوز SELECT روی جدول‌های مجاز استفاده کنید.';
+        api.test.and.returnValue(throwError(()=>({error:{detail}})));
+        api.save.and.returnValue(throwError(()=>({error:{message:detail}})));
+        const component=new CatalogConnectionComponent(api);
+        component.catalogGuid=id;component.settings=settings;component.server='.';component.username='sa';component.password='new-password';
+        component.test();expect(component.error).toBe(detail);expect(component.notice).toBe('');
+        component.save();expect(component.error).toBe(detail);expect(component.notice).toBe('');
         component.ngOnDestroy();
     });
 });

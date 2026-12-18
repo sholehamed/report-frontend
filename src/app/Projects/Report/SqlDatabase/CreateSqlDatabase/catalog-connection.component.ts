@@ -25,11 +25,11 @@ import {reportUiFeatures} from '../../../../../environments/report-ui-features';
                     <div class="grid grid-cols-12 gap-4">
                         <label class="col-span-12 md:col-span-4 flex flex-col gap-2" for="catalog-server">سرور SQL
                             <input id="catalog-server" pInputText dir="ltr" [(ngModel)]="server" (ngModelChange)="changed()"
-                                maxlength="253" placeholder="SQL Server hostname / IP" [disabled]="busy">
+                                maxlength="253" placeholder=". / localhost / SQL Server" [disabled]="busy">
                         </label>
                         <label class="col-span-12 md:col-span-2 flex flex-col gap-2" for="catalog-port">پورت
-                            <input id="catalog-port" pInputText type="number" dir="ltr" [(ngModel)]="port" (ngModelChange)="changed()"
-                                min="1" max="65535" step="1" [disabled]="busy">
+                            <input id="catalog-port" pInputText type="number" dir="ltr" [ngModel]="usesInstanceAddress?null:port" (ngModelChange)="port=$event;changed()"
+                                min="1" max="65535" step="1" [placeholder]="usesInstanceAddress?'خودکار':'1433'" [disabled]="busy||usesInstanceAddress">
                         </label>
                         <label class="col-span-12 md:col-span-3 flex flex-col gap-2" for="catalog-user">نام کاربری SQL
                             <input id="catalog-user" pInputText dir="ltr" [(ngModel)]="username" (ngModelChange)="changed()"
@@ -40,13 +40,16 @@ import {reportUiFeatures} from '../../../../../environments/report-ui-features';
                                 maxlength="256" autocomplete="new-password" [placeholder]="settings.mode==='stored'?'بدون تغییر: خالی بگذارید':'رمز کاربر خواندن'" [disabled]="busy">
                         </label>
                     </div>
+                    @if (usesInstanceAddress) {
+                        <p class="text-sm text-muted-color">برای اتصال محلی یا Instance نام‌دار پورت به صورت خودکار تعیین می‌شود.</p>
+                    }
                     @if (developmentTrustAllowed) {
                         <label class="flex gap-2 items-center text-sm">
                             <input type="checkbox" [(ngModel)]="trustServerCertificate" (ngModelChange)="changed()" [disabled]="busy">
                             اعتماد به گواهی سرور (فقط Development)
                         </label>
                     }
-                    <p class="text-sm text-muted-color">فقط حساب محدود خواندن SQL مجاز است. فیلترهای سازمان و دسترسی فیلدها هنگام اجرای گزارش برقرار می‌مانند.</p>
+                    <p class="text-sm text-muted-color">برای اجرای گزارش فقط حساب محدود خواندن SQL مجاز است؛ حساب sa قابل ذخیره نیست. فیلترهای سازمان و دسترسی فیلدها هنگام اجرای گزارش برقرار می‌مانند.</p>
                     <div class="flex gap-2 flex-wrap">
                         <p-button type="button" label="تست اتصال" icon="pi pi-check-circle" severity="secondary" [disabled]="!valid||busy" [loading]="busy&&testing" (onClick)="test()"/>
                         <p-button type="button" label="ذخیره اتصال" icon="pi pi-save" severity="success" [disabled]="!valid||busy" [loading]="busy&&!testing" (onClick)="save()"/>
@@ -84,24 +87,42 @@ export class CatalogConnectionComponent implements OnInit,OnDestroy {
         this.password='';this.error='';
     }
     changed(){this.notice='';this.error='';}
+    get usesInstanceAddress():boolean{
+        const source=this.server.trim().toLowerCase();
+        return source==='.'||source==='(local)'||source.includes('\\');
+    }
+    private get effectivePort():number|null{return this.usesInstanceAddress?1433:this.port;}
     get valid():boolean{
-        if(!this.settings||!this.server.trim()||!this.username.trim()||this.port==null||
-            !Number.isInteger(this.port)||this.port<1||this.port>65535)return false;
+        const port=this.effectivePort;
+        if(!this.settings||!this.server.trim()||!this.username.trim()||port==null||
+            !Number.isInteger(port)||port<1||port>65535)return false;
         const s=this.settings;
-        const unchanged=s.mode==='stored'&&s.server===this.server.trim().toLowerCase()&&s.port===this.port&&s.username===this.username&&
+        const unchanged=s.mode==='stored'&&s.server===this.server.trim().toLowerCase()&&s.port===port&&s.username===this.username&&
             s.trustServerCertificate===this.trustServerCertificate;
         return this.password.length>0||unchanged;
     }
     private input():CatalogConnectionInput{
-        return {server:this.server.trim(),port:this.port!,username:this.username,password:this.password||null,
+        return {server:this.server.trim(),port:this.effectivePort!,username:this.username,password:this.password||null,
             trustServerCertificate:this.trustServerCertificate,expectedVersion:this.settings?.version??null};
+    }
+    private errorMessage(error:unknown,fallback:string):string{
+        const payload=(error as {error?:{detail?:unknown;message?:unknown}}|null)?.error;
+        const detail=payload?.detail??payload?.message;
+        const known=[
+            'اتصال به SQL برقرار شد، اما حساب SQL دسترسی گسترده دارد. برای اجرای گزارش از حساب محدود با مجوز SELECT روی جدول‌های مجاز استفاده کنید.',
+            'سرور اتصال اختصاصی در فهرست مجاز نیست.',
+            'کلید رمزنگاری اتصال کاتالوگ تنظیم نشده یا معتبر نیست.',
+            'برای اتصال جدید یا تغییر مشخصات اتصال، رمز جدید را وارد کنید.',
+            'تنظیمات اتصال تغییر کرده است؛ ابتدا صفحه را بازخوانی کنید.'
+        ];
+        return typeof detail==='string'&&known.includes(detail)?detail:fallback;
     }
     test(){
         if(!this.valid||this.busy)return;
         this.changed();this.busy=true;this.testing=true;
         this.subs.add(this.api.test(this.catalogGuid,this.input()).subscribe({
             next:r=>{this.busy=false;this.testing=false;this.notice=r.success?'اتصال و مجوز خواندن SQL تأیید شد. مجوز هر جدول هنگام اجرا کنترل می‌شود.':'';},
-            error:()=>{this.busy=false;this.testing=false;this.error='تست اتصال ناموفق بود. آدرس، پورت، رمز، گواهی و دسترسی SQL را بررسی کنید.';}
+            error:e=>{this.busy=false;this.testing=false;this.error=this.errorMessage(e,'تست اتصال ناموفق بود. آدرس، پورت، رمز، گواهی و دسترسی SQL را بررسی کنید.');}
         }));
     }
     save(){
@@ -109,7 +130,7 @@ export class CatalogConnectionComponent implements OnInit,OnDestroy {
         this.changed();this.busy=true;
         this.subs.add(this.api.save(this.catalogGuid,this.input()).subscribe({
             next:s=>{this.busy=false;this.install(s);this.notice='اتصال اختصاصی ذخیره شد.';},
-            error:()=>{this.busy=false;this.error='ذخیره اتصال ناموفق بود. تنظیمات، کلید رمزنگاری و تغییر همزمان را بررسی کنید.';}
+            error:e=>{this.busy=false;this.error=this.errorMessage(e,'ذخیره اتصال ناموفق بود. تنظیمات، کلید رمزنگاری و تغییر همزمان را بررسی کنید.');}
         }));
     }
 }
