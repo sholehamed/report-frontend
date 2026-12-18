@@ -8,6 +8,7 @@ import { RouterModule } from '@angular/router';
 import { AppMenuitem } from './app.menuitem';
 import { FormsModule } from '@angular/forms';
 import { MenuClient, UserRoleClient, UserRoleGetCurrentUserRolesDTO } from './../../../Services/api-client';
+import { localIdentityEnabled } from '../../../../environments/local-identity';
 import { mockIdentityEnabled } from '../../../../environments/mock-identity';
 import { Router } from '@angular/router';
 import { InputTextModule } from 'primeng/inputtext';
@@ -21,7 +22,7 @@ import { environment } from '../../../../environments/environment';
     imports: [CommonModule, AppMenuitem, RouterModule, FormsModule, InputTextModule, FormsModule],
     template: `
         @if (mockMode) {
-            <div class="p-2 mb-2 rounded border border-orange-400 text-sm">محیط آزمایشی</div>
+            <div class="p-2 mb-2 rounded border border-orange-400 text-sm">{{localMode ? "دیتابیس واقعی — هویت محلی" : "محیط آزمایشی"}}</div>
             <label for="mock-role" class="block mb-1">نقش جاری</label>
             <select id="mock-role" class="w-full p-inputtext" [ngModel]="UserRole" (ngModelChange)="SetUserRole($event)">
                 @for (role of demoUserRoles; track role.gkey) {
@@ -56,6 +57,7 @@ export class AppMenu {
     }
 
     readonly mockMode = mockIdentityEnabled;
+    readonly localMode = localIdentityEnabled;
     demoUserRoles: UserRoleGetCurrentUserRolesDTO[] = [];
     UserRole: number;
     constructor(private MenuClient: MenuClient, private AuthService: AuthService, private UserRoleClient: UserRoleClient, private router: Router) {

@@ -95,6 +95,17 @@
                                 }
                             ]
                         },
+                        "local": {
+                            "outputPath": "dist/local-report",
+                            "optimization": false,
+                            "extractLicenses": false,
+                            "sourceMap": true,
+                            "fileReplacements": [
+                                {"replace": "src/environments/environment.ts", "with": "src/environments/environment.Local.ts"},
+                                {"replace": "src/environments/mock-identity.ts", "with": "src/environments/mock-identity.enabled.ts"},
+                                {"replace": "src/environments/local-identity.ts", "with": "src/environments/local-identity.enabled.ts"}
+                            ]
+                        },
                         "mock": {
                             "optimization": false,
                             "extractLicenses": false,
@@ -120,6 +131,9 @@
                         },
                         "designer": {
                             "buildTarget": "sakai-ng:build:designer"
+                        },
+                        "local": {
+                            "buildTarget": "sakai-ng:build:local"
                         },
                         "mock": {
                             "buildTarget": "sakai-ng:build:mock"

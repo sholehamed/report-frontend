@@ -1,4 +1,5 @@
 import { environment } from './../../../../environments/environment';
+import { localIdentityEnabled } from '../../../../environments/local-identity';
 import { mockIdentityEnabled } from '../../../../environments/mock-identity';
 
 
@@ -67,7 +68,11 @@ declare global {
                             <app-share-captcha (OnCaptchaIDChange)="login.captchaId=$event"
                                 (OnUserEnteredCaptchaCodeChange)="login.userEnteredCaptchaCode=$event"></app-share-captcha>
                         } @else {
+                            @if (localMode) {
+                                <div class="p-3 mb-3 rounded border border-orange-400 text-sm">اتصال به دیتابیس واقعی — هویت محلی<br>نام کاربری: local-admin<br>رمز را از تنظیمات محلی بک‌اند وارد کنید.</div>
+                            } @else {
                             <div class="p-3 mb-3 rounded border border-orange-400 text-sm">محیط آزمایشی محلی — بدون اتصال به Identity شرکت<br>demo-admin / demo-designer / demo-viewer<br>رمز مشترک: demo123</div>
+                            }
                             @if (mockLoginError) { <div class="text-red-500 mb-3">نام کاربری یا رمز آزمایشی نامعتبر است.</div> }
                         }
                         <p-button type="Submit" label="ورود" styleClass="w-full"
@@ -102,6 +107,7 @@ export class Login {
     @ViewChild(ShareCaptchaComponent) ShareCaptchaComponent!: ShareCaptchaComponent;
 
     readonly mockMode = mockIdentityEnabled;
+    readonly localMode = localIdentityEnabled;
     mockLoginError = false;
     AppName = environment.AppName
     checked: boolean = false;

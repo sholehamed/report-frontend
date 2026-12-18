@@ -34,3 +34,9 @@ for (const path of ['src/environments/environment.ts','src/environments/environm
     }
 }
 console.log('Release defaults verified: mock identity isolated, optional features disabled.');
+assert.match(read('src/environments/local-identity.ts'), /^export const localIdentityEnabled\s*:\s*boolean\s*=\s*false;$/m);
+assert.deepEqual(configs.local.fileReplacements, [
+    {replace:'src/environments/environment.ts',with:'src/environments/environment.Local.ts'},
+    {replace:'src/environments/mock-identity.ts',with:'src/environments/mock-identity.enabled.ts'},
+    {replace:'src/environments/local-identity.ts',with:'src/environments/local-identity.enabled.ts'}
+]);
