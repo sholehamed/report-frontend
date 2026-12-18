@@ -44,6 +44,9 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     detailLoading=false;
     detailError='';
     detailSearch='';
+    tableReportName='';
+    tableReportFields:string[]=[];
+    tableReportError='';
     private detailPending?:Subscription;
     private version=0;
     canAuthorQueries=false;
@@ -114,14 +117,17 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     closeDetails(){
         this.detailPending?.unsubscribe();this.detailPending=undefined;
         this.detailSource=null;this.detail=null;this.detailLoading=false;this.detailError='';this.detailSearch='';
+        this.tableReportName='';this.tableReportFields=[];this.tableReportError='';
     }
     toggleDetails(source:SemanticItem){
+        if(this.saving)return;
         if(this.detailSource?.guid===source.guid){this.closeDetails();return;}
         this.closeDetails();this.detailSource=source;this.loadDetails();
     }
     loadDetails(){
         const source=this.detailSource;
-        if(!source)return;
+        if(!source||this.saving)return;
+        this.tableReportName='';this.tableReportFields=[];this.tableReportError='';
         this.detailPending?.unsubscribe();this.detail=null;this.detailError='';this.detailLoading=true;
         this.detailPending=this.sourceApi.descriptor(source.guid).subscribe({
             next:data=>{
@@ -134,10 +140,54 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
                     new Set(data.fields.map(f=>f.guid)).size!==data.fields.length){
                     this.detailError='ساختار اطلاعات منبع معتبر نیست.';return;
                 }
-                this.detail=data;
+                this.detail=data;this.tableReportName=data.name.slice(0,256);
             },
             error:()=>{this.detailLoading=false;this.detailError='دریافت اطلاعات منبع ناموفق بود.';}
         });
+    }
+    get showTableReport(){
+        return this.canDesignQueries&&this.canUseIndependentReports&&this.detail?.kind==='table';
+    }
+    get tableReportCandidates(){
+        return (this.detail?.fields??[]).filter(f=>f.available&&['number','text','date','boolean','identifier','guid'].includes(f.fieldType));
+    }
+    get canCreateTableReport(){
+        return this.showTableReport&&!this.saving&&!this.loading&&!this.locked&&!this.independentOpen&&
+            !!this.catalogId&&!!this.tableReportName.trim()&&this.tableReportName.trim().length<=256&&
+            this.tableReportFields.length>0&&this.tableReportFields.length<=64&&
+            new Set(this.tableReportFields).size===this.tableReportFields.length&&
+            this.tableReportFields.every(id=>this.tableReportCandidates.some(f=>f.guid===id));
+    }
+    toggleTableReportField(id:string,checked:boolean){
+        if(!this.showTableReport||this.saving||this.locked||!this.tableReportCandidates.some(f=>f.guid===id))return;
+        if(!checked)this.tableReportFields=this.tableReportFields.filter(f=>f!==id);
+        else if(this.tableReportFields.length<64&&!this.tableReportFields.includes(id))this.tableReportFields=[...this.tableReportFields,id];
+    }
+    selectAllTableReportFields(){
+        if(this.showTableReport&&!this.saving&&!this.locked&&this.tableReportCandidates.length<=64)
+            this.tableReportFields=this.tableReportCandidates.map(f=>f.guid);
+    }
+    async createTableReport(){
+        const detail=this.detail;
+        if(!detail||!this.canCreateTableReport)return;
+        const catalog=this.catalogId,version=this.version,report=this.reportGUID,name=this.tableReportName.trim(),fields=[...this.tableReportFields];
+        this.saving=true;this.tableReportError='';
+        const current=()=>version===this.version&&catalog===this.catalogId&&this.detail===detail&&this.reportGUID===report;
+        try{
+            const design=await firstValueFrom(this.queryApi.createTableDesign(name,catalog,detail.guid,fields));
+            if(!current())return;
+            const guid=(id:unknown):id is string=>typeof id==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)&&id!=='00000000-0000-0000-0000-000000000000';
+            if(!design||!guid(design.guid)||!guid(design.revisionGuid)||!guid(design.queryGuid)||design.name!==name||
+                design.sourceKind!=='query'||design.runtimeAvailable!==false||!Array.isArray(design.columns)||
+                design.columns.length!==fields.length||design.columns.some((c,i)=>!c||c.ordinal!==i+1)||
+                !Array.isArray(design.selectedOrdinals)||design.selectedOrdinals.length!==fields.length||
+                design.selectedOrdinals.some((n,i)=>n!==i+1))throw new Error('Invalid design');
+            this.saving=false;
+            if(!this.canUseIndependentReports||!this.canDesignQueries||this.locked)return;
+            this.openIndependent();
+            if(this.independentOpen)this.independentStart={catalogGuid:catalog,designGuid:design.guid,name,revisionGuid:design.revisionGuid,sampleValues:{}};
+        }catch{if(current())this.tableReportError='ساخت گزارش تحلیلی ناموفق بود؛ اتصال، دسترسی و فیلدهای منبع را بررسی کنید.';}
+        finally{this.saving=false;}
     }
     get visibleDetailFields():SemanticSourceField[]{
         const term=this.detailSearch.trim().toLocaleLowerCase();

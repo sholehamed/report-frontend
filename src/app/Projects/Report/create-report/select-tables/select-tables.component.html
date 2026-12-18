@@ -18,7 +18,7 @@
    <div class="source-entry">
     <div class="source-actions">
      <button class="source-row" type="button" (click)="add(s)" [disabled]="locked||saving||pathLoading" [attr.aria-label]="'افزودن '+s.name"><i class="pi pi-table source-symbol" aria-hidden="true"></i><span><strong>{{s.name}}</strong></span><i class="pi pi-plus add-symbol" aria-hidden="true"></i></button>
-     <button class="source-detail-toggle" type="button" (click)="toggleDetails(s)" [attr.aria-expanded]="detailSource?.guid===s.guid" [attr.aria-controls]="detailSource?.guid===s.guid?'source-details-'+s.guid:null" [attr.aria-label]="'فیلدهای '+s.name"><i class="pi pi-list" aria-hidden="true"></i><span>فیلدها</span></button>
+     <button class="source-detail-toggle" type="button" (click)="toggleDetails(s)" [disabled]="saving" [attr.aria-expanded]="detailSource?.guid===s.guid" [attr.aria-controls]="detailSource?.guid===s.guid?'source-details-'+s.guid:null" [attr.aria-label]="'فیلدهای '+s.name"><i class="pi pi-list" aria-hidden="true"></i><span>فیلدها</span></button>
     </div>
     @if(detailSource?.guid===s.guid){
      <section class="source-details" [id]="'source-details-'+s.guid" [attr.aria-label]="'اطلاعات '+s.name">
@@ -26,11 +26,23 @@
       @else if(detailError){<div class="detail-message" role="alert">{{detailError}} <button class="detail-retry" type="button" (click)="loadDetails()">تلاش مجدد</button></div>}
       @else if(detail){
        <div class="detail-heading"><strong>{{detail.name}}</strong><span>{{detailKind}} · {{detail.fields.length}} فیلد</span></div>
+       @if(showTableReport){
+        <div class="dialog-form table-report-options">
+         <label for="table-analytics-name">عنوان گزارش تحلیلی</label>
+         <input id="table-analytics-name" pInputText [(ngModel)]="tableReportName" maxlength="256" [disabled]="saving||locked"/>
+         <small>فیلدهای مورد نیاز برای Pivot و ستون‌های محاسباتی را انتخاب کنید. {{tableReportFields.length}} از ۶۴</small>
+         <p-button label="انتخاب همه فیلدهای قابل استفاده" size="small" severity="secondary" [text]="true" [disabled]="saving||locked||!tableReportCandidates.length||tableReportCandidates.length>64" (onClick)="selectAllTableReportFields()"/>
+         <p-button label="پاک کردن انتخاب" size="small" severity="secondary" [text]="true" [disabled]="saving||locked||!tableReportFields.length" (onClick)="tableReportFields=[]"/>
+        </div>
+       }
        @if(detail.fields.length){
         <input pInputText class="detail-search" [(ngModel)]="detailSearch" placeholder="جستجوی فیلد" aria-label="جستجوی فیلدهای منبع"/>
         <div class="detail-fields">
          @for(field of visibleDetailFields;track field.guid){
-          <div class="detail-field" [class.unavailable]="!field.available"><strong>{{field.name}}</strong>
+          <div class="detail-field" [class.unavailable]="!field.available">
+           @if(showTableReport&&tableReportCandidates.includes(field)){
+            <label><input type="checkbox" class="table-report-field" [checked]="tableReportFields.includes(field.guid)" [disabled]="locked||saving||(!tableReportFields.includes(field.guid)&&tableReportFields.length>=64)" (change)="toggleTableReportField(field.guid,$any($event.target).checked)"/> {{field.name}}</label>
+           }@else{<strong>{{field.name}}</strong>}
            @if(!field.available){<small>در منبع موجود نیست</small>}
            @else{<small>{{fieldType(field)}} · {{field.nullable===true?'پذیرش مقدار خالی':field.nullable===false?'بدون مقدار خالی':'وضعیت مقدار خالی نامشخص'}}</small>}
           </div>
@@ -38,6 +50,10 @@
          @empty{<p class="detail-message">فیلدی مطابق جستجو یافت نشد.</p>}
         </div>
        }@else{<p class="detail-message">فیلد قابل مشاهده‌ای وجود ندارد.</p>}
+       @if(showTableReport){
+        @if(tableReportError){<p class="error" role="alert">{{tableReportError}}</p>}
+        <p-button styleClass="w-full table-report-create" label="ساخت گزارش تحلیلی (Pivot)" icon="pi pi-chart-bar" [loading]="saving" [disabled]="!canCreateTableReport" (onClick)="createTableReport()"/>
+       }
       }
      </section>
     }
