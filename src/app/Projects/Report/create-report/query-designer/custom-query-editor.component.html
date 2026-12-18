@@ -151,7 +151,7 @@
     @if(designEnabled&&previewEnabled&&snapshot&&!dirty){
      <p-panel header="طرح گزارش مبتنی بر کوئری">
       <div class="editor-form query-design-workspace">
-       <small class="muted">طرح مستقل · وابسته به نسخه {{snapshot.version}} · اجرای نهایی، نمودارها و خروجی فایل هنوز فعال نیستند.</small>
+       <small class="muted">وابسته به نسخه {{snapshot.version}}. برای فرمول، Pivot و طراحی خروجی، گزارش را از این طرح بسازید.</small>
        <div class="actions">
         <button pButton type="button" class="list-query-designs" severity="secondary" [outlined]="true" [disabled]="busy||!!discardAction" (click)="loadDesigns()">طرح‌های ذخیره‌شده این نسخه</button>
        </div>
@@ -177,12 +177,17 @@
          <div class="design-order-row"><span>{{i+1}}. {{col!.label}}</span><div class="actions"><button type="button" class="design-move-up" [attr.aria-label]="'انتقال '+col!.label+' به بالا'" [disabled]="!canUseDesign||i===0" (click)="moveDesignColumn(i,-1)">بالا</button><button type="button" [attr.aria-label]="'انتقال '+col!.label+' به پایین'" [disabled]="!canUseDesign||i===designSelection.length-1" (click)="moveDesignColumn(i,1)">پایین</button></div></div>
         }@empty{<p class="muted">ستون‌های مورد نیاز را انتخاب کنید.</p>}
         <button pButton type="button" class="create-query-design" [disabled]="!canCreateDesign" (click)="createDesign()">ذخیره طرح گزارش</button>
+        @if(independentStartEnabled){
+         <button pButton type="button" class="start-query-report" [disabled]="!canStartIndependent" (click)="startReport()">ساخت مستقیم گزارش از کوئری</button>
+         <small class="muted">اگر ستونی انتخاب نشده باشد، همه ستون‌های تأییدشده استفاده می‌شوند.</small>
+        }
        }@else{<p class="muted">برای ایجاد طرح جدید، ابتدا پیش‌نمایش کوئری را اجرا کنید.</p>}
        @if(activeDesign;as saved){
         <div class="active-query-design">
          <strong>{{saved.name}}</strong>
          <small class="muted">نسخه ثابت {{snapshot.version}} · {{saved.selectedOrdinals.length}} ستون</small>
          <div class="actions">@for(col of activeDesignColumns;track col.ordinal){<span class="design-column-tag">{{col.label}}</span>}</div>
+         @if(independentStartEnabled){<button pButton type="button" class="start-saved-query-report" [disabled]="!canStartFromDesign" (click)="startFromDesign()">ساخت گزارش از این طرح</button>}
          @if(parametersEnabled){<button pButton type="button" class="query-parameters-open" [disabled]="!canUseDesign" (click)="openParameters()">طراحی پارامترها</button>}
          <button pButton type="button" class="preview-query-design" severity="secondary" [outlined]="true" [disabled]="!canUseDesign" (click)="runDesignPreview()">پیش‌نمایش طرح گزارش</button>
          @if(designPreview;as result){
@@ -206,7 +211,7 @@
       </div>
      </p-panel>
     }
-   }@else{<div class="empty-editor"><i class="pi pi-code" aria-hidden="true"></i><strong>یک کوئری انتخاب کنید یا کوئری جدید بسازید.</strong><small>این بخش پیش‌نویس‌ها را مدیریت می‌کند؛ هنوز به گزارش متصل نمی‌شوند.</small></div>}
+   }@else{<div class="empty-editor"><i class="pi pi-code" aria-hidden="true"></i><strong>یک کوئری انتخاب کنید یا کوئری جدید بسازید.</strong><small>پس از ذخیره و تأیید پیش‌نمایش، می‌توانید گزارش بسازید.</small></div>}
   </div>
  </div>
 </div>

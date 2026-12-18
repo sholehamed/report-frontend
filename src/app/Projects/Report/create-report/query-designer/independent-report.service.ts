@@ -19,6 +19,11 @@ const pivotExportGuid=(v:unknown):v is string=>typeof v==='string'&&
  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
 
 export type IndependentSourceKind='query'|'composition';
+// Client-only handoff. The capture endpoint still resolves and authorizes the
+// pinned design; sample values never become saved parameter defaults.
+export interface IndependentQueryStart {
+ catalogGuid:string;designGuid:string;name:string;revisionGuid:string;sampleValues:Record<string,string|null>;
+}
 export interface IndependentDatasetReference {
  datasetGuid:string;label:string;sourceKind:IndependentSourceKind;designGuid:string;
 }

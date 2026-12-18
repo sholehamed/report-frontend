@@ -292,6 +292,29 @@ describe('RPT-31C2 SQL editor in Chrome',()=>{
   element.value=value;element.dispatchEvent(new Event('input'));
   await fixture.whenStable();fixture.detectChanges(false);
  }
+ it('starts a report directly from verified query output, using all columns by default and retaining the pinned revision',async()=>{
+  const {fixture,http,host,editor}=await setup();
+  const designRoot=base+'/Report/Report/Designer/QueryReports';
+  fixture.componentRef.setInput('previewEnabled',true);
+  fixture.componentRef.setInput('designEnabled',true);
+  fixture.componentRef.setInput('independentStartEnabled',true);
+  const draft={...newQueryDraft(catalog),title:'آمار تردد',sql:'SELECT Id FROM dbo.Labs'};
+  const item={queryGuid:'q',revisionGuid:'v1',version:1,title:draft.title,created:'2026-12-13T00:00:00Z'};
+  editor.open(item);http.expectOne(root+'/q').flush({...item,draft,executionAllowed:false});
+  const columns=[{ordinal:1,label:'شناسه',sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:false}];
+  editor.preview();http.expectOne(root+'/Preview').flush({queryGuid:'q',revisionGuid:'v1',metadataVerified:true,columns,rows:[['1']],hasMore:false,previewLimit:100});
+  fixture.detectChanges(false);
+  let emitted:unknown;editor.startIndependent.subscribe(value=>emitted=value);
+  host.querySelector<HTMLButtonElement>('.start-query-report')!.click();
+  const create=http.expectOne(designRoot);
+  expect(create.request.body).toEqual({name:draft.title,queryGuid:'q',revisionGuid:'v1',selectedOrdinals:[1],values:{}});
+  create.flush({guid:'design',name:draft.title,queryGuid:'q',revisionGuid:'v1',columns,selectedOrdinals:[1],sourceKind:'query',runtimeAvailable:false});
+  expect(emitted).toEqual({catalogGuid:catalog,designGuid:'design',name:draft.title,revisionGuid:'v1',sampleValues:{}});
+  fixture.detectChanges(false);emitted=null;editor.startFromDesign();
+  expect(emitted).not.toBeNull();http.expectNone(designRoot);
+  fixture.componentRef.setInput('independentStartEnabled',false);fixture.detectChanges(false);
+  emitted=null;editor.startFromDesign();expect(emitted).toBeNull();fixture.destroy();http.verify();
+ });
  it('creates a standalone design with explicit ordered columns and reopens the pinned design for preview',async()=>{
   const {fixture,http,host,editor}=await setup();
   const designRoot=base+'/Report/Report/Designer/QueryReports';
@@ -1662,6 +1685,27 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
    manifest:{contractVersion:1,datasets:c.datasets.map(d=>({...d,label:d.label.trim()}))},
    targets:[],metadataVerified:false,executionAllowed:false};
  }
+ it('captures a direct query handoff and initializes its authorized parameters from sample inputs without defaults',()=>{
+  const {fixture,c,http}=setup();
+  fixture.componentRef.setInput('initialQuery',{catalogGuid:catalog,designGuid:design,name:'تردد پرسنل',revisionGuid:revision,sampleValues:{'@min':'7'}});
+  fixture.detectChanges(false);
+  const expected=response(c);expect(expected.manifest.datasets.length).toBe(1);
+  expected.targets=[{datasetGuid:c.datasets[0].datasetGuid,target:{
+   binding:{datasetGuid:c.datasets[0].datasetGuid,kind:'sql',revisionGuid:revision,sqlParameter:'@min',filterGuid:null,fieldGuid:null},
+   label:'حداقل',sourceLabel:'...',type:'integer',cardinality:'single',operator:'sql',required:true,system:false,allowedValues:null
+  }}];
+  const capture=http.expectOne(root+'/IndependentReports/Draft/Capture');
+  expect(capture.request.body).toEqual({manifest:expected.manifest});capture.flush(expected);
+  fixture.detectChanges(false);
+  expect(c.parameterOpen).toBeTrue();
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  expect(editor.name).toBe('تردد پرسنل');expect(editor.parameters.length).toBe(1);
+  const p=editor.parameters[0];expect(p.default).toBeNull();
+  expect(editor.inputs[p.id]).toEqual({mode:'value',value:'7'});
+  expect(editor.unbound.length).toBe(0);expect(editor.canValidate).toBeTrue();
+  http.expectNone(r=>r.url.includes('/CustomQueries/')||r.url.includes('/QueryReports/List'));
+  fixture.destroy();
+ });
  it('selects a pinned historical query design, repeats it with unique occurrence IDs and captures in explicit order',()=>{
   const {fixture,c,http}=setup();
   http.expectNone(()=>true);

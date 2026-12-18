@@ -9,10 +9,11 @@ export interface FieldCase {branches:CaseBranch[];else:string}
 export interface SourceField {guid:string;fieldGuid?:string;reportTableGuid:string|null;sourceName:string;name:string;enName?:string;fieldType:string;sourceLabel?:string;sourceAlias?:string}
 export type SortDirection='asc'|'desc';
 export interface AggregateCondition {operator:string;values:string[]}
-export type FormulaKind='add'|'subtract'|'multiply'|'divide'|'countWhere'|'sumWhere'|'percentWhere'|'ratio'|'percentRatio';
+export type FormulaKind='add'|'subtract'|'multiply'|'divide'|'countWhere'|'sumWhere'|'percentWhere'|'ratio'|'percentRatio'|'concat';
 export interface FormulaCondition {fieldGuid:string;operator:string;values:string[];transformations?:FieldTransformation[]|null}
-export interface ReportFormula {kind:FormulaKind;otherFieldGuid:string|null;conditions:FormulaCondition[];primaryTransformations?:FieldTransformation[]|null;otherTransformations?:FieldTransformation[]|null}
+export interface ReportFormula {kind:FormulaKind;otherFieldGuid:string|null;conditions:FormulaCondition[];primaryTransformations?:FieldTransformation[]|null;otherTransformations?:FieldTransformation[]|null;separator?:string|null}
 export const formulaKinds:{value:FormulaKind;label:string;description:string}[]=[
+ {value:'concat',label:'ترکیب متن دو فیلد',description:'ترکیب دو فیلد متنی با جداکننده دلخواه، در هر ردیف'},
  {value:'add',label:'جمع دو فیلد',description:'جمع مقدار دو فیلد در هر ردیف'},
  {value:'subtract',label:'تفاضل دو فیلد',description:'مقدار فیلد مبنا منهای فیلد دوم'},
  {value:'multiply',label:'ضرب دو فیلد',description:'حاصل‌ضرب مقادیر در هر ردیف'},
@@ -25,19 +26,20 @@ export const formulaKinds:{value:FormulaKind;label:string;description:string}[]=
 ];
 // Switching the formula kind resets kind-specific operands, not the unchanged primary input.
 export function changeFormulaKindDraft(formula:ReportFormula,kind:FormulaKind):ReportFormula{
- return {kind,otherFieldGuid:null,conditions:[],...(formula.primaryTransformations?.length?{primaryTransformations:structuredClone(formula.primaryTransformations)}:{})};
+ return {kind,otherFieldGuid:null,conditions:[],...(kind==='concat'?{separator:' '}:{}),...(formula.primaryTransformations?.length?{primaryTransformations:structuredClone(formula.primaryTransformations)}:{})};
 }
 export function formulaConditionInputType(field:SourceField|undefined,condition:FormulaCondition):'date'|'text'{
  return effectiveSourceField(field,condition.transformations)?.fieldType==='date'?'date':'text';
 }
 export const conditionalFormula=(kind:FormulaKind)=>['countWhere','sumWhere','percentWhere'].includes(kind);
 export const aggregateFormula=(kind:FormulaKind)=>conditionalFormula(kind)||['ratio','percentRatio'].includes(kind);
-export const needsNumericPrimary=(kind:FormulaKind)=>!['countWhere','percentWhere'].includes(kind);
+export const needsNumericPrimary=(kind:FormulaKind)=>!['countWhere','percentWhere','concat'].includes(kind);
 export interface OutputColumn {guid:string;reportFieldGuid:string;mode:OutputMode;label:string;caseDefinition:FieldCase|null;sortDirection?:SortDirection|null;sortPriority?:number|null;aggregateConditions?:AggregateCondition[]|null;formula?:ReportFormula|null;transformations?:FieldTransformation[]|null}
 export interface OutputDesign {reportGuid:string;reportName:string;revision:string;fields:SourceField[];columns:OutputColumn[];hiddenColumnCount:number;nodes?:DiagramNode[]}
 export const isAggregate=(column:OutputColumn)=>column.mode==='formula'?!!column.formula&&aggregateFormula(column.formula.kind):!['raw','group'].includes(column.mode);
 export const isPlainColumn=(column:OutputColumn)=>column.mode==='raw'&&!column.caseDefinition&&!column.transformations?.length;
-export const numericResult=(column:OutputColumn,field?:SourceField)=>['count','countDistinct','countRows','sum','avg','formula'].includes(column.mode)||(!column.caseDefinition&&!!field&&transformedType(field.fieldType,column.transformations)==='number');
+export const numericResult=(column:OutputColumn,field?:SourceField)=>column.mode==='formula'?column.formula?.kind!=='concat':
+ ['count','countDistinct','countRows','sum','avg'].includes(column.mode)||(!column.caseDefinition&&!!field&&transformedType(field.fieldType,column.transformations)==='number');
 export const sortableResult=(column:OutputColumn,field?:SourceField)=>column.mode==='formula'||isAggregate(column)||!!column.caseDefinition||!!field&&(column.transformations?.length?transformedType(field.fieldType,column.transformations)!==null:field.fieldType!=='other');
 export function nextSortPriority(columns:OutputColumn[]){
     const used=new Set(columns.filter(c=>c.sortDirection).map(c=>c.sortPriority));
@@ -66,6 +68,9 @@ export function normalizeFormulaValue(field:SourceField|undefined,value:string){
 export function validFormula(formula:ReportFormula|undefined|null,primary:SourceField|undefined,fields:SourceField[]):boolean{
  primary=effectiveSourceField(primary,formula?.primaryTransformations);
  if(!formula||!primary||!formulaKinds.some(k=>k.value===formula.kind)||needsNumericPrimary(formula.kind)&&primary.fieldType!=='number')return false;
+ if(formula.kind==='concat')return primary.fieldType==='text'&&fields.some(f=>f.guid===formula.otherFieldGuid&&effectiveSourceField(f,formula.otherTransformations)?.fieldType==='text')&&
+  !(formula.conditions?.length)&&(formula.separator==null||typeof formula.separator==='string'&&formula.separator.length<=256&&!formula.separator.includes('\0'));
+ if(formula.separator!=null)return false;
  if(!conditionalFormula(formula.kind))return fields.some(f=>f.guid===formula.otherFieldGuid&&effectiveSourceField(f,formula.otherTransformations)?.fieldType==='number')&&!(formula.conditions?.length);
  return !formula.otherFieldGuid&&!formula.otherTransformations?.length&&!!formula.conditions?.length&&formula.conditions.length<=20&&formula.conditions.every(c=>{
   const field=effectiveSourceField(fields.find(f=>f.guid===c.fieldGuid),c.transformations);
