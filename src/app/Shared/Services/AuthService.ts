@@ -8,6 +8,8 @@ import { MenuItem } from "primeng/api";
 import { environment } from "../../../environments/environment";
 import { Token } from "../../Services/api-client";
 import { mockIdentityEnabled } from "../../../environments/mock-identity";
+import { localIdentityEnabled } from "../../../environments/local-identity";
+import { isLocalIdentityToken } from "./local-identity.interceptor";
 import { demoTokenPrefix, demoUserFromToken } from "./mock-identity.data";
 
 
@@ -63,6 +65,16 @@ export class AuthService {
         return Fullname;
     }
     LogOut() {
+        if (localIdentityEnabled) {
+            const token = sessionStorage.getItem("Token");
+            if (isLocalIdentityToken(token)) {
+                // In the local mode revoke the host session too; never invoke
+                // the standard refresh interceptor during logout.
+                void fetch(environment.devUrl + '/Report/LocalIdentity/Logout', {
+                    method:'POST', headers:{Authorization:'Bearer '+token,UserRole:'101'}, keepalive:true
+                }).catch(()=>{});
+            }
+        }
         sessionStorage.clear();
         this.CloseAllModals();
         this.Router.navigate(['']);
@@ -96,11 +108,13 @@ export class AuthService {
     }
     GetAccessToken() {
         const token = sessionStorage.getItem("Token");
+        if (localIdentityEnabled) return isLocalIdentityToken(token) ? token : null;
         if (mockIdentityEnabled) return demoUserFromToken(token) ? token : null;
         return token?.startsWith(demoTokenPrefix) ? null : token;
     }
     UserIsAthenticated(): boolean {
         let Token = sessionStorage.getItem("Token");
+        if (localIdentityEnabled) return isLocalIdentityToken(Token);
         if (mockIdentityEnabled) return !!demoUserFromToken(Token);
         if (Token?.startsWith(demoTokenPrefix)) return false;
         if (Token == null || Token == '') {

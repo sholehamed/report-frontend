@@ -9,6 +9,8 @@ import { ConfirmationService, MessageService } from 'primeng/api';
 import { AuthService } from './app/Shared/Services/AuthService';
 import { AuthInterceptor } from './app/Shared/Services/AuthInterceptor';
 import { mockIdentityEnabled } from './environments/mock-identity';
+import { localIdentityEnabled } from './environments/local-identity';
+import { localIdentityInterceptor } from './app/Shared/Services/local-identity.interceptor';
 import { mockIdentityInterceptor } from './app/Shared/Services/mock-identity.interceptor';
 import { API_BASE_URL } from './app/Services/api-client';
 import { environment } from './environments/environment';
@@ -55,7 +57,7 @@ export const appConfig: ApplicationConfig = {
         }),
         { provide: DateAdapter, useClass: MaterialPersianDateAdapter, deps: [MAT_DATE_LOCALE] },
         { provide: MAT_DATE_FORMATS, useValue: PERSIAN_DATE_FORMATS },
-        provideHttpClient(withInterceptors(mockIdentityEnabled ? [AuthInterceptor, mockIdentityInterceptor] : [AuthInterceptor])),
+        provideHttpClient(withInterceptors(localIdentityEnabled ? [AuthInterceptor, localIdentityInterceptor] : mockIdentityEnabled ? [AuthInterceptor, mockIdentityInterceptor] : [AuthInterceptor])),
         AuthService,
         MessageService,
         ConfirmationService,
