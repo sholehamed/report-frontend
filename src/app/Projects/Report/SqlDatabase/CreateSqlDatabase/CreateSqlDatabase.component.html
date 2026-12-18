@@ -28,6 +28,9 @@
                 ></app-input-string>
             </div>
         </div>
+        @if (catalogConnectionsEnabled && !ChangePage) {
+            <p class="text-sm text-muted-color">پس از ثبت کاتالوگ، اتصال اختصاصی SQL را از صفحه ویرایش آن تنظیم کنید.</p>
+        }
         <hr>
         <div class="grid grid-cols-12 gap-8">
             <div class="col-span-6 text-center">
@@ -41,3 +44,7 @@
         </div>
     </form>
 </p-panel>
+
+@if (catalogConnectionsEnabled && ChangePage && connectionCatalogGuid) {
+    <app-catalog-connection [catalogGuid]="connectionCatalogGuid"/>
+}

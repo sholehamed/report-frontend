@@ -1,5 +1,6 @@
 
 export const environment = {
+    catalogConnectionsEnabled: false,
     independentExportJobsEnabled: false,
     independentPivotPreviewEnabled: false,
     independentExpressionEditorEnabled: false,

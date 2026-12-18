@@ -1,5 +1,6 @@
 // Explicit local authentication with the regular report host and persistent database.
 export const environment = {
+    catalogConnectionsEnabled: true,
     independentExportJobsEnabled: false,
     independentPivotPreviewEnabled: true,
     independentExpressionEditorEnabled: true,
