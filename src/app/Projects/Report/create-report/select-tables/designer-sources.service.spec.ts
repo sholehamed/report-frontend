@@ -1797,6 +1797,61 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
    manifest:{contractVersion:1,datasets:c.datasets.map(d=>({...d,label:d.label.trim()}))},
    targets:[],metadataVerified:false,executionAllowed:false};
  }
+ it('adds two registered tables or views directly and captures their verified designs without authored SQL',()=>{
+  const {fixture,c,http}=setup();
+  const table=id(20),view=id(21),field=id(22),hidden=id(23),notSupported=id(24);
+  expect(c.kindOptions.map(o=>o.value)).toContain('table');
+  c.changeKind('table');
+  http.expectOne(root+'/Sources/'+catalog).flush([{guid:table,name:'پرسنل'},{guid:view,name:'نمای تردد'}]);
+  const choose=(source:string,kind:'table'|'view',name:string)=>{
+   c.chooseTable(source);
+   http.expectOne(root+'/SourceDescriptor/'+source).flush({contractVersion:1,guid:source,kind,name,fields:[
+    {guid:field,name:'عنوان',available:true,fieldType:'text',nullable:false},
+    {guid:hidden,name:'غیرمجاز',available:false,fieldType:'text',nullable:false},
+    {guid:notSupported,name:'ناسازگار',available:true,fieldType:'other',nullable:null}]});
+   expect(c.canAdd).toBeFalse();
+   c.toggleTableField(hidden,true);c.toggleTableField(notSupported,true);
+   expect(c.tableFields).toEqual([]);
+   c.selectAllTableFields();expect(c.tableFields).toEqual([field]);expect(c.canAdd).toBeTrue();
+  };
+  const create=(source:string,name:string,designGuid:string)=>{
+   c.add();expect(c.locked).toBeTrue();c.add();
+   const request=http.expectOne(root+'/QueryReports');
+   expect(request.request.body.tableSource).toEqual({catalogGuid:catalog,tableGuid:source,fieldGuids:[field]});
+   expect(request.request.body.sql).toBeUndefined();expect(request.request.body.values).toEqual({});
+   request.flush({guid:designGuid,queryGuid:query,revisionGuid:revision,name,sourceKind:'query',runtimeAvailable:false,
+    columns:[{ordinal:1,label:'عنوان'}],selectedOrdinals:[1]});
+  };
+  choose(table,'table','پرسنل');fixture.detectChanges(false);
+  expect(fixture.nativeElement.querySelectorAll('.table-field input').length).toBe(1);
+  create(table,'پرسنل',design);
+  expect(c.datasets.length).toBe(1);expect(c.tableGuid).toBe('');
+  choose(view,'view','نمای تردد');create(view,'نمای تردد',id(25));
+  expect(c.datasets.map(d=>[d.label,d.sourceKind,d.designGuid])).toEqual([
+   ['پرسنل','query',design],['نمای تردد','query',id(25)]]);
+  expect(c.datasets[0].datasetGuid).not.toBe(c.datasets[1].datasetGuid);
+  c.capture();const expected=response(c);
+  const capture=http.expectOne(root+'/IndependentReports/Draft/Capture');
+  expect(capture.request.body).toEqual({manifest:expected.manifest});capture.flush(expected);
+  expect(c.draft).toEqual(expected);expect(c.parameterOpen).toBeFalse();
+  fixture.destroy();
+ });
+ it('does not add an unverified table, query descriptor, or source when report authoring is revoked',()=>{
+  const {fixture,c,http}=setup(),table=id(20),field=id(22);
+  c.changeKind('table');http.expectOne(root+'/Sources/'+catalog).flush([{guid:table,name:'پرسنل'}]);
+  c.chooseTable(table);http.expectOne(root+'/SourceDescriptor/'+table).flush({contractVersion:1,guid:table,kind:'query',name:'پرسنل',fields:[]});
+  expect(c.tableDetail).toBeNull();c.add();http.expectNone(root+'/QueryReports');
+  c.chooseTable(table);http.expectOne(root+'/SourceDescriptor/'+table).flush({contractVersion:1,guid:table,kind:'table',name:'پرسنل',
+   fields:[{guid:field,name:'عنوان',available:true,fieldType:'text',nullable:false}]});
+  c.selectAllTableFields();c.add();
+  http.expectOne(root+'/QueryReports').flush({message:'denied'},{status:400,statusText:'Bad Request'});
+  expect(c.datasets.length).toBe(0);expect(c.error).toContain('ناموفق');
+  expect(c.canAdd).toBeTrue();
+  fixture.componentRef.setInput('queryEnabled',false);fixture.detectChanges(false);
+  expect(c.kindOptions.some(o=>o.value==='table')).toBeFalse();expect(c.tableDetail).toBeNull();
+  c.changeKind('table');c.add();http.expectNone(root+'/QueryReports');
+  fixture.destroy();
+ });
  it('captures a direct query handoff and initializes its authorized parameters from sample inputs without defaults',()=>{
   const {fixture,c,http}=setup();
   fixture.componentRef.setInput('initialQuery',{catalogGuid:catalog,designGuid:design,name:'تردد پرسنل',revisionGuid:revision,sampleValues:{'@min':'7'}});
