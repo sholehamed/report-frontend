@@ -1,4 +1,4 @@
-import {environment} from '../../../../../environments/environment';
+import {reportUiFeatures} from '../../../../../environments/report-ui-features';
 import {IndependentVisualLayoutComponent} from './independent-visual-layout.component';
 import {Component,Input,Output,EventEmitter,OnInit,OnDestroy} from '@angular/core';
 import {Observable,Subscription} from 'rxjs';
@@ -15,7 +15,7 @@ export class IndependentLayoutWorkspaceComponent implements OnInit,OnDestroy{
  @Input({required:true}) inputs:ParameterInput[]=[];
  @Output() close=new EventEmitter<void>();
  printOpen=false;
- readonly visualEnabled=environment.independentVisualLayoutEnabled;
+ readonly visualEnabled=reportUiFeatures.independentVisualLayoutEnabled;
  visualOpen=false;
  get canOpenVisual(){return this.visualEnabled&&this.editable&&!this.dirty&&!this.editing&&!this.printOpen&&!this.visualOpen;}
  openVisual(){if(this.canOpenVisual)this.visualOpen=true;}

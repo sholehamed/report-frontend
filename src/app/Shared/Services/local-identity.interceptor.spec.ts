@@ -38,6 +38,15 @@ describe('explicit local Identity / persistent Report API',()=>{
         });
         controller.expectOne(base+'/Report/LocalIdentity/Session').flush(session);
     });
+    it('exposes font administration only through the verified local session',()=>{
+        http.get<any[]>(base+'/Identity/Menu/MenuBindUserMenu?SubPath=%2FReport',{headers}).subscribe(menu=>{
+            expect(menu[0].items.some((item:any)=>item.routerLink==='/Report/CustomPrintFonts')).toBeTrue();
+        });
+        controller.expectOne(base+'/Report/LocalIdentity/Session').flush(session);
+        http.post<boolean>(base+'/Identity/RoleAccess/CheckPagePermission',{menu:'/Report/CustomPrintFonts'},{headers})
+            .subscribe(allowed=>expect(allowed).toBeTrue());
+        controller.expectOne(base+'/Report/LocalIdentity/Session').flush(session);
+    });
     it('does not send an Identity request or token to an external URL',()=>{
         http.get('https://example.com/Identity/Role/FindAll',{headers}).subscribe({next:()=>fail('must reject'),error:e=>expect(e.status).toBe(403)});
         controller.expectNone('https://example.com/Identity/Role/FindAll');

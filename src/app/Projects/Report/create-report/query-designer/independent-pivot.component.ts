@@ -203,8 +203,8 @@ export class IndependentPivotComponent implements OnChanges,OnDestroy{
   this.cancelDownload();const epoch=this.downloadEpoch,report=this.preview.guid,revision=this.baseline!.revisionGuid!,
    dataset=this.datasetGuid!,inputs=structuredClone(this.inputs);
   this.downloadBusy=true;
-  const fail=()=>{if(epoch!==this.downloadEpoch)return;this.downloadBusy=false;
-   this.downloadError='دریافت خروجی ناموفق بود؛ نسخه ذخیره‌شده، دسترسی و تنظیمات چاپ را بررسی کنید.';};
+  const fail=(reason?:unknown)=>{if(epoch!==this.downloadEpoch)return;this.downloadBusy=false;
+   this.downloadError=(reason as {status?:number}|null)?.status===503?'سرویس خروجی Pivot هنوز به Identity معتبر سرور متصل نیست.':'دریافت خروجی ناموفق بود؛ نسخه ذخیره‌شده، دسترسی و تنظیمات چاپ را بررسی کنید.';};
   try{
    this.downloadRequest=this.api.pivotDownload(report,revision,dataset,format,inputs).subscribe({
     next:file=>{

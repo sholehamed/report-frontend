@@ -1,5 +1,6 @@
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
+import {reportUiFeatures} from '../../../../../environments/report-ui-features';
 import {By} from '@angular/platform-browser';
 import {provideHttpClient,withInterceptors,HttpInterceptorFn,HttpErrorResponse,HttpClient} from '@angular/common/http';
 import {provideNoopAnimations} from '@angular/platform-browser/animations';
@@ -80,6 +81,15 @@ async function fixtureZipText(blob:Blob):Promise<Map<string,string>>{
 }
 
 describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
+ const actualFeatures={...reportUiFeatures};
+ // Explicitly exercise the isolated fixture's off/on transitions. This no
+ // longer depends on the real application's old default-off environment.
+ beforeEach(()=>{Object.assign(reportUiFeatures,{
+  independentExportJobsEnabled:false,independentPivotPreviewEnabled:false,
+  independentExpressionEditorEnabled:false,independentVisualLayoutEnabled:false,
+  independentPivotExportEnabled:false,catalogConnectionsEnabled:false
+ });});
+ afterEach(()=>{Object.assign(reportUiFeatures,actualFeatures);});
  async function setup(){
   if(!independent||!/^http:\/\/127\.0\.0\.1:\d+$/.test(data.baseUrl))throw new Error('Missing isolated independent fixture');
   let role='101',exportToken=exportsFixture?.token??'';
@@ -549,7 +559,7 @@ describe('RPT-35G actual independent Angular / HTTP / SQL acceptance',()=>{
   async function openRuntime(){
    await openSaved(exportsFixture.reportGuid);click('.open-independent-preview');await settled('export report runtime');
    const editor=requireEditor();
-   // Only the test instance opts in. Checked-in production environments stay false.
+   // The fixture starts disabled to exercise opt-in transitions independently.
    expect(editor.independentExportJobsEnabled).toBeFalse();
    expect(history()).toBeUndefined();
    Object.defineProperty(editor,'independentExportJobsEnabled',{value:true});

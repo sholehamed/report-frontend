@@ -334,10 +334,9 @@ describe('RPT-36D.3 persisted layout workspace',()=>{
   expect(parent.layoutSessionOpen).toBeFalse();expect(parent.independentResult).toBeNull();
   expect(parent.layoutInputs).toEqual([]);parent.requestClose();expect(closed).toBeTrue();
  });
- it('leaves Quick mode unchanged and opens the optional visual workspace only on explicit opt-in',()=>{
+ it('leaves Quick mode unchanged and exposes the visual workspace in the real application',()=>{
   const {fixture,http,host,component,click,open}=setup();open(state(null,null));
-  expect(host.querySelector('.open-visual-designer')).toBeNull();
-  Object.defineProperty(component,'visualEnabled',{value:true});fixture.detectChanges();
+  expect(host.querySelector('.open-visual-designer')).not.toBeNull();
   click('.open-visual-designer');expect(component.visualOpen).toBeTrue();
   expect(host.querySelector('app-independent-visual-layout')).not.toBeNull();
   open(state(null,null));

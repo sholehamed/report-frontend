@@ -25,21 +25,20 @@ const flags = [
     'independentExpressionEditorEnabled', 'independentVisualLayoutEnabled',
     'independentPivotExportEnabled', 'catalogConnectionsEnabled'
 ];
-for (const path of ['src/environments/environment.ts','src/environments/environment.Mapna.ts']) {
+for (const path of ['src/environments/environment.ts','src/environments/environment.Mapna.ts',
+    'src/environments/environment.Local.ts','src/environments/environment.Designer.ts']) {
     const source = read(path);
-    for (const flag of flags) {
-        const occurrences = [...source.matchAll(new RegExp('^\\s*'+flag+'\\s*:\\s*(true|false)\\s*,', 'gm'))];
-        assert.equal(occurrences.length, 1, path + ': missing or duplicate flag ' + flag);
-        assert.equal(occurrences[0][1], 'false', path + ': opt-in flag must remain disabled: ' + flag);
-    }
+    for (const flag of flags)
+        assert.doesNotMatch(source, new RegExp('^\\s*'+flag+'\\s*:', 'm'),path+': obsolete manual feature flag '+flag);
 }
-console.log('Release defaults verified: mock identity isolated, optional features disabled.');
+const features=read('src/environments/report-ui-features.ts');
+assert.match(features,/const realApplication = !mockIdentityEnabled \|\| localIdentityEnabled;/);
+for(const flag of flags)
+    assert.match(features,new RegExp('^\\s*'+flag+'\\s*:\\s*realApplication,','m'));
+console.log('Release defaults verified: product features enabled, mock Identity remains isolated.');
 assert.match(read('src/environments/local-identity.ts'), /^export const localIdentityEnabled\s*:\s*boolean\s*=\s*false;$/m);
 assert.deepEqual(configs.local.fileReplacements, [
     {replace:'src/environments/environment.ts',with:'src/environments/environment.Local.ts'},
     {replace:'src/environments/mock-identity.ts',with:'src/environments/mock-identity.enabled.ts'},
     {replace:'src/environments/local-identity.ts',with:'src/environments/local-identity.enabled.ts'}
 ]);
-
-assert.match(read('src/environments/environment.Designer.ts'), /^\s*catalogConnectionsEnabled:\s*false,/m);
-assert.match(read('src/environments/environment.Local.ts'), /^\s*catalogConnectionsEnabled:\s*true,/m);

@@ -54,7 +54,8 @@ export class IndependentExportJobComponent implements OnInit,OnDestroy{
  private run<T>(operation:()=>Observable<T>,accept:(value:T)=>void,message:string,autoPoll=true){
   if(this.busy||this.destroyed)return;
   this.stopTimer();this.busy=true;this.error='';
-  const fail=()=>{if(!this.destroyed){this.busy=false;this.error=message;}};
+  const fail=(reason?:unknown)=>{if(!this.destroyed){this.busy=false;
+   this.error=(reason as {status?:number}|null)?.status===503?'سرویس پردازش خروجی هنوز به زیرساخت و Identity سرور متصل نیست.':message;}};
   try{
    this.pending=operation().subscribe({next:value=>{
     if(this.destroyed)return;this.busy=false;
