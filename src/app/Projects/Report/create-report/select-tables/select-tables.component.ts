@@ -155,7 +155,7 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
         });
     }
     get showTableReport(){
-        return this.canDesignQueries&&this.canUseIndependentReports&&this.detail?.kind==='table';
+        return this.canDesignQueries&&this.canUseIndependentReports&&(this.detail?.kind==='table'||this.detail?.kind==='view');
     }
     get tableReportCandidates(){
         return (this.detail?.fields??[]).filter(f=>f.available&&['number','text','date','boolean','identifier','guid'].includes(f.fieldType));
