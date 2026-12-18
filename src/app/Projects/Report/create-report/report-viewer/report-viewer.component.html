@@ -20,6 +20,7 @@
                 </div>
             </section>
         }
+        @if(effectiveId;as id){<app-legacy-pivot [reportId]="id" [columns]="result.columns" [filters]="appliedFilters"/>}
         <div class="preview-metrics"><div><small>تعداد ردیف‌های نتیجه</small><strong>{{result.totalCount}}</strong></div><div><small>ستون‌های خروجی</small><strong>{{result.columns.length}}</strong></div><div><small>صفحه</small><strong>{{result.totalPages?page:0}} / {{result.totalPages}}</strong></div></div>
         <div class="result-scroll">
             <table>

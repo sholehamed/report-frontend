@@ -1,0 +1,42 @@
+<section class="legacy-pivot" dir="rtl" aria-label="جدول متقاطع گزارش">
+ <p-button styleClass="legacy-pivot-toggle" label="{{open?'بستن جدول متقاطع':'طراحی جدول متقاطع (Pivot)'}}" icon="pi pi-th-large" severity="secondary" [outlined]="true" [disabled]="!available" (onClick)="toggle()"/>
+ @if(open){
+  <p class="muted">تمام ردیف‌های منطبق با فیلترها تا سقف ۱۰٬۰۰۰ ردیف محاسبه می‌شوند؛ نه فقط صفحه جاری. این طرح موقت است.</p>
+  <div class="pivot-axes">
+   @for(a of ['row','column'];track a){
+    <section class="axis">
+     <strong>{{a==='row'?'محور سطرها':'محور ستون‌ها'}}</strong>
+     @for(id of axis(a==='row'?'row':'column');track id;let i=$index){
+      <div class="item"><span>{{label(id)}}</span><button type="button" [disabled]="busy||i===0" (click)="moveAxis(a==='row'?'row':'column',i,-1)" aria-label="انتقال به بالا">↑</button><button type="button" [disabled]="busy||i===axis(a==='row'?'row':'column').length-1" (click)="moveAxis(a==='row'?'row':'column',i,1)" aria-label="انتقال به پایین">↓</button><button type="button" [disabled]="busy" (click)="removeAxis(a==='row'?'row':'column',i)">حذف</button></div>
+     }
+     <app-dropdown [ValueMode]="true" [Options]="axisOptions" DataIdName="outputGuid" OptionName="persianName" [Data]="null" (DataValueChange)="addAxis(a==='row'?'row':'column',$event)" [ReadOnly]="busy||axis(a==='row'?'row':'column').length>=4||!axisOptions.length" Placeholder="افزودن ستون خروجی" [AriaLabel]="a==='row'?'افزودن محور سطر':'افزودن محور ستون'"/>
+     <label><input type="checkbox" [ngModel]="a==='row'?rowSubtotals:columnSubtotals" (ngModelChange)="changeSubtotals(a==='row'?'row':'column',$event)" [disabled]="busy"/> جمع میانی</label>
+    </section>
+   }
+  </div>
+  <section class="axis">
+   <strong>مقادیر و محاسبات</strong>
+   @for(m of measures;track m.measureGuid;let i=$index){
+    <div class="measure"><label>عنوان<input type="text" [ngModel]="m.label" (ngModelChange)="changeLabel(m,$event)" maxlength="256" [disabled]="busy"/></label>
+     <label>عملیات<app-dropdown [ValueMode]="true" [Options]="operations" DataIdName="value" OptionName="label" [Data]="m.operation" (DataValueChange)="changeOperation(m,$event)" [ReadOnly]="busy" AriaLabel="عملیات محاسباتی"/></label>
+     @if(m.operation!=='countRows'){<label>ستون مقدار<app-dropdown [ValueMode]="true" [Options]="valueOptions(m)" DataIdName="outputGuid" OptionName="persianName" [Data]="m.valueOutputGuid" (DataValueChange)="changeValue(m,$event)" [ReadOnly]="busy" Placeholder="انتخاب ستون" AriaLabel="ستون مقدار"/></label>}
+     <p-button label="حذف" size="small" severity="secondary" [text]="true" [disabled]="busy" (onClick)="removeMeasure(i)"/>
+    </div>
+   }
+   <p-button label="افزودن محاسبه" icon="pi pi-plus" severity="secondary" [outlined]="true" [disabled]="busy||measures.length>=8" (onClick)="addMeasure()"/>
+  </section>
+  <div class="item"><p-button styleClass="legacy-pivot-run" label="محاسبه Pivot" icon="pi pi-play" [loading]="busy" [disabled]="!canRun" (onClick)="run()"/>@if(busy){<p-button label="لغو" severity="secondary" [text]="true" (onClick)="cancel()"/>}</div>
+  @if(error){<p role="alert" class="error">{{error}}</p>}
+  @if(result;as matrix){
+   <p role="status">{{matrix.sourceRows}} ردیف مبنای محاسبات</p>
+   @if(!matrix.rows.length){<p>داده‌ای مطابق شروط گزارش یافت نشد.</p>}
+   <div class="matrix-scroll" tabindex="0" aria-label="نتیجه Pivot">
+    <table><thead><tr><th rowspan="2">محور سطر</th>@for(c of matrix.columns;track $index){<th [attr.colspan]="matrix.measures.length">{{cols.length > c.length ? 'جمع میانی: ' : ''}}{{key(c)}}</th>}<th [attr.colspan]="matrix.measures.length">جمع سطر</th></tr>
+     <tr>@for(c of matrix.columns;track $index){@for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}}@for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}</tr></thead>
+     <tbody>@for(r of matrix.rows;track $index){<tr><th>{{rows.length > r.key.length ? 'جمع میانی: ' : ''}}{{key(r.key)}}</th>@for(c of r.cells;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of r.totals;track $index){<td class="total">{{v??'—'}}</td>}</tr>}</tbody>
+     <tfoot><tr><th>جمع کل</th>@for(c of matrix.columnTotals;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of matrix.grandTotals;track $index){<td>{{v??'—'}}</td>}</tr></tfoot>
+    </table>
+   </div>
+  }
+ }
+</section>

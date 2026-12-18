@@ -6,7 +6,8 @@ import {firstValueFrom,Subject} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {ReportViewerComponent} from './report-viewer.component';
 import {ReportExportService} from '../export/report-export.service';
-import {ReportPreviewService,ReportPreview,displayValue} from './report-preview.service';
+import {LegacyPivotComponent,verifyLegacyPivot} from './legacy-pivot.component';
+import {LegacyPivotRequest,ReportPreviewService,ReportPreview,displayValue} from './report-preview.service';
 describe('Report preview contract',()=>{
     it('retains zero, false and empty text rather than treating them as null',()=>{
         expect(displayValue(0)).toBe('0');expect(displayValue(false)).toBe('خیر');expect(displayValue('')).toBe('');expect(displayValue(null)).toBe('—');
@@ -45,5 +46,40 @@ describe('Report viewer regression',()=>{
   component.applyFilters([{filterGuid:'f',values:['0']}]);
   expect(cancel).toHaveBeenCalled();expect(component.exporting).toBeNull();expect(component.page).toBe(1);expect(component.chartRefresh).toBe(1);
   expect(api.read).toHaveBeenCalledWith('r',1,25,[{filterGuid:'f',values:['0']}]);component.ngOnDestroy();
+ });
+});
+
+describe('RPT-51C legacy report pivot',()=>{
+ const id='00000000-0000-0000-0000-000000000001',a='00000000-0000-0000-0000-000000000002',b='00000000-0000-0000-0000-000000000003',m='00000000-0000-0000-0000-000000000004';
+ const request:LegacyPivotRequest={rowOutputGuids:[a],columnOutputGuids:[b],measures:[{measureGuid:m,label:'تعداد',operation:'countRows',valueOutputGuid:null}],rowSubtotals:false,columnSubtotals:false};
+ const result={datasetGuid:id,sourceRows:31,measures:[{measureGuid:m,label:'تعداد',operation:'countRows' as const,value:null}],
+  columns:[['الف']],rows:[{key:['ب'],cells:[['31']],totals:['31']}],columnTotals:[['31']],grandTotals:['31']};
+ it('uses the existing preview API with output IDs and the applied filters, not page data',async()=>{
+  const base='http://127.0.0.1:1006';
+  TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]});
+  const http=TestBed.inject(HttpTestingController),filters=[{filterGuid:a,values:['1']}];
+  const pending=firstValueFrom(TestBed.inject(ReportPreviewService).pivot(id,filters,request));
+  const req=http.expectOne(base+'/Report/Report/Preview/'+id);
+  expect(req.request.body).toEqual({pageNumber:1,pageSize:25,filters,pivot:request});
+  req.flush({columns:[],data:[],totalCount:31,pageNumber:1,pageSize:25,totalPages:0,pivot:result});
+  expect(verifyLegacyPivot((await pending).pivot,id,request).grandTotals).toEqual(['31']);
+  http.verify();
+ });
+ it('rejects mismatched and malformed matrix results',()=>{
+  expect(()=>verifyLegacyPivot({...result,sourceRows:10001},id,request)).toThrow();
+  expect(()=>verifyLegacyPivot({...result,measures:[{...result.measures[0],measureGuid:a}]},id,request)).toThrow();
+  expect(()=>verifyLegacyPivot({...result,grandTotals:['bad']},id,request)).toThrow();
+ });
+ it('cancels the old request when the current report/filter changes and does not add duplicate axes',()=>{
+  const api=jasmine.createSpyObj<ReportPreviewService>('api',['pivot']),pending=new Subject<ReportPreview>();
+  api.pivot.and.returnValue(pending);
+  const c=new LegacyPivotComponent(api);
+  c.reportId=id;c.columns=[{name:'a',persianName:'الف',outputGuid:a},{name:'b',persianName:'ب',outputGuid:b}];
+  c.toggle();c.addAxis('row',a);c.addAxis('column',a);expect(c.cols).toEqual([]);
+  c.addAxis('column',b);
+  c.run();expect(pending.observed).toBeTrue();
+  expect(api.pivot.calls.mostRecent().args[2].rowOutputGuids).toEqual([a]);
+  c.ngOnChanges();expect(pending.observed).toBeFalse();expect(c.result).toBeNull();expect(c.open).toBeFalse();
+  c.ngOnDestroy();
  });
 });
