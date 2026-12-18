@@ -9,9 +9,10 @@ import {RuntimeFilterPanelComponent} from '../filters/runtime-filter-panel.compo
 import {RuntimeValue} from '../filters/report-filter.service';
 import {ReportExportService,ExportFormat,attachmentName,safeName,saveBlob,exportError} from '../export/report-export.service';
 import {renderReportPdf} from '../export/report-pdf';
+import {LegacyPivotComponent} from './legacy-pivot.component';
 import {ReportPreviewService,ReportPreview,displayValue} from './report-preview.service';
 
-@Component({selector:'app-report-viewer',standalone:true,imports:[DropdownComponent,PanelModule,FormsModule,ButtonModule,WidgetViewerComponent,RuntimeFilterPanelComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
+@Component({selector:'app-report-viewer',standalone:true,imports:[DropdownComponent,PanelModule,FormsModule,ButtonModule,WidgetViewerComponent,RuntimeFilterPanelComponent,LegacyPivotComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
 export class ReportViewerComponent implements OnChanges,OnDestroy {
     @Input() reportGUID:string|null=null;
     @Input() reportId:string|null=null;
