@@ -121,6 +121,48 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   expect(host.querySelector('.independent-open')).toBeNull();
   fixture.destroy();http.verify();
  });
+ it('creates a table analytics report without SQL and opens the pinned design',async()=>{
+  const {fixture,http,host}=await setup(true,false,{canPreview:true,canDesign:true,canUseIndependentReports:true});
+  const component=fixture.componentInstance;
+  component.toggleDetails(sources[0]);
+  http.expectOne(root+'/SourceDescriptor/s1').flush({...response,kind:'table'});
+  fixture.detectChanges(false);
+  expect(host.querySelectorAll('.table-report-field').length).toBe(2);
+  component.toggleTableReportField('f3',true);
+  expect(component.tableReportFields).toEqual([]);
+  component.selectAllTableReportFields();
+  expect(component.tableReportFields).toEqual(['f1','f2']);
+  const pending=component.createTableReport();
+  const request=http.expectOne(root+'/QueryReports');
+  expect(request.request.method).toBe('POST');
+  expect(request.request.body.tableSource).toEqual({catalogGuid:'c',tableGuid:'s1',fieldGuids:['f1','f2']});
+  expect(request.request.body.values).toEqual({});
+  expect(request.request.body.sql).toBeUndefined();
+  const id='00000000-0000-0000-0000-000000000001',revision='00000000-0000-0000-0000-000000000002',query='00000000-0000-0000-0000-000000000003';
+  request.flush({guid:id,revisionGuid:revision,queryGuid:query,name:response.name,sourceKind:'query',runtimeAvailable:false,
+   columns:[{ordinal:1,label:'شناسه'},{ordinal:2,label:'عنوان'}],selectedOrdinals:[1,2]});
+  await pending;
+  expect(component.independentOpen).toBeTrue();
+  expect(component.independentStart).toEqual({catalogGuid:'c',designGuid:id,name:response.name,revisionGuid:revision,sampleValues:{}});
+  fixture.destroy();http.verify();
+ });
+ it('does not enable direct table reports for views, unavailable capabilities or locked design',async()=>{
+  const {fixture,http}=await setup(true,false,{canPreview:true,canDesign:true,canUseIndependentReports:true});
+  const component=fixture.componentInstance;
+  component.toggleDetails(sources[0]);
+  http.expectOne(root+'/SourceDescriptor/s1').flush(response);
+  expect(component.showTableReport).toBeFalse();
+  await component.createTableReport();
+  component.loadDetails();
+  http.expectOne(root+'/SourceDescriptor/s1').flush({...response,kind:'table'});
+  component.selectAllTableReportFields();
+  component.locked=true;
+  await component.createTableReport();
+  component.locked=false;component.canDesignQueries=false;
+  await component.createTableReport();
+  http.expectNone(root+'/QueryReports');
+  fixture.destroy();http.verify();
+ });
  it('gates the composition entry independently of legacy report sources',async()=>{
   const {fixture,http,host}=await setup(true,true);
   expect(host.querySelector('.composition-open')).not.toBeNull();

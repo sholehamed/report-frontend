@@ -23,6 +23,10 @@ export class CustomQueryAuthorService {
  private get designUrl(){return this.base.replace(/\/$/,'')+'/Report/Report/Designer/QueryReports';}
  listDesigns(queryGuid:string,revisionGuid:string,page=1){return this.http.post<QueryReportDesignPage>(this.designUrl+'/List',{queryGuid,revisionGuid,page});}
  createDesign(request:CreateQueryReportDesign){return this.http.post<QueryReportDesign>(this.designUrl,request);}
+ createTableDesign(name:string,catalogGuid:string,tableGuid:string,fieldGuids:string[]){
+  const empty='00000000-0000-0000-0000-000000000000';
+  return this.http.post<QueryReportDesign>(this.designUrl,{name,queryGuid:empty,revisionGuid:empty,selectedOrdinals:[],values:{},tableSource:{catalogGuid,tableGuid,fieldGuids}});
+ }
  readDesign(designGuid:string,values:Record<string,string|null>){return this.http.post<QueryReportDesign>(this.designUrl+'/Read',{designGuid,values});}
  previewDesign(designGuid:string,values:Record<string,string|null>){return this.http.post<QueryReportDesignPreview>(this.designUrl+'/Preview',{designGuid,values});}
  access(){return this.http.get<CustomQueryAuthorAccess>(this.url+'/Access');}
