@@ -18,6 +18,7 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
     @Input() reportId:string|null=null;
     @Input() showCharts=true;
     @Input() showExports=true;
+    @Input() allowPivotSave=false;
     exporting:ExportFormat|null=null;
     exportMessage='';
     private exportPending?:Subscription;

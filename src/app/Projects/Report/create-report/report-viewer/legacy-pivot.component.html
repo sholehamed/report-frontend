@@ -1,7 +1,8 @@
 <section class="legacy-pivot" dir="rtl" aria-label="جدول متقاطع گزارش">
  <p-button styleClass="legacy-pivot-toggle" label="{{open?'بستن جدول متقاطع':'طراحی جدول متقاطع (Pivot)'}}" icon="pi pi-th-large" severity="secondary" [outlined]="true" [disabled]="!available" (onClick)="toggle()"/>
  @if(open){
-  <p class="muted">تمام ردیف‌های منطبق با فیلترها تا سقف ۱۰٬۰۰۰ ردیف محاسبه می‌شوند؛ نه فقط صفحه جاری. این طرح موقت است.</p>
+  <p class="muted">تمام ردیف‌های منطبق با فیلترها تا سقف ۱۰٬۰۰۰ ردیف محاسبه می‌شوند؛ نه فقط صفحه جاری.</p>
+  @if(baseline){<p class="muted">طرح ذخیره‌شده برای این گزارش موجود است.</p>}
   <div class="pivot-axes">
    @for(a of ['row','column'];track a){
     <section class="axis">
@@ -25,6 +26,22 @@
    }
    <p-button label="افزودن محاسبه" icon="pi pi-plus" severity="secondary" [outlined]="true" [disabled]="busy||measures.length>=8" (onClick)="addMeasure()"/>
   </section>
+  @if(allowSave&&revision){
+   <div class="item">
+    <p-button styleClass="legacy-pivot-save" label="ذخیره طرح Pivot" icon="pi pi-save" [disabled]="!canSave" (onClick)="saveDefinition()"/>
+    @if(baseline){
+     <p-button label="بازگردانی طرح ذخیره‌شده" severity="secondary" [outlined]="true" [disabled]="busy||savedCurrent" (onClick)="resetSaved()"/>
+     <p-button label="حذف طرح" severity="danger" [text]="true" [disabled]="busy" (onClick)="confirmRemove=true"/>
+    }
+   </div>
+   @if(confirmRemove){<div class="item"><span>طرح Pivot حذف شود؟ داده‌های گزارش تغییر نمی‌کند.</span><p-button label="تأیید حذف" severity="danger" (onClick)="saveDefinition(true)"/><p-button label="انصراف" severity="secondary" [text]="true" (onClick)="confirmRemove=false"/></div>}
+  }
+  @if(savedCurrent&&showExports){
+   <div class="item"><p-button label="Excel Pivot" icon="pi pi-file-excel" severity="secondary" [outlined]="true" [disabled]="!canDownload" (onClick)="download('xlsx')"/>
+    <p-button label="CSV Pivot" icon="pi pi-file" severity="secondary" [outlined]="true" [disabled]="!canDownload" (onClick)="download('csv')"/>
+    <p-button label="PDF Pivot" icon="pi pi-file-pdf" severity="secondary" [outlined]="true" [disabled]="!canDownload" (onClick)="download('pdf')"/></div>
+  }
+  @if(notice){<p role="status">{{notice}}</p>}
   <div class="item"><p-button styleClass="legacy-pivot-run" label="محاسبه Pivot" icon="pi pi-play" [loading]="busy" [disabled]="!canRun" (onClick)="run()"/>@if(busy){<p-button label="لغو" severity="secondary" [text]="true" (onClick)="cancel()"/>}</div>
   @if(error){<p role="alert" class="error">{{error}}</p>}
   @if(result;as matrix){

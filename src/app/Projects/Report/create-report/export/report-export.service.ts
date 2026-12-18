@@ -31,8 +31,8 @@ export async function exportError(error:any):Promise<string>{
 export class ReportExportService{
  constructor(private http:HttpClient,@Inject(Report_BASE_URL) private base:string){}
  private get url(){return this.base.replace(/\/$/,'')+'/Report/Report';}
- file(id:string,format:'xlsx'|'csv',filters:RuntimeValue[]){
-  return this.http.post(this.url+'/Export/'+encodeURIComponent(id)+'/'+format,{filters},{observe:'response',responseType:'blob'});
+ file(id:string,format:'xlsx'|'csv',filters:RuntimeValue[],savedPivotRevision?:string){
+  return this.http.post(this.url+'/Export/'+encodeURIComponent(id)+'/'+format,{filters,...(savedPivotRevision?{savedPivotRevision}:{})},{observe:'response',responseType:'blob'});
  }
- pdf(id:string,filters:RuntimeValue[]){return this.http.post<ExportPdfData>(this.url+'/ExportPdfData/'+encodeURIComponent(id),{filters});}
+ pdf(id:string,filters:RuntimeValue[],savedPivotRevision?:string){return this.http.post<ExportPdfData>(this.url+'/ExportPdfData/'+encodeURIComponent(id),{filters,...(savedPivotRevision?{savedPivotRevision}:{})});}
 }
