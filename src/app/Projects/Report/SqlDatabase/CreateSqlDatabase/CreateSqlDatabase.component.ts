@@ -11,7 +11,7 @@ import {CreateSqlDatabaseCommand,SqlDatabaseClient} from '../../../../Services/R
 import {StaticFunctions} from '../../../../Shared/Services/StaticFunctions';
 import {Location} from '@angular/common';
 import {CatalogConnectionComponent} from './catalog-connection.component';
-import {environment} from '../../../../../environments/environment';
+import {reportUiFeatures} from '../../../../../environments/report-ui-features';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 
 
@@ -27,7 +27,7 @@ export class CreateSqlDatabaseComponent {
     CreateSqlDatabaseCommand:CreateSqlDatabaseCommand=new CreateSqlDatabaseCommand();
     ChangePage: boolean = false;
     connectionCatalogGuid: string|null=null;
-    readonly catalogConnectionsEnabled=environment.catalogConnectionsEnabled;
+    readonly catalogConnectionsEnabled=reportUiFeatures.catalogConnectionsEnabled;
     constructor(private SqlDatabaseClient:SqlDatabaseClient,private _loc:Location,
         private MessageService: MessageService,
         private ActivatedRoute: ActivatedRoute,

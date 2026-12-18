@@ -8,7 +8,7 @@ import {SemanticSourceService,SemanticItem,SemanticSourceField} from './semantic
 import jalaliMoment from 'moment-jalaali';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {ReportTableDesignerComponent} from './report-table-designer.component';
-import {environment} from '../../../../../environments/environment';
+import {reportUiFeatures} from '../../../../../environments/report-ui-features';
 import {IndependentPivotComponent} from './independent-pivot.component';
 import {IndependentExpressionEditorComponent} from './independent-expression-editor.component';
 import {IndependentExportJobComponent} from './independent-export-job.component';
@@ -46,10 +46,10 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input() independentDraft:IndependentDraft|null=null;
  @Input() independentDefinition:IndependentSavedDefinition|null=null;
  independentResult:IndependentReportPreview|null=null;
- readonly independentExportJobsEnabled=environment.independentExportJobsEnabled;
- readonly independentPivotPreviewEnabled=environment.independentPivotPreviewEnabled;
- readonly independentExpressionEditorEnabled=environment.independentExpressionEditorEnabled;
- readonly independentPivotExportEnabled=environment.independentPivotExportEnabled;
+ readonly independentExportJobsEnabled=reportUiFeatures.independentExportJobsEnabled;
+ readonly independentPivotPreviewEnabled=reportUiFeatures.independentPivotPreviewEnabled;
+ readonly independentExpressionEditorEnabled=reportUiFeatures.independentExpressionEditorEnabled;
+ readonly independentPivotExportEnabled=reportUiFeatures.independentPivotExportEnabled;
  pivotInputs:ParameterInput[]=[];
  exportJobInputs:ParameterInput[]=[];
  renderedLayout:IndependentLayoutPreview|null=null;

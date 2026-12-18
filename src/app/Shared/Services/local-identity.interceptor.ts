@@ -49,11 +49,16 @@ export const localIdentityInterceptor: HttpInterceptorFn = (req, next) => {
                 return response([{name:role.name,gkey:101,orgLocationName:org.name,organizationName:org.name}]);
             if (path === '/identity/userrole/findall' && req.method === 'GET')
                 return response([{guid:s.membershipGuid,userGUID:s.userGuid,roleGUID:s.roleGuid,orgLocationGUID:s.orgLocationGuid,expireDate:s.expires}]);
-            if (path === '/identity/menu/menubindusermenu' && req.method === 'GET')
-                return response(url.searchParams.get('SubPath')?.toLowerCase()==='/report'?demoMenu(101):[]);
+            if (path === '/identity/menu/menubindusermenu' && req.method === 'GET') {
+                if(url.searchParams.get('SubPath')?.toLowerCase()!=='/report')return response([]);
+                const menu=demoMenu(101);
+                menu[0].items.push({guid:'00000000-0000-4000-8000-000000000308',label:'فونت‌های چاپ',
+                    icon:'pi pi-font',routerLink:'/Report/CustomPrintFonts',items:null});
+                return response(menu);
+            }
             if (path === '/identity/roleaccess/checkpagepermission' && req.method === 'POST') {
                 const body=typeof req.body==='string'?JSON.parse(req.body):req.body;
-                return response(typeof body?.menu==='string' && demoCanOpen(101,body.menu));
+                return response(typeof body?.menu==='string' && (demoCanOpen(101,body.menu)||body.menu.toLowerCase().replace(/\/+$/,'')==='/report/customprintfonts'));
             }
             if (path === '/identity/role/findall' && req.method === 'GET') return response([role]);
             if (path === '/identity/role/rolefindalltree' && req.method === 'GET')

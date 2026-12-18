@@ -15,6 +15,7 @@ import {IndependentDraftWorkspaceComponent} from './app/Projects/Report/create-r
 import {CustomQueryEditorComponent} from './app/Projects/Report/create-report/query-designer/custom-query-editor.component';
 import {CompositionDesignerComponent} from './app/Projects/Report/create-report/query-designer/composition-designer.component';
 import {environment} from './environments/environment';
+import {reportUiFeatures} from './environments/report-ui-features';
 
 interface DesignerSession {
   baseUrl:string; catalogGuid:string; printEnabled:boolean;
@@ -101,8 +102,12 @@ async function launch(){
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(session.catalogGuid))
      throw new Error('Invalid local fixture');
   environment.devUrl=session.baseUrl;environment.apiUrl=session.baseUrl;
-  environment.independentExportJobsEnabled=!!session.exportToken;
-  environment.independentPivotExportEnabled=!!session.exportToken&&session.pivotExport;
+  reportUiFeatures.catalogConnectionsEnabled=false;
+  reportUiFeatures.independentPivotPreviewEnabled=true;
+  reportUiFeatures.independentExpressionEditorEnabled=true;
+  reportUiFeatures.independentVisualLayoutEnabled=true;
+  reportUiFeatures.independentExportJobsEnabled=!!session.exportToken;
+  reportUiFeatures.independentPivotExportEnabled=!!session.exportToken&&session.pivotExport;
   const auth:HttpInterceptorFn=(req,next)=>{
     if(!req.url.startsWith(session.baseUrl+'/Report/'))return throwError(()=>new Error('Only local fixture requests are allowed'));
     const signed=req.url.startsWith(session.baseUrl+'/Report/IndependentExportJobs')||

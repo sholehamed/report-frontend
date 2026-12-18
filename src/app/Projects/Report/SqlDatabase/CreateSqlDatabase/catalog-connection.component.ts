@@ -5,7 +5,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { Subscription } from 'rxjs';
 import { CatalogConnectionService, CatalogConnectionSettings, CatalogConnectionInput } from './catalog-connection.service';
-import { environment } from '../../../../../environments/environment';
+import {reportUiFeatures} from '../../../../../environments/report-ui-features';
 
 @Component({
     selector:'app-catalog-connection',standalone:true,
@@ -67,7 +67,7 @@ export class CatalogConnectionComponent implements OnInit,OnDestroy {
     private subs=new Subscription();
     constructor(private api:CatalogConnectionService){}
     ngOnInit(){
-        if(!environment.catalogConnectionsEnabled)return;
+        if(!reportUiFeatures.catalogConnectionsEnabled)return;
         this.subs.add(this.api.access().subscribe({next:a=>{
             if(!a.enabled||!a.canManage)return;
             this.allowed=true;this.developmentTrustAllowed=a.developmentTrustAllowed;this.loading=true;
