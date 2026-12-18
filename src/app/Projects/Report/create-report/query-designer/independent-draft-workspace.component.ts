@@ -7,6 +7,7 @@ import {Observable,Subscription} from 'rxjs';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
 import {CustomQueryAuthorService,CustomQueryDraftItem} from './custom-query-author.service';
 import {CompositionAuthorService} from './composition-author.service';
+import {SemanticSourceService,SemanticItem,SemanticSourceDescriptor} from './semantic-source.service';
 import {IndependentReportService,IndependentDatasetManifest,IndependentDatasetReference,IndependentDraft,IndependentSourceKind,IndependentQueryStart,IndependentCompositionStart,IndependentReportStart} from './independent-report.service';
 import {ParameterDesignerComponent} from './parameter-designer.component';
 import {IndependentSaved,IndependentSavedDefinition,IndependentDraftTarget} from './independent-report.service';
@@ -15,6 +16,7 @@ import {queryParameterTypes} from './custom-query-draft';
 import {cascadeOrder} from './parameter-cascade';
 
 type Item={guid:string;name:string};
+type PickerKind=IndependentSourceKind|'table';
 type Page<T>={page:number;hasMore:boolean;items:T[]};
 const guid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
 const label=(v:unknown):v is string=>typeof v==='string'&&v.trim().length>0&&v.trim().length<=256&&!/[\x00-\x1f\x7f-\x9f]/.test(v);
@@ -57,21 +59,23 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  savedPage=1;savedMore=false;savedListReady=false;
  savedDefinition:IndependentSavedDefinition|null=null;
  previewOpen=false;
- kind:IndependentSourceKind='query';
+ kind:PickerKind='query';
+ tables:SemanticItem[]=[];tableGuid='';tableDetail:SemanticSourceDescriptor|null=null;tableFields:string[]=[];tableSearch='';tableCreating=false;
  queries:CustomQueryDraftItem[]=[];history:CustomQueryDraftItem[]=[];designs:Item[]=[];
  queryPage=1;queryMore=false;historyPage=1;historyMore=false;designPage=1;designMore=false;
  queryGuid='';revisionGuid='';designGuid='';name='';
  busy=false;error='';notice='';confirmClose=false;
  private pending?:Subscription;
  private cleanup?:Subscription;
- constructor(private queryApi:CustomQueryAuthorService,private compositionApi:CompositionAuthorService,private api:IndependentReportService){}
+ constructor(private queryApi:CustomQueryAuthorService,private compositionApi:CompositionAuthorService,private api:IndependentReportService,private sourceApi:SemanticSourceService){}
  get available(){return this.enabled&&(this.queryEnabled||this.compositionEnabled);}
  get locked(){return !this.available||this.busy||!!this.draft||this.confirmClose||this.parameterOpen||this.previewOpen||this.saveAttempted;}
- get kindOptions(){return [...(this.queryEnabled?[{value:'query',label:'گزارش کوئری'}]:[]),...(this.compositionEnabled?[{value:'composition',label:'گزارش ترکیبی'}]:[])];}
+ get kindOptions(){return [...(this.queryEnabled?[{value:'table',label:'جدول / نما'},{value:'query',label:'گزارش کوئری'}]:[]),...(this.compositionEnabled?[{value:'composition',label:'گزارش ترکیبی'}]:[])];}
  get queryOptions(){return this.queries.map(q=>({value:q.queryGuid,label:q.title+' · نسخه '+q.version}));}
  get historyOptions(){return this.history.map(q=>({value:q.revisionGuid,label:'نسخه '+q.version+' · '+q.title}));}
  get designOptions(){return this.designs.map(d=>({value:d.guid,label:d.name}));}
  private allows(kind:IndependentSourceKind){return this.available&&(kind==='query'?this.queryEnabled:this.compositionEnabled);}
+ private pickerAllowed(kind:PickerKind){return this.allows(kind==='table'?'query':kind);}
  ngOnChanges(changes:SimpleChanges){
   if(['catalogGuid','enabled','queryEnabled','compositionEnabled'].some(k=>changes[k]&&!changes[k].firstChange)){
    this.cancel();this.clearSavedInventory();this.savedReport=null;
@@ -79,7 +83,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   if(changes['catalogGuid']&&!changes['catalogGuid'].firstChange){
    this.datasets=[];this.draft=null;this.parameterOpen=false;this.saveAttempted=false;this.confirmClose=false;this.quickStart=null;this.clearPicker();
   }
-  if(!this.allows(this.kind)){this.cancel();this.clearPicker();this.kind=this.queryEnabled?'query':'composition';}
+  if(!this.pickerAllowed(this.kind)){this.cancel();this.clearPicker();this.kind=this.queryEnabled?'query':'composition';}
   if(!this.available||this.datasets.some(d=>!this.allows(d.sourceKind))){
    this.cancel();this.datasets=[];this.draft=null;this.parameterOpen=false;this.savedReport=null;this.clearPicker();this.confirmClose=false;this.quickStart=null;
   }
@@ -107,12 +111,79 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   this.busy=true;this.error='';this.notice='';
   this.pending=request.subscribe({next:data=>{this.busy=false;accept(data);},error:()=>{this.busy=false;this.error=message;}});
  }
- cancel(){this.pending?.unsubscribe();this.pending=undefined;this.busy=false;}
- private clearPicker(){this.queries=[];this.history=[];this.designs=[];this.queryGuid='';this.revisionGuid='';this.designGuid='';this.name='';this.queryPage=1;this.queryMore=false;this.historyPage=1;this.historyMore=false;this.designPage=1;this.designMore=false;}
+ cancel(){this.pending?.unsubscribe();this.pending=undefined;this.busy=false;this.tableCreating=false;}
+ private clearPicker(){this.tables=[];this.tableGuid='';this.tableDetail=null;this.tableFields=[];this.tableSearch='';this.queries=[];this.history=[];this.designs=[];this.queryGuid='';this.revisionGuid='';this.designGuid='';this.name='';this.queryPage=1;this.queryMore=false;this.historyPage=1;this.historyMore=false;this.designPage=1;this.designMore=false;}
  private clearDesigns(){this.designs=[];this.designGuid='';this.name='';this.designPage=1;this.designMore=false;}
  changeKind(value:unknown){
-  if(this.locked||(value!=='query'&&value!=='composition')||!this.allows(value))return;
+  if(this.locked||(value!=='query'&&value!=='composition'&&value!=='table')||!this.pickerAllowed(value))return;
   this.kind=value;this.clearPicker();
+  if(value==='table')this.loadTables();
+ }
+ loadTables(){
+  if(this.locked||this.kind!=='table'||!this.queryEnabled||!guid(this.catalogGuid))return;
+  this.clearPicker();
+  this.run(this.sourceApi.sources(this.catalogGuid),items=>{
+   if(!Array.isArray(items)||items.some(x=>!guid(x?.guid)||!label(x?.name))||
+    new Set(items.map(x=>x.guid)).size!==items.length){this.error='فهرست منابع معتبر نیست.';return;}
+   this.tables=items;
+  },'دریافت منابع اطلاعاتی ناموفق بود.');
+ }
+ chooseTable(value:unknown){
+  if(this.locked||this.kind!=='table'||!this.queryEnabled)return;
+  const item=this.tables.find(x=>x.guid===value);
+  this.tableGuid=item?.guid??'';this.tableDetail=null;this.tableFields=[];this.tableSearch='';this.name='';this.error='';
+  if(!item)return;
+  this.run(this.sourceApi.descriptor(item.guid),d=>{
+   if(!d||d.contractVersion!==1||d.guid!==item.guid||!label(d.name)||
+    (d.kind!=='table'&&d.kind!=='view')||!Array.isArray(d.fields)||
+    d.fields.some(f=>!guid(f?.guid)||!label(f?.name)||typeof f.fieldType!=='string'||typeof f.available!=='boolean'||
+    !(f.nullable===null||typeof f.nullable==='boolean'))||new Set(d.fields.map(f=>f.guid)).size!==d.fields.length){
+    this.error='جدول یا نمای قابل استفاده یافت نشد؛ منبع دیگری را انتخاب کنید.';return;
+   }
+   this.tableDetail=d;this.name=d.name.trim();
+  },'دریافت فیلدهای منبع ناموفق بود.');
+ }
+ get tableCandidates(){
+  return (this.tableDetail?.fields??[]).filter(f=>f.available&&['number','text','date','boolean','identifier','guid'].includes(f.fieldType));
+ }
+ get visibleTableFields(){
+  const term=this.tableSearch.trim().toLocaleLowerCase();
+  return this.tableCandidates.filter(f=>!term||f.name.toLocaleLowerCase().includes(term));
+ }
+ toggleTableField(id:string,checked:boolean){
+  if(this.locked||this.kind!=='table'||!this.tableCandidates.some(f=>f.guid===id))return;
+  if(!checked)this.tableFields=this.tableFields.filter(f=>f!==id);
+  else if(this.tableFields.length<64&&!this.tableFields.includes(id))this.tableFields=[...this.tableFields,id];
+ }
+ selectAllTableFields(){
+  if(!this.locked&&this.kind==='table'&&this.tableCandidates.length<=64)this.tableFields=this.tableCandidates.map(f=>f.guid);
+ }
+ private addTable(){
+  const catalog=this.catalogGuid,selected=this.tableGuid,name=this.name.trim(),fields=[...this.tableFields];
+  // The existing server endpoint generates and verifies the immutable query design;
+  // no authored SQL or caller-supplied physical names cross this boundary.
+  this.tableCreating=true;this.busy=true;this.error='';this.notice='';
+  this.pending=this.queryApi.createTableDesign(name,catalog,selected,fields).subscribe({
+   next:d=>{
+    this.busy=false;this.tableCreating=false;
+    if(!this.available||!this.queryEnabled||this.catalogGuid!==catalog||this.kind!=='table'||this.tableGuid!==selected)return;
+    if(!d||!guid(d.guid)||!guid(d.queryGuid)||!guid(d.revisionGuid)||d.name!==name||
+     d.sourceKind!=='query'||d.runtimeAvailable!==false||!Array.isArray(d.columns)||d.columns.length!==fields.length||
+     d.columns.some((c,i)=>!c||c.ordinal!==i+1)||!Array.isArray(d.selectedOrdinals)||
+     d.selectedOrdinals.length!==fields.length||d.selectedOrdinals.some((n,i)=>n!==i+1)){
+     this.error='پاسخ ساخت طرح معتبر نیست؛ ممکن است طرح ذخیره شده باشد. پیش از تلاش مجدد فهرست طرح‌ها را بررسی کنید.';return;
+    }
+    this.quickStart=null;
+    this.datasets=[...this.datasets,{datasetGuid:occurrenceId(),sourceKind:'query',designGuid:d.guid,label:name}];
+    this.tableGuid='';this.tableDetail=null;this.tableFields=[];this.tableSearch='';this.name='';
+    this.notice='منبع به مجموعه‌های داده اضافه شد.';
+   },
+   error:err=>{
+    this.busy=false;this.tableCreating=false;
+    this.error=err?.status===400?'ساخت طرح منبع ناموفق بود؛ اتصال، دسترسی و فیلدها را بررسی کنید.':
+     'نتیجه ساخت طرح نامشخص است؛ ممکن است طرح ذخیره شده باشد. پیش از تلاش مجدد فهرست طرح‌ها را بررسی کنید.';
+   }
+  });
  }
  private validPage<T>(p:Page<T>,page:number){return p?.page===page&&typeof p.hasMore==='boolean'&&Array.isArray(p.items)&&p.items.length<=50;}
  private validQueries(items:CustomQueryDraftItem[],history=false){return items.every(q=>guid(q?.queryGuid)&&guid(q?.revisionGuid)&&label(q?.title)&&Number.isInteger(q.version)&&q.version>0)&&new Set(items.map(q=>history?q.revisionGuid:q.queryGuid)).size===items.length;}
@@ -144,7 +215,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   this.revisionGuid=this.history.find(x=>x.revisionGuid===id)?.revisionGuid??'';this.clearDesigns();
  }
  loadDesigns(page=1){
-  if(this.locked||page<1||!this.allows(this.kind)||this.kind==='query'&&(!this.queryGuid||!this.revisionGuid))return;
+  if(this.locked||this.kind==='table'||page<1||!this.allows(this.kind)||this.kind==='query'&&(!this.queryGuid||!this.revisionGuid))return;
   const request=this.kind==='query'?this.queryApi.listDesigns(this.queryGuid,this.revisionGuid,page):this.compositionApi.list(page);
   this.clearDesigns();
   this.run<Page<Item>>(request,p=>{
@@ -153,13 +224,20 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   },'دریافت طرح‌ها ناموفق بود.');
  }
  chooseDesign(id:unknown){
-  if(this.locked)return;
+  if(this.locked||this.kind==='table')return;
   const d=this.designs.find(x=>x.guid===id);this.designGuid=d?.guid??'';this.name=d?.name??'';
  }
  private uniqueName(value:string,except?:string){return !this.datasets.some(d=>d.datasetGuid!==except&&d.label.trim().toUpperCase()===value.trim().toUpperCase());}
- get canAdd(){return !this.locked&&this.datasets.length<8&&this.designs.some(d=>d.guid===this.designGuid)&&label(this.name)&&this.uniqueName(this.name);}
+ get canAdd(){
+  if(this.locked||this.datasets.length>=8||!label(this.name)||!this.uniqueName(this.name))return false;
+  if(this.kind==='table')return this.queryEnabled&&guid(this.catalogGuid)&&guid(this.tableGuid)&&this.tableDetail?.guid===this.tableGuid&&
+   this.tableFields.length>0&&this.tableFields.length<=64&&new Set(this.tableFields).size===this.tableFields.length&&
+   this.tableFields.every(id=>this.tableCandidates.some(f=>f.guid===id));
+  return this.designs.some(d=>d.guid===this.designGuid);
+ }
  add(){
   if(!this.canAdd)return;
+  if(this.kind==='table'){this.addTable();return;}
   this.quickStart=null;this.datasets=[...this.datasets,{datasetGuid:occurrenceId(),label:this.name.trim(),sourceKind:this.kind,designGuid:this.designGuid}];
   this.name='';this.designGuid='';
  }
