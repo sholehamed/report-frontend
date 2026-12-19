@@ -5,7 +5,7 @@
   <app-dropdown [ValueMode]="true" [Options]="catalogs | dropdownOptions:'guid':'{name}':[{value:'',label:'انتخاب مجموعه'}]" DataIdName="value" OptionName="label" [Data]="catalogId" (DataValueChange)="catalogId=$event; loadSources()" [ReadOnly]="loading||saving" AriaLabel="مجموعه" InputId="catalog" Placeholder="انتخاب مجموعه"/>
   @if(canAuthorQueries){<p-button styleClass="w-full query-editor-open" label="مدیریت کوئری SQL" icon="pi pi-code" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving" (onClick)="openQueryEditor()"/>}
   @if(canComposeQueries){<p-button styleClass="w-full composition-open" label="طراحی گزارش ترکیبی" icon="pi pi-sitemap" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving||locked" (onClick)="openComposition()"/>}
-  @if(canUseIndependentReports){<p-button styleClass="w-full independent-open" label="طراحی گزارش چند مجموعه داده" icon="pi pi-th-large" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving||locked" (onClick)="openIndependent()"/>}
+  @if(canUseIndependentReports){<p-button styleClass="w-full independent-open" label="افزودن مجموعه‌های داده مستقل" icon="pi pi-th-large" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving||locked" (onClick)="openIndependent()"/>}
   <label for="source-search">جستجوی منبع</label><input pInputText id="source-search" class="w-full" [(ngModel)]="search" placeholder="عنوان منبع"/>
  </div>
  @if(error){<p class="error" role="alert">{{error}}</p>}
@@ -28,9 +28,9 @@
        <div class="detail-heading"><strong>{{detail.name}}</strong><span>{{detailKind}} · {{detail.fields.length}} فیلد</span></div>
        @if(showTableReport){
         <div class="dialog-form table-report-options">
-         <label for="table-analytics-name">عنوان گزارش تحلیلی</label>
+         <label for="table-analytics-name">عنوان مجموعه داده</label>
          <input id="table-analytics-name" pInputText [(ngModel)]="tableReportName" maxlength="256" [disabled]="saving||locked"/>
-         <small>فیلدهای مورد نیاز برای Pivot و ستون‌های محاسباتی را انتخاب کنید. {{tableReportFields.length}} از ۶۴</small>
+         <small>فیلدهای مورد نیاز این مجموعه داده مستقل را انتخاب کنید. {{tableReportFields.length}} از ۶۴</small>
          @if(detail.kind==='view'){<small>نمای سادهٔ تأییدشده با دسترسی معتبر به جدول پایه قابل استفاده است.</small>}
          <p-button label="انتخاب همه فیلدهای قابل استفاده" size="small" severity="secondary" [text]="true" [disabled]="saving||locked||!tableReportCandidates.length||tableReportCandidates.length>64" (onClick)="selectAllTableReportFields()"/>
          <p-button label="پاک کردن انتخاب" size="small" severity="secondary" [text]="true" [disabled]="saving||locked||!tableReportFields.length" (onClick)="tableReportFields=[]"/>
@@ -53,7 +53,7 @@
        }@else{<p class="detail-message">فیلد قابل مشاهده‌ای وجود ندارد.</p>}
        @if(showTableReport){
         @if(tableReportError){<p class="error" role="alert">{{tableReportError}}</p>}
-        <p-button styleClass="w-full table-report-create" label="ساخت گزارش تحلیلی (Pivot)" icon="pi pi-chart-bar" [loading]="saving" [disabled]="!canCreateTableReport" (onClick)="createTableReport()"/>
+        <p-button styleClass="w-full table-report-create" label="استفاده از مجموعه داده منتخب" icon="pi pi-chart-bar" [loading]="saving" [disabled]="!canCreateTableReport" (onClick)="createTableReport()"/>
        }
       }
      </section>
@@ -89,8 +89,14 @@
  </p-dialog>
 }
 
-@if(independentOpen&&canUseIndependentReports){
- <p-dialog header="طراحی گزارش چند مجموعه داده" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(76rem,96vw)'}">
+<ng-template #independentWorkspace>
+ @if(independentOpen&&canUseIndependentReports){
   <app-independent-draft-workspace [guided]="true" (reportSaved)="openSavedAnalyticalReport($event)" [catalogGuid]="independentCatalog" [catalogName]="independentCatalogName" [initialQuery]="independentStart" [initialComposition]="independentCompositionStart" [enabled]="canUseIndependentReports&&!locked" [queryEnabled]="canDesignQueries" [compositionEnabled]="canComposeQueries" [independentLookupsEnabled]="canUseIndependentLookups" [independentTableLayoutsEnabled]="canUseIndependentTableLayouts" [tableOptionsEnabled]="canUseTableOptions" [viewOptionsEnabled]="canUseViewOptions" [cascadesEnabled]="canUseParameterCascades" [queryOptionsEnabled]="canUseQueryOptions" [queryInputBindingsEnabled]="canUseQueryInputBindings" (close)="closeIndependent()"/>
+ }
+</ng-template>
+
+@if(independentOpen&&canUseIndependentReports&&!inlineIndependent){
+ <p-dialog header="منابع و پارامترهای گزارش" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(76rem,96vw)'}">
+  <ng-container *ngTemplateOutlet="independentWorkspace"/>
  </p-dialog>
 }

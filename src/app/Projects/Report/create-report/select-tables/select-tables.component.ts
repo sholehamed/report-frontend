@@ -1,6 +1,7 @@
 import {DropdownOptionsPipe} from '../../../../Shared/Components/dropdown/dropdown-options.pipe';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
-import {Component,Input,Output,EventEmitter,OnInit,OnDestroy,inject} from '@angular/core';
+import {Component,Input,Output,EventEmitter,OnInit,OnDestroy,inject,ViewChild,TemplateRef} from '@angular/core';
+import {NgTemplateOutlet} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
@@ -17,11 +18,14 @@ import {CustomQueryEditorComponent} from '../query-designer/custom-query-editor.
 import {CustomQueryAuthorService} from '../query-designer/custom-query-author.service';
 import {SemanticSourceService,SemanticItem,SemanticPath,SemanticSourceDescriptor,SemanticSourceField} from '../query-designer/semantic-source.service';
 
-@Component({selector:'app-select-tables',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,DialogModule,InputTextModule,CustomQueryEditorComponent,CompositionDesignerComponent,IndependentDraftWorkspaceComponent],
+@Component({selector:'app-select-tables',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,DialogModule,InputTextModule,CustomQueryEditorComponent,CompositionDesignerComponent,IndependentDraftWorkspaceComponent,NgTemplateOutlet],
 providers:[ReportClient,ReportTableClient],templateUrl:'./select-tables.component.html',styleUrl:'./select-tables.component.scss'})
 export class SelectTablesComponent implements OnInit,OnDestroy {
     @Input() reportGUID:string|null=null;
     @Input() locked=false;
+    @Input() inlineIndependent=false;
+    @ViewChild('independentWorkspace',{static:true}) independentWorkspace!:TemplateRef<unknown>;
+    @Output() independentOpenChange=new EventEmitter<boolean>();
     @Output() manualSource=new EventEmitter<SemanticItem>();
     @Output() sourcesChanged=new EventEmitter<void>();
     @Output() busyChange=new EventEmitter<boolean>();
@@ -99,7 +103,7 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
         this.independentStart=null;this.independentCompositionStart=null;
         this.independentCatalog=this.catalogId;
         this.independentCatalogName=this.catalogs.find(c=>c.guid===this.catalogId)?.name??'';
-        this.independentOpen=true;
+        this.independentOpen=true;this.independentOpenChange.emit(true);
     }
     startQueryReport(start:IndependentQueryStart){
         if(!this.queryEditorOpen||!this.canUseIndependentReports||!this.canDesignQueries||this.locked||this.loading||this.saving||
@@ -120,9 +124,9 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     openSavedAnalyticalReport(saved:IndependentSaved){
         if(!this.independentOpen||!this.canUseIndependentReports||!saved?.guid||!this.router)return;
         this.closeIndependent();
-        void this.router.navigate(['/Report/Reports'],{queryParams:{kind:'analytics',report:saved.guid}});
+        void this.router.navigate(['/Report/CreateReport',saved.guid],{queryParams:{kind:'independent'}});
     }
-    closeIndependent(){this.independentOpen=false;this.independentStart=null;this.independentCompositionStart=null;this.independentCatalog='';this.independentCatalogName='';}
+    closeIndependent(){const wasOpen=this.independentOpen;this.independentOpen=false;if(wasOpen)this.independentOpenChange.emit(false);this.independentStart=null;this.independentCompositionStart=null;this.independentCatalog='';this.independentCatalogName='';}
     openComposition(){
         if(!this.canComposeQueries||!this.catalogId||this.loading||this.saving||this.locked)return;
         this.compositionCatalog=this.catalogId;
@@ -203,7 +207,7 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
             if(!this.canUseIndependentReports||!this.canDesignQueries||this.locked)return;
             this.openIndependent();
             if(this.independentOpen)this.independentStart={catalogGuid:catalog,designGuid:design.guid,name,revisionGuid:design.revisionGuid,sampleValues:{}};
-        }catch{if(current())this.tableReportError='ساخت گزارش تحلیلی ناموفق بود؛ اتصال، دسترسی و فیلدهای منبع را بررسی کنید.';}
+        }catch{if(current())this.tableReportError='ساخت گزارش ناموفق بود؛ اتصال، دسترسی و فیلدهای منبع را بررسی کنید.';}
         finally{this.saving=false;}
     }
     get visibleDetailFields():SemanticSourceField[]{

@@ -53,6 +53,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  @Input() queryInputBindingsEnabled=false;
  @Output() close=new EventEmitter<void>();
  @Output() reportSaved=new EventEmitter<IndependentSaved>();
+ @Output() definitionOpened=new EventEmitter<IndependentSavedDefinition>();
  datasets:IndependentDatasetReference[]=[];
  draft:IndependentDraft|null=null;
  parameterOpen=false;
@@ -326,7 +327,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   this.savedDefinition=null;this.previewOpen=false;
   this.run(this.api.definition(id),d=>{
    if(!d||!guid(d.catalogGuid)||!this.validSavedDefinition(d,{guid:id,name:d.name},d.catalogGuid)){this.error='تعریف گزارش معتبر نیست یا به منابع آن دسترسی ندارید.';return;}
-   this.savedDefinition=d;this.previewOpen=true;
+   this.savedDefinition=d;this.previewOpen=true;this.definitionOpened.emit(d);
   },'باز کردن گزارش ناموفق بود؛ ممکن است دسترسی یا منابع آن تغییر کرده باشند.');
  }
  openSaved(id:string){

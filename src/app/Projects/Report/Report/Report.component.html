@@ -1,36 +1,19 @@
-@let route = r.queryParamMap | async;
-@if(!route?.get('report')&&route?.get('create')!=='1'){
-<nav class="report-library-tabs" dir="rtl" aria-label="فهرست گزارش‌ها" style="display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem">
- <p-button label="گزارش‌های عادی" icon="pi pi-list" [outlined]="route?.get('kind')==='analytics'" [routerLink]="['/Report/Reports']"/>
- <p-button label="گزارش‌های تحلیلی" icon="pi pi-chart-bar" [outlined]="route?.get('kind')!=='analytics'" [routerLink]="['/Report/Reports']" [queryParams]="{kind:'analytics'}"/>
-</nav>
-}
-@if(route?.get('kind')!=='analytics'){
 <section>
-
-<app-base
-    [Name]="'مدیریت لیست گزارش ها'"
-    [DataUrl]="'Report/Report/BindPaging'"
-    [TableConfig]="TableConfig">
-    <ng-template #Actions>
-        <p-button [routerLink]="['/Report/CreateReport']" label="ثبت جدید" [raised]="true"
-            severity="success" />
-    </ng-template>
-    <ng-template #RowActions let-Item>
-        <td>
-
-           <p-button [routerLink]="['Result/'+Item.guid]" pTooltip="مشاهده خروجی" icon="pi pi-list" [rounded]="true" severity="success" />
-           <p-button [routerLink]="['/Report/CreateReport',Item.guid]" pTooltip="طراحی و تنظیم گزارش" icon="pi pi-file-edit" [rounded]="true" />
-           <p-button [routerLink]="['Change/'+Item.guid]" pTooltip="ویرایش" icon="pi pi-pencil" [rounded]="true" severity="warn" />
-           <p-button (onClick)="Delete(Item)" pTooltip="حذف" icon="pi pi-trash" [rounded]="true" severity="danger" />
-        </td>
-
-    </ng-template>
-</app-base>
-
-
-
+ <app-base [Name]="'مدیریت لیست گزارش ها'" [DataUrl]="'Report/Report/BindPaging'" [Params]="libraryParams" [TableConfig]="TableConfig">
+  <ng-template #Actions>
+   <p-button [routerLink]="['/Report/CreateReport']" label="ثبت جدید" [raised]="true" severity="success"/>
+  </ng-template>
+  <ng-template #RowActions let-Item>
+   <td>
+    @if(Item.reportKind==='independent'){
+     <p-button [routerLink]="['/Report/CreateReport',Item.guid]" [queryParams]="{kind:'independent'}" pTooltip="طراحی و اجرای گزارش" icon="pi pi-file-edit" [rounded]="true"/>
+    }@else{
+     <p-button [routerLink]="['Result/'+Item.guid]" pTooltip="مشاهده خروجی" icon="pi pi-list" [rounded]="true" severity="success"/>
+     <p-button [routerLink]="['/Report/CreateReport',Item.guid]" pTooltip="طراحی و تنظیم گزارش" icon="pi pi-file-edit" [rounded]="true"/>
+     <p-button [routerLink]="['Change/'+Item.guid]" pTooltip="ویرایش" icon="pi pi-pencil" [rounded]="true" severity="warn"/>
+     <p-button (onClick)="Delete(Item)" pTooltip="حذف" icon="pi pi-trash" [rounded]="true" severity="danger"/>
+    }
+   </td>
+  </ng-template>
+ </app-base>
 </section>
-}@else{
- <app-analytical-reports [reportGuid]="route?.get('report')??''" [create]="route?.get('create')==='1'"/>
-}

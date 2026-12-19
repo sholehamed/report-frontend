@@ -1,3 +1,4 @@
+import {Router,provideRouter} from '@angular/router';
 import {By} from '@angular/platform-browser';
 import {IndependentDraftWorkspaceComponent} from '../query-designer/independent-draft-workspace.component';
 import {IndependentDraft,IndependentSavedDefinition} from '../query-designer/independent-report.service';
@@ -78,7 +79,7 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   {guid:'f1',name:'شناسه',fieldType:'number',available:true,nullable:false},
   {guid:'f2',name:'عنوان',fieldType:'text',available:true,nullable:true},
   {guid:'f3',name:'فیلد قدیمی',fieldType:'other',available:false,nullable:null}]};
- beforeEach(()=>TestBed.configureTestingModule({imports:[SelectTablesComponent],providers:[provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
+ beforeEach(()=>TestBed.configureTestingModule({imports:[SelectTablesComponent],providers:[provideRouter([]),provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
  async function setup(canAuthor=false,canCompose=false,access:Record<string,boolean>={}){
   const fixture=TestBed.createComponent(SelectTablesComponent),http=TestBed.inject(HttpTestingController);
   fixture.detectChanges(false);
@@ -119,6 +120,21 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   }
   const {fixture,http,host}=await setup(true,true,{canPreview:true,canDesign:true});
   expect(host.querySelector('.independent-open')).toBeNull();
+  fixture.destroy();http.verify();
+ });
+ it('hands independent drafts to the existing CreateReport workspace and opens saved reports there',async()=>{
+  const {fixture,http,host}=await setup(true,true,{canPreview:true,canDesign:true,canUseIndependentReports:true});
+  const c=fixture.componentInstance;
+  fixture.componentRef.setInput('inlineIndependent',true);
+  const changes:boolean[]=[];c.independentOpenChange.subscribe(value=>changes.push(value));
+  const navigate=spyOn(TestBed.inject(Router),'navigate').and.resolveTo(true);
+  c.openIndependent();fixture.detectChanges(false);
+  expect(c.independentWorkspace).toBeTruthy();expect(c.independentOpen).toBeTrue();expect(changes).toEqual([true]);
+  expect(host.querySelector('app-independent-draft-workspace')).toBeNull();
+  const guid='00000000-0000-0000-0000-000000000001';
+  c.openSavedAnalyticalReport({guid,name:'گزارش',schemas:[],metadataVerified:true,executionAllowed:false});
+  expect(changes).toEqual([true,false]);expect(c.independentOpen).toBeFalse();
+  expect(navigate).toHaveBeenCalledOnceWith(['/Report/CreateReport',guid],{queryParams:{kind:'independent'}});
   fixture.destroy();http.verify();
  });
  it('hands off the selected composition only from the active catalog and when authorized',async()=>{
