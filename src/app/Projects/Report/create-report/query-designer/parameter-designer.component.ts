@@ -837,6 +837,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
 
  get canPreviewLayout(){return this.independentTableLayoutsEnabled&&!!this.independentDefinition&&this.canPreview;}
  renderedTable(datasetGuid:string){return this.renderedLayout?.tables.find(t=>t.header.layout.datasetGuid===datasetGuid);}
+ renderedRowExpressions(datasetGuid:string){return this.renderedLayout?.expressions?.find(e=>e.datasetGuid===datasetGuid&&e.scope==='row');}
  onExpressionRevision(revision:string|null){
   // Keep the editor mounted, but never offer an outdated layout or export.
   if(!revision||revision!==this.renderedLayout?.revisionGuid)this.renderedLayout=null;

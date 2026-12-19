@@ -1,13 +1,15 @@
 import {ChangeDetectionStrategy,Component,Input} from '@angular/core';
 import {expressionFormatTone,expressionRowTone,type ExpressionValue} from './independent-expression';
+import type {IndependentDatasetPreview} from './independent-report.service';
 import type {IndependentRenderedExpression} from './independent-layout-preview';
 
 @Component({
  selector:'app-independent-rendered-expression',standalone:true,changeDetection:ChangeDetectionStrategy.OnPush,
  template:`
   @let perRow = result.scope==='row';
+  @let source = combinedDataset;
   <section class="layout-formulas" dir="rtl" [attr.data-scope]="result.scope">
-   <h4>{{perRow?'فرمول‌های ردیفی':'فرمول‌های مجموعه داده'}}</h4>
+   <h4>{{source?'داده‌ها و ستون‌های محاسباتی':perRow?'فرمول‌های ردیفی':'فرمول‌های مجموعه داده'}}</h4>
    <p class="formula-coverage">
     @if(result.complete){محاسبه با همهٔ {{result.rowsRead}} ردیف}
     @else{محاسبه با نمونهٔ {{result.rowsRead}} ردیفی}
@@ -19,13 +21,17 @@ import type {IndependentRenderedExpression} from './independent-layout-preview';
     <div tabindex="0" role="region" [attr.aria-label]="perRow?'نتیجهٔ فرمول‌های ردیفی':'نتیجهٔ فرمول‌های مجموعه داده'">
      <table>
       <thead><tr>
-       @if(perRow){<th scope="col">ردیف</th>}
+       @if(source){@for(col of source.columns;track col.ordinal){<th scope="col"><bdi>{{col.label}}</bdi></th>}}@else if(perRow){<th scope="col">ردیف</th>}
        @for(col of result.columns;track col.cellGuid){<th scope="col"><bdi>{{col.label}}</bdi></th>}
       </tr></thead>
       <tbody>
        @for(row of (perRow ? result.rows : [result.values]);track $index){
         <tr [attr.data-tone]="rowTone(row)">
-         @if(perRow){<th scope="row">{{$index+1}}</th>}
+         @if(source){
+          @for(value of source.rows[$index];track $index){
+           <td>@if(value===null){<span>NULL</span>}@else if(value===''){<span>متن خالی</span>}@else{<bdi>{{value}}</bdi>}</td>
+          }
+         }@else if(perRow){<th scope="row">{{$index+1}}</th>}
          @for(cell of row;track cell.cellGuid){
           <td [attr.data-tone]="cellTone(row,cell.cellGuid)">@if(cell.value===null){<span>NULL</span>}@else if(cell.value===''){<span>متن خالی</span>}@else{<bdi>{{cell.value}}</bdi>}</td>
          }
@@ -51,6 +57,10 @@ import type {IndependentRenderedExpression} from './independent-layout-preview';
 })
 export class IndependentRenderedExpressionComponent{
  @Input({required:true}) result!:IndependentRenderedExpression;
+ // Only combine row results with their verified dataset from the same layout response.
+ @Input() dataset:IndependentDatasetPreview|null=null;
+ get combinedDataset(){return this.result.scope==='row'&&this.dataset?.datasetGuid===this.result.datasetGuid&&
+  this.dataset.rows.length===this.result.rows.length?this.dataset:null;}
  rowTone(row:ExpressionValue[]){return expressionRowTone(row,this.result.columns);}
  cellTone(row:ExpressionValue[],id:string){return expressionFormatTone(row,this.result.columns.find(c=>c.cellGuid===id));}
 }

@@ -283,7 +283,7 @@
       <p class="notice" role="status">@if(layoutResult.revisionGuid){پیش‌نمایش نسخه ذخیره‌شده طرح}@else{هنوز طرحی ذخیره نشده است. خروجی عادی نمایش داده می‌شود.}</p>
      }
      @if(independentPivotPreviewEnabled&&independentDefinition){<app-independent-pivot [preview]="sample" [inputs]="pivotInputs" [disabled]="busy||confirmDiscard" [persistenceEnabled]="independentTableLayoutsEnabled" [exportEnabled]="independentPivotExportEnabled"/>}
-     @if(independentExpressionEditorEnabled&&independentTableLayoutsEnabled&&independentDefinition){<app-independent-expression-editor (layoutRevision)="onExpressionRevision($event)" [preview]="sample" [inputs]="pivotInputs" [disabled]="busy||confirmDiscard"/>}
+     @if(independentExpressionEditorEnabled&&independentTableLayoutsEnabled&&independentDefinition){<app-independent-expression-editor [guided]="guided" (layoutRevision)="onExpressionRevision($event)" [preview]="sample" [inputs]="pivotInputs" [disabled]="busy||confirmDiscard"/>}
      @if(renderedLayout && renderedLayout.visualLayout ? renderedLayout : null;as visualResult){
       <app-independent-rendered-visual [result]="visualResult"/>
      }@else{
@@ -293,20 +293,24 @@
         <h3>{{dataset.label}}</h3>
         <p role="status">{{dataset.rows.length}} ردیف نمونه @if(dataset.hasMore){ · ردیف‌های بیشتری وجود دارد؛ سقف پیش‌نمایش ۱۰۰ ردیف است.}</p>
         @if(!dataset.rows.length){<p class="muted">داده‌ای برای این مجموعه یافت نشد.</p>}
+        @let rowFormula = guided && independentExpressionEditorEnabled && independentTableLayoutsEnabled && !renderedTable(dataset.datasetGuid) ? renderedRowExpressions(dataset.datasetGuid) : undefined;
         @if(renderedTable(dataset.datasetGuid);as table){
          <app-independent-rendered-table [dataset]="dataset" [table]="table"/>
         }@else{
+        @if(rowFormula){<app-independent-rendered-expression [result]="rowFormula" [dataset]="dataset"/>}
+        @else{
         <div class="result-scroll" tabindex="0" [attr.aria-label]="'پیش‌نمایش '+dataset.label"><table class="profile-result">
          <thead><tr>@for(col of dataset.columns;track col.ordinal){<th scope="col">{{col.label}}</th>}</tr></thead>
          <tbody>@for(row of dataset.rows;track $index){<tr>@for(cell of row;track $index){<td>@if(cell===null){<span class="muted">NULL</span>}@else if(cell===''){<span class="muted">متن خالی</span>}@else{<bdi>{{cell}}</bdi>}</td>}</tr>}</tbody>
         </table></div>
+        }
         }
         @for(pivot of renderedLayout?.pivots??[];track pivot.definition.datasetGuid){
          @if(pivot.definition.datasetGuid===dataset.datasetGuid){<app-independent-rendered-pivot [pivot]="pivot" [label]="dataset.label"/>}
         }
         @if(independentExpressionEditorEnabled && independentTableLayoutsEnabled){
          @for(formula of renderedLayout?.expressions ?? [];track formula.datasetGuid+formula.scope){
-          @if(formula.datasetGuid===dataset.datasetGuid){<app-independent-rendered-expression [result]="formula"/>}
+          @if(formula.datasetGuid===dataset.datasetGuid&&formula!==rowFormula){<app-independent-rendered-expression [result]="formula"/>}
          }
         }
         @if(!independentTableLayoutsEnabled){<app-report-table-designer [dataset]="dataset"/>}

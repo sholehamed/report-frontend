@@ -1,14 +1,14 @@
-<p-panel header="فرمول‌های گزارش">
+<p-panel header="ستون‌ها و محاسبات">
  <section class="editor" dir="rtl">
-  <button pButton type="button" class="expression-toggle" [disabled]="disabled||busy||!datasets.length" (click)="toggle()">{{open?'بستن ویرایشگر و کنار گذاشتن پیش‌نویس':'طراحی فرمول'}}</button>
+  <button pButton type="button" class="expression-toggle" [disabled]="disabled||busy||!datasets.length" (click)="toggle()">{{open?'بستن ویرایشگر و کنار گذاشتن پیش‌نویس':'طراحی ستون‌های محاسباتی'}}</button>
   @if(open){
-   <p class="muted">فرمول‌ها با عنوان فیلدهای مجاز، پارامترها و توابع تعریف می‌شوند. محاسبه و اعتبارسنجی در سرور انجام می‌شود. برای ذخیره، ابتدا نسخه طرح را از سرور دریافت کنید.</p>
+   <p class="muted">محاسبات ساده را با انتخاب دو فیلد تعریف کنید. برای ترکیب‌های پیچیده، از ویرایشگر پیشرفته استفاده کنید.</p>
    <section class="definition" aria-label="مدیریت نسخه فرمول">
     <div class="actions">
      <button pButton type="button" class="expression-reload" severity="secondary" [outlined]="true" [disabled]="!canReload" (click)="reloadSaved()">{{baseline||uncertain?'بازخوانی و کنار گذاشتن تغییرات محلی':'دریافت طرح ذخیره‌شده'}}</button>
      @if(baseline){
       <button pButton type="button" class="expression-save" [disabled]="!canSave" (click)="save()">ذخیره فرمول‌های دامنه جاری</button>
-      <button type="button" [disabled]="locked||!dirty" (click)="discardDraft()">بازگردانی تغییرات</button>
+      <button type="button" [disabled]="!!quick||locked||!dirty" (click)="discardDraft()">بازگردانی تغییرات</button>
       <button type="button" class="expression-delete" [disabled]="!canDelete" (click)="confirmDelete=true">حذف فرمول‌های ذخیره‌شده</button>
      }
     </div>
@@ -26,11 +26,28 @@
     @if(dataset&&!catalog){<button pButton type="button" [disabled]="locked" (click)="loadCatalog()">دریافت کاتالوگ</button>}
    </div>
    @if(catalog){
+    @if(quick;as q){
+     <section class="definition common-formula" aria-label="محاسبه پیشرفته">
+      <label>عنوان ستون<input pInputText [(ngModel)]="q.label" [readonly]="locked" maxlength="256"/></label>
+      <app-report-formula-operands [fields]="quickFields" [supportedKinds]="quickKinds" [allowTransformations]="false" [editable]="!locked" [(primary)]="q.draft.primary" [(formula)]="q.draft.formula"/>
+      <div class="actions">
+       <button pButton type="button" class="common-formula-apply" [disabled]="!canApplyQuick" (click)="applyQuick()">اعمال محاسبه</button>
+       <button pButton type="button" severity="secondary" [disabled]="busy" (click)="cancelQuick()">لغو</button>
+      </div>
+     </section>
+    }
     @for(d of definitions;track d.cellGuid){
-     <section class="definition">
+     <section class="definition" [hidden]="!!quick">
       <label>عنوان فرمول<input pInputText [ngModel]="d.label" (ngModelChange)="setLabel(d,$event)" [readonly]="locked" maxlength="256"/></label>
+      @if(guided&&!advancedCells.has(d.cellGuid)&&quickDraft(d);as common){
+       <p>{{quickSummary(common)}}</p>
+       <button pButton type="button" severity="secondary" class="common-formula-edit" [disabled]="locked||!!quick" (click)="openQuick(d)">ویرایش محاسبه</button>
+       <button type="button" [disabled]="locked||!!quick" (click)="showAdvanced(d)">ویرایش پیشرفته</button>
+      }@else{
       <app-dropdown [ValueMode]="true" [Options]="valueTypes" DataIdName="value" OptionName="label" [Data]="d.valueType" (DataValueChange)="setType(d,$event)" [ReadOnly]="locked" AriaLabel="نوع نتیجه فرمول"/>
       <ng-container *ngTemplateOutlet="expressionNode;context:{$implicit:d.expression,definition:d,type:d.valueType,depth:1}"/>
+      @if(guided&&quickDraft(d)){<button type="button" [disabled]="locked||!!quick" (click)="showSimple(d)">نمایش ساده</button>}
+      }
       @if(formatConditions.length>1){
        <label>قالب‌بندی شرطی (وقتی نتیجهٔ شرط درست است)
         <app-dropdown [ValueMode]="true" [Options]="formatConditions" DataIdName="value" OptionName="label" [Data]="d.conditionalFormat?.conditionCellGuid??'none'" (DataValueChange)="setFormatCondition(d,$event)" [ReadOnly]="locked" AriaLabel="شرط قالب‌بندی"/>
@@ -46,8 +63,9 @@
      </section>
     }
     <div class="actions">
-     <button pButton type="button" class="expression-add" [disabled]="locked||definitions.length>=catalog.maxDefinitions" (click)="addDefinition()">افزودن فرمول</button>
-     <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="locked||!definitions.length" (click)="clear()">پاک کردن پیش‌نویس</button>
+     @if(quickKinds.length){<button pButton type="button" class="common-formula-add" [disabled]="!canAddQuick" (click)="openQuick()">افزودن ستون محاسباتی</button>}
+     <button pButton type="button" class="expression-add" [disabled]="!!quick||locked||definitions.length>=catalog.maxDefinitions" (click)="addDefinition()">افزودن فرمول پیشرفته</button>
+     <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="!!quick||locked||!definitions.length" (click)="clear()">پاک کردن پیش‌نویس</button>
      <button pButton type="button" class="expression-preview" [disabled]="!canPreview" (click)="generate()">اعتبارسنجی و پیش‌نمایش</button>
      <button pButton type="button" class="expression-execute-saved" [disabled]="!canExecuteSaved" (click)="executeSaved()">اجرای نسخه ذخیره‌شده</button>
     </div>

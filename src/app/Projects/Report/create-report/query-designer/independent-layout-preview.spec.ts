@@ -88,6 +88,17 @@ describe('RPT-38k saved expression presentation',()=>{
   row.columns[0].conditionalFormat!.wholeRow=true;
   expect(()=>freezeLayoutPreview(definition,value)).toThrow();
  });
+ it('renders verified row expressions as extra columns alongside the source row, not a second table',()=>{
+  const checked=freezeLayoutPreview(definition,response()),fixture=TestBed.createComponent(IndependentRenderedExpressionComponent);
+  const host=fixture.nativeElement as HTMLElement;
+  fixture.componentRef.setInput('result',checked.expressions![0]);fixture.componentRef.setInput('dataset',checked.preview.datasets[0]);fixture.detectChanges();
+  expect(host.querySelectorAll('table').length).toBe(1);
+  expect(Array.from(host.querySelectorAll('thead th')).map(e=>e.textContent?.trim())).toEqual(['نام','عدد','متن']);
+  expect(Array.from(host.querySelectorAll('tbody td')).map(e=>e.textContent?.trim())).toEqual(['الف','9007199254740993.000001','متن خالی']);
+  fixture.componentRef.setInput('dataset',{...checked.preview.datasets[0],datasetGuid:id(99)});fixture.detectChanges();
+  expect(host.querySelector('thead th')?.textContent).toContain('ردیف');
+  fixture.destroy();
+ });
  it('renders literal text, empty strings, exact numeric strings and null distinctly',()=>{
   const value=response();value.expressions![0].columns[0].label='<em>جمع</em>';
   const [row,summary]=freezeLayoutPreview(definition,value).expressions!;

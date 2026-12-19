@@ -1,5 +1,8 @@
 /// <reference types="jasmine" />
 import {TestBed} from '@angular/core/testing';
+import {By} from '@angular/platform-browser';
+import {FormulaOperandsComponent} from '../output-design/formula-operands.component';
+import {commonFormulaKinds,compileCommonFormula,readCommonFormula} from './independent-formula-adapter';
 import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
 import {firstValueFrom,Observable,of,Subject,throwError} from 'rxjs';
@@ -307,6 +310,62 @@ describe('RPT-38h typed expression editor',()=>{
   c.ngOnDestroy();
  });
 
+ it('uses the ordinary formula form to create, validate, save and reopen a combined text column',()=>{
+  const second={...field,ordinal:2},source:IndependentReportPreview={...preview,datasets:[{...preview.datasets[0],
+   columns:[{...field,label:'نام',sqlTypeName:'nvarchar'},{...second,label:'نام خانوادگی',sqlTypeName:'nvarchar'}],rows:[['علی','احمدی']]}]};
+  const schema:ExpressionCatalog={...catalog,fields:[{field,label:'نام',valueType:'text',aggregates:['count']},
+   {field:second,label:'نام خانوادگی',valueType:'text',aggregates:['count']}]};
+  const revision='11111111-1111-4111-8111-111111111111',next='22222222-2222-4222-8222-222222222222';
+  const api=jasmine.createSpyObj<IndependentReportService>('api',['expressionCatalog','layoutOpen','expressionValidate','expressionSave']);
+  api.expressionCatalog.and.returnValue(of(schema));
+  api.layoutOpen.and.returnValue(of({reportGuid,revisionGuid:revision,document:{contractVersion:1,tables:[]}}));
+  TestBed.configureTestingModule({imports:[IndependentExpressionEditorComponent],
+   providers:[provideHttpClient(),provideNoopAnimations(),{provide:IndependentReportService,useValue:api}]});
+  const fixture=TestBed.createComponent(IndependentExpressionEditorComponent),c=fixture.componentInstance;
+  fixture.componentRef.setInput('preview',source);fixture.componentRef.setInput('inputs',[]);fixture.componentRef.setInput('guided',true);fixture.detectChanges();
+  c.toggle();expect(api.layoutOpen).toHaveBeenCalledWith(reportGuid,[]);expect(c.catalog?.fields.length).toBe(2);
+  c.openQuick();fixture.detectChanges();
+  const form=fixture.debugElement.query(By.directive(FormulaOperandsComponent)).componentInstance as FormulaOperandsComponent;
+  expect(form.supportedKinds).toEqual(['concat']);expect(form.allowTransformations).toBeFalse();
+  c.quick!.label='نام کامل';form.changeOther('2');fixture.detectChanges();
+  expect(c.canApplyQuick).toBeTrue();c.applyQuick();fixture.detectChanges();
+  const program=c.program,[first,last]=program.bindings;
+  expect(program.definitions[0].expression).toEqual({kind:'concat',left:{kind:'concat',
+   left:{kind:'reference',referenceGuid:first.symbolGuid},right:{kind:'literal',literalType:'text',literal:' '}},
+   right:{kind:'reference',referenceGuid:last.symbolGuid}});
+  expect(program.bindings.map(b=>b.field?.ordinal)).toEqual([1,2]);
+  expect(fixture.nativeElement.querySelector('.common-formula-edit')).not.toBeNull();
+  const symbols=program.bindings.map((b,i)=>({symbolGuid:b.symbolGuid,sourceKind:'field' as const,valueType:'text' as const,label:schema.fields[i].label}));
+  api.expressionValidate.and.returnValue(of({reportGuid,program,symbols,requiresComplete:false}));
+  api.expressionSave.and.returnValue(of({reportGuid,revisionGuid:next,document:{contractVersion:1,tables:[],expressions:[program]}}));
+  c.save();expect(api.expressionSave).toHaveBeenCalledWith(reportGuid,revision,[program],[]);
+  expect(c.dirty).toBeFalse();
+  api.layoutOpen.and.returnValue(of({reportGuid,revisionGuid:next,document:{contractVersion:1,tables:[],expressions:[program]}}));
+  c.reloadSaved();c.openQuick(c.definitions[0]);
+  expect(c.quick?.label).toBe('نام کامل');expect(c.quick?.draft).toEqual({primary:'1',formula:{kind:'concat',otherFieldGuid:'2',conditions:[],separator:' '}});
+  c.quick!.draft.formula.separator='';c.applyQuick();
+  expect(c.program.definitions[0].cellGuid).toBe(program.definitions[0].cellGuid);
+  expect(c.program.definitions[0].expression).toEqual({kind:'concat',left:{kind:'reference',referenceGuid:first.symbolGuid},right:{kind:'reference',referenceGuid:last.symbolGuid}});
+  fixture.destroy();
+ });
+ it('uses catalog-authorized numeric fields for common arithmetic and sum ratios without flattening advanced formulas',()=>{
+  const n={...field,ordinal:3,sqlType:56,maxLength:4,precision:10,scale:0};
+  const m={...n,ordinal:4},nFields=[{field:n,label:'مبلغ',valueType:'number' as const,aggregates:['count','sum'] as ('count'|'sum')[]},
+   {field:m,label:'هزینه',valueType:'number' as const,aggregates:['count','sum'] as ('count'|'sum')[]}];
+  const functions:ExpressionCatalog['functions']=[{kind:'divide',operands:['number','number'],resultType:'number'},{kind:'multiply',operands:['number','number'],resultType:'number'}];
+  const arithmetic:ExpressionCatalog={...catalog,fields:nFields,functions};
+  const ids=['11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222'];let i=0;
+  expect(commonFormulaKinds(arithmetic)).toEqual(['multiply','divide']);
+  const dataset:ExpressionCatalog={...arithmetic,scope:'dataset',fields:nFields.map(f=>({...f,valueType:null}))};
+  expect(commonFormulaKinds(dataset)).toEqual(['ratio','percentRatio']);
+  const draft={primary:'3',formula:{kind:'percentRatio' as const,otherFieldGuid:'4',conditions:[]}};
+  const result=compileCommonFormula(dataset,draft,[],()=>ids[i++]);
+  const d={cellGuid:'33333333-3333-4333-8333-333333333333',label:'درصد',valueType:result.valueType,expression:result.expression};
+  expect(result.bindings.map(b=>[b.sourceKind,b.operation,b.field?.ordinal])).toEqual([['aggregate','sum',3],['aggregate','sum',4]]);
+  expect(readCommonFormula(dataset,d,result.bindings)).toEqual(draft);
+  expect(readCommonFormula(dataset,{...d,expression:{kind:'literal',literalType:'number',literal:'3'}},result.bindings)).toBeNull();
+  expect(()=>compileCommonFormula(dataset,{...draft,primary:'99'},[],()=>ids[0])).toThrow();
+ });
  it('compiles the actual recursive template and displays nested operands and server values',()=>{
   const api=jasmine.createSpyObj<IndependentReportService>('api',['expressionCatalog','expressionValidate','expressionPreview']);
   api.expressionCatalog.and.returnValue(of(catalog));
