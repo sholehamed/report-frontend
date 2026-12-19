@@ -1,49 +1,17 @@
-<div class="library" dir="rtl">
- @if(!accessReady){<p role="status">در حال بررسی دسترسی...</p>}
- @else if(!available){<p role="alert">{{error||'دسترسی به گزارش‌های تحلیلی در دسترس نیست.'}}</p>}
- @else if(error&&reportGuid){<p class="error" role="alert">{{error}}</p><button pButton type="button" (click)="back()">بازگشت به گزارش‌ها</button>}
- @else if(reportGuid||create&&catalogGuid){
-  <app-independent-draft-workspace
-   [catalogGuid]="catalogGuid" [catalogName]="catalogName" [directReportGuid]="reportGuid" [guided]="true"
-   [enabled]="available" [queryEnabled]="canDesign" [compositionEnabled]="canCompose"
-   [independentLookupsEnabled]="access?.canUseIndependentLookups===true"
-   [independentTableLayoutsEnabled]="access?.canUseIndependentTableLayouts===true"
-   [tableOptionsEnabled]="access?.canUseTableOptions===true"
-   [viewOptionsEnabled]="access?.canUseViewOptions===true"
-   [cascadesEnabled]="access?.canUseParameterCascades===true"
-   [queryOptionsEnabled]="access?.canUseQueryOptions===true"
-   [queryInputBindingsEnabled]="access?.canUseQueryInputBindings===true"
-   (reportSaved)="saved($event)" (close)="back()"/>
- }@else if(create){
-  <p-panel header="ایجاد گزارش تحلیلی">
-   <div class="catalog-picker">
-    <label>مجموعه اطلاعات</label>
-    <app-dropdown [ValueMode]="true" [Options]="catalogs" DataIdName="guid" OptionName="name" [Data]="catalogGuid" (DataValueChange)="chooseCatalog($event)" [ReadOnly]="busy" AriaLabel="مجموعه اطلاعات گزارش" Placeholder="انتخاب مجموعه اطلاعات"/>
-    @if(busy){<p role="status">در حال دریافت مجموعه‌ها...</p>}
-    @if(error){<p class="error" role="alert">{{error}}</p><button pButton type="button" [disabled]="busy" (click)="loadCatalogs()">تلاش مجدد</button>}
-    @if(!busy&&!error&&!catalogs.length){<p role="status">مجموعه اطلاعاتی در دسترس نیست.</p>}
-    <div class="actions"><button pButton type="button" severity="secondary" (click)="back()">بازگشت</button></div>
-   </div>
-  </p-panel>
- }@else{
-  <p-panel header="گزارش‌های تحلیلی">
-   <div class="heading">
-    <p class="muted">گزارش‌های ساخته‌شده از جدول، نما، کوئری یا منابع ترکیبی</p>
-    <div class="actions">
-     <p-button label="گزارش تحلیلی جدید" icon="pi pi-plus" [routerLink]="['/Report/Reports']" [queryParams]="{kind:'analytics',create:'1'}"/>
-     <button pButton type="button" severity="secondary" [disabled]="busy" (click)="load(page)">بازخوانی</button>
-    </div>
-   </div>
-   @if(busy){<p role="status">در حال دریافت گزارش‌ها...</p>}
-   @else if(error){<p class="error" role="alert">{{error}}</p>}
-   @else{
-    @for(item of items;track item.guid){
-     <div class="report-row"><strong>{{item.name}}</strong>
-      <p-button label="طراحی و اجرا" icon="pi pi-play" [routerLink]="['/Report/Reports']" [queryParams]="{kind:'analytics',report:item.guid}"/>
-     </div>
-    }@empty{<p role="status">گزارش تحلیلی ذخیره‌شده‌ای وجود ندارد.</p>}
-    <div class="pagination"><button pButton type="button" severity="secondary" [disabled]="page<=1" (click)="load(page-1)">قبلی</button><span>صفحه {{page}}</span><button pButton type="button" severity="secondary" [disabled]="!hasMore" (click)="load(page+1)">بعدی</button></div>
-   }
-  </p-panel>
- }
-</div>
+@if(!accessReady){<p role="status">در حال بررسی دسترسی...</p>}
+@else if(!available){
+ <p role="alert">{{error||'دسترسی به گزارش در دسترس نیست.'}}</p>
+ <button pButton type="button" severity="secondary" (click)="back()">بازگشت به گزارش‌ها</button>
+}@else{
+ <app-independent-draft-workspace
+  catalogGuid="" [directReportGuid]="reportGuid" [guided]="true"
+  [enabled]="available" [queryEnabled]="canDesign" [compositionEnabled]="canCompose"
+  [independentLookupsEnabled]="access?.canUseIndependentLookups===true"
+  [independentTableLayoutsEnabled]="access?.canUseIndependentTableLayouts===true"
+  [tableOptionsEnabled]="access?.canUseTableOptions===true"
+  [viewOptionsEnabled]="access?.canUseViewOptions===true"
+  [cascadesEnabled]="access?.canUseParameterCascades===true"
+  [queryOptionsEnabled]="access?.canUseQueryOptions===true"
+  [queryInputBindingsEnabled]="access?.canUseQueryInputBindings===true"
+  (definitionOpened)="opened.emit($event.name)" (close)="back()"/>
+}
