@@ -1,10 +1,18 @@
 @if(parameterOpen&&draft){
- <app-parameter-designer designKind="query" [designGuid]="draft.draftGuid" [designName]="catalogName" [catalogGuid]="catalogGuid" [independentDraft]="draft" [quickStart]="quickStart" [independentLookupsEnabled]="independentLookupsEnabled" [tableOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled" [viewOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&viewOptionsEnabled" [cascadesEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&cascadesEnabled" [queryOptionsEnabled]="independentLookupsEnabled&&queryOptionsEnabled" [queryInputBindingsEnabled]="independentLookupsEnabled&&queryOptionsEnabled&&queryInputBindingsEnabled" (independentSaveStarted)="markSaveStarted()" (independentSaved)="acceptSaved($event)" (close)="closeParameters()"/>
+ <app-parameter-designer designKind="query" [designGuid]="draft.draftGuid" [designName]="catalogName" [catalogGuid]="catalogGuid" [guided]="guided" [independentDraft]="draft" [quickStart]="quickStart" [independentLookupsEnabled]="independentLookupsEnabled" [tableOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled" [viewOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&viewOptionsEnabled" [cascadesEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&cascadesEnabled" [queryOptionsEnabled]="independentLookupsEnabled&&queryOptionsEnabled" [queryInputBindingsEnabled]="independentLookupsEnabled&&queryOptionsEnabled&&queryInputBindingsEnabled" (independentSaveStarted)="markSaveStarted()" (independentSaved)="acceptSaved($event)" (close)="closeParameters()"/>
 }@else if(previewOpen&&savedDefinition){
- <app-parameter-designer designKind="query" [designGuid]="savedDefinition.guid" [designName]="savedDefinition.name" [catalogGuid]="catalogGuid" [independentDefinition]="savedDefinition" [independentTableLayoutsEnabled]="available&&independentTableLayoutsEnabled" [independentLookupsEnabled]="independentLookupsEnabled" [tableOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled" [viewOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&viewOptionsEnabled" [cascadesEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&cascadesEnabled" [queryOptionsEnabled]="independentLookupsEnabled&&queryOptionsEnabled" [queryInputBindingsEnabled]="independentLookupsEnabled&&queryOptionsEnabled&&queryInputBindingsEnabled" (close)="closePreview()"/>
+ <app-parameter-designer designKind="query" [designGuid]="savedDefinition.guid" [designName]="savedDefinition.name" [catalogGuid]="savedDefinition.catalogGuid" [guided]="guided||!!directReportGuid" [independentDefinition]="savedDefinition" [independentTableLayoutsEnabled]="available&&independentTableLayoutsEnabled" [independentLookupsEnabled]="independentLookupsEnabled" [tableOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled" [viewOptionsEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&viewOptionsEnabled" [cascadesEnabled]="independentLookupsEnabled&&tableOptionsEnabled&&cascadesEnabled" [queryOptionsEnabled]="independentLookupsEnabled&&queryOptionsEnabled" [queryInputBindingsEnabled]="independentLookupsEnabled&&queryOptionsEnabled&&queryInputBindingsEnabled" (close)="closePreview()"/>
+}@else if(directReportGuid){
+ <div class="independent-workspace" dir="rtl">
+  <h2>باز کردن گزارش</h2>
+  @if(busy){<p role="status">در حال دریافت گزارش...</p>}
+  @if(error){<p class="error" role="alert">{{error}}</p><button pButton type="button" [disabled]="busy||!available" (click)="openDirectReport()">تلاش مجدد</button>}
+  @if(!available){<p role="alert">دسترسی به گزارش در دسترس نیست.</p>}
+  <button pButton type="button" severity="secondary" [disabled]="busy" (click)="requestClose()">بازگشت به گزارش‌ها</button>
+ </div>
 }@else{
 <div class="independent-workspace" dir="rtl">
- <header class="workspace-header"><div><h2>گزارش چند مجموعه داده</h2><small>{{catalogName}} · هر مجموعه خروجی مستقل دارد.</small></div>
+ <header class="workspace-header"><div><h2>{{guided?'انتخاب منابع گزارش':'گزارش چند مجموعه داده'}}</h2><small>{{catalogName}}</small></div>
  <div class="actions">@if(busy&&!tableCreating){<button pButton type="button" severity="secondary" (click)="cancel()">لغو درخواست</button>}<button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="requestClose()">بستن</button></div></header>
  @if(error){<p class="error" role="alert">{{error}}</p>}
  @if(notice){<p role="status">{{notice}}</p>}
@@ -14,6 +22,7 @@
  @if(savedReport;as saved){<p-panel header="گزارش ذخیره‌شده"><strong>{{saved.name}}</strong><p role="status">{{saved.schemas.length}} مجموعه داده تأیید و ذخیره شد.</p><button pButton type="button" class="open-last-saved" [disabled]="!canBrowseSaved" (click)="openSaved(saved.guid)">مشاهده تعریف گزارش</button></p-panel>}
  @if(!available){<p role="alert">این قابلیت در دسترس نیست.</p>}
  @else{
+ @if(!guided){
  <p-panel header="گزارش‌های چند مجموعه داده ذخیره‌شده">
   <small>فهرست براساس نقش و سازمان جاری است. برای باز کردن گزارش، مجموعه اطلاعات آن باید با مجموعه جاری یکسان باشد.</small>
   <div class="actions"><button pButton type="button" class="load-saved-reports" [disabled]="!canBrowseSaved" (click)="loadSaved()">دریافت / بازخوانی فهرست</button>
@@ -42,6 +51,8 @@
    </section>
   }
  </p-panel>
+ }
+ @if(!draft||!guided){
  <p-panel header="۱. انتخاب منبع داده">
   <div class="picker">
    <label>نوع منبع</label><app-dropdown [ValueMode]="true" [Options]="kindOptions" DataIdName="value" OptionName="label" [Data]="kind" (DataValueChange)="changeKind($event)" [ReadOnly]="locked" AriaLabel="نوع منبع مستقل"/>
@@ -93,8 +104,9 @@
     <div class="actions"><button type="button" [disabled]="locked||i===0" (click)="move(i,-1)" aria-label="انتقال به بالا">بالا</button><button type="button" [disabled]="locked||i===datasets.length-1" (click)="move(i,1)" aria-label="انتقال به پایین">پایین</button><button type="button" [disabled]="locked" (click)="remove(d.datasetGuid)" aria-label="حذف مجموعه">حذف</button></div>
    </div>
   }@empty{<p>هنوز مجموعه‌ای انتخاب نشده است.</p>}
-  @if(!draft){<button pButton type="button" class="capture-draft" [disabled]="!canCapture" (click)="capture()">ثبت منابع و ایجاد پیش‌نویس</button>}
+  @if(!draft){<button pButton type="button" class="capture-draft" [disabled]="!canCapture" (click)="capture()">{{guided?'ادامه: عنوان و پارامترها':'ثبت منابع و ایجاد پیش‌نویس'}}</button>}
  </p-panel>
+ }
  @if(draft){
  <p-panel header="۳. پیش‌نویس منابع">
   <p role="status">{{saveAttempted?'نتیجه ذخیره نامشخص است؛ از ثبت دوباره خودداری کنید.':'منابع ثبت شده‌اند؛ هنوز گزارش ذخیره نشده و داده‌ای اجرا نشده است.'}}</p>

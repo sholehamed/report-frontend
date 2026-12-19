@@ -16,6 +16,7 @@ import {IndependentExportJobComponent} from './independent-export-job.component'
 import {IndependentExportHistoryComponent} from './independent-export-history.component';
 import {IndependentLayoutWorkspaceComponent} from './independent-layout-workspace.component';
 import {IndependentRenderedExpressionComponent} from './independent-rendered-expression.component';
+import {IndependentRenderedPivotComponent} from './independent-rendered-pivot.component';
 import {IndependentRenderedVisualComponent} from './independent-rendered-visual.component';
 import {IndependentRenderedTableComponent} from './independent-rendered-table.component';
 import {IndependentLayoutPreview,freezeLayoutPreview,validIndependentPreview} from './independent-layout-preview';
@@ -38,12 +39,13 @@ function newId(){
  if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID();
  return '00000000-0000-4000-8000-'+(Date.now().toString(16)+(++nextId).toString(16).padStart(4,'0')).slice(-12).padStart(12,'0');
 }
-@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent,IndependentRenderedExpressionComponent,IndependentRenderedVisualComponent,IndependentExportJobComponent,IndependentExportHistoryComponent,IndependentPivotComponent,IndependentExpressionEditorComponent],
+@Component({selector:'app-parameter-designer',standalone:true,imports:[FormsModule,PanelModule,ButtonModule,InputTextModule,DropdownComponent,ProfileScalarInputComponent,ReportTableDesignerComponent,IndependentLayoutWorkspaceComponent,IndependentRenderedTableComponent,IndependentRenderedExpressionComponent,IndependentRenderedVisualComponent,IndependentRenderedPivotComponent,IndependentExportJobComponent,IndependentExportHistoryComponent,IndependentPivotComponent,IndependentExpressionEditorComponent],
  templateUrl:'./parameter-designer.component.html',styleUrl:'./parameter-designer.component.scss'})
 export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input({required:true}) designKind:ProfileDesignKind='query';
  @Input({required:true}) designGuid='';
  @Input() designName='';
+ @Input() guided=false;
  @Input() independentDraft:IndependentDraft|null=null;
  @Input() quickStart:IndependentReportStart|null=null;
  @Input() independentDefinition:IndependentSavedDefinition|null=null;
@@ -158,6 +160,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
     return {...clone(t.target),sourceLabel:dataset.sourceKind==='composition'?t.target.sourceLabel:dataset.label};
    });
    this.targetsReady=true;
+   if(this.guided&&draft.manifest.datasets.length===1)this.name=draft.manifest.datasets[0].label;
    // The server owns the target bindings. Composition sources may share a
    // parameter name/revision, so never guess which sample belongs to which side.
    const start=this.quickStart,source=draft.manifest.datasets[0];
@@ -712,7 +715,9 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
   (p.default?.mode!=='value'||p.default.values.length===1))&&new Set(this.parameters.map(p=>p.key.toLowerCase())).size===this.parameters.length;}
  get validated(){return !!this.verified&&this.verified===this.signature();}
  get canSave(){return this.canValidate&&this.validated&&!!this.name.trim()&&this.name.trim().length<=256;}
- validate(){
+ get canFinishGuided(){return !!this.independentDraft&&this.canValidate&&!!this.name.trim()&&this.name.trim().length<=256;}
+ finishGuided(){if(!this.canFinishGuided)return;if(this.canSave)this.save();else this.validate(true);}
+ validate(saveAfter=false){
   if(!this.canValidate)return;
   this.verified='';const request=this.request(),signature=this.signature();
   if(this.independentDraft){
@@ -721,6 +726,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
      this.error='پاسخ اعتبارسنجی مجموعه‌ها معتبر نیست.';return;
     }
     this.verified=signature;this.notice='تعریف پارامترها و ساختار همه مجموعه‌ها تأیید شد.';
+    if(saveAfter&&this.guided&&this.canSave)this.save();
    },'اعتبارسنجی ناموفق بود؛ نوع داده، مقادیر و اتصال‌ها را بررسی کنید.');
    return;
   }

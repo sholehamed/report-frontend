@@ -1,3 +1,12 @@
+@let route = r.queryParamMap | async;
+@if(!route?.get('report')&&route?.get('create')!=='1'){
+<nav class="report-library-tabs" dir="rtl" aria-label="فهرست گزارش‌ها" style="display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1rem">
+ <p-button label="گزارش‌های عادی" icon="pi pi-list" [outlined]="route?.get('kind')==='analytics'" [routerLink]="['/Report/Reports']"/>
+ <p-button label="گزارش‌های تحلیلی" icon="pi pi-chart-bar" [outlined]="route?.get('kind')!=='analytics'" [routerLink]="['/Report/Reports']" [queryParams]="{kind:'analytics'}"/>
+</nav>
+}
+@if(route?.get('kind')!=='analytics'){
+<section>
 
 <app-base
     [Name]="'مدیریت لیست گزارش ها'"
@@ -20,3 +29,8 @@
 </app-base>
 
 
+
+</section>
+}@else{
+ <app-analytical-reports [reportGuid]="route?.get('report')??''" [create]="route?.get('create')==='1'"/>
+}

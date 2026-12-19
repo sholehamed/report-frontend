@@ -1,5 +1,5 @@
 <div class="parameter-workspace" dir="rtl">
- <header class="workspace-header"><div><h2>{{independentDefinition?'پیش‌نمایش گزارش':'طراحی پارامترها'}}</h2><small>{{designName}}</small></div><div class="actions">
+ <header class="workspace-header"><div><h2>{{independentDefinition?(guided?'طراحی و اجرای گزارش':'پیش‌نمایش گزارش'):(guided?'عنوان و پارامترهای گزارش':'طراحی پارامترها')}}</h2><small>{{designName}}</small></div><div class="actions">
   @if(busy&&!independentSaveUncertain){<button pButton type="button" severity="secondary" (click)="cancel()">لغو درخواست</button>}
   @if(!independentDefinition){<button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||independentSaveUncertain" (click)="newProfile()">{{independentDraft?'بازنشانی پارامترها':'پروفایل جدید'}}</button>}
   <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||layoutSessionOpen" (click)="requestClose()">بازگشت</button>
@@ -259,11 +259,13 @@
      </div>
     }
     <div class="actions">
-     @if(!active&&!independentDefinition){
+     @if(guided&&independentDraft){
+      <button pButton type="button" class="profile-finish" [disabled]="!canFinishGuided" (click)="finishGuided()">ایجاد گزارش و ورود به طراحی</button>
+     }@else if(!active&&!independentDefinition){
       <button pButton type="button" class="profile-validate" [disabled]="!canValidate" (click)="validate()">اعتبارسنجی تعریف</button>
       <button pButton type="button" class="profile-save" [disabled]="!canSave" (click)="save()">{{independentDraft?'ذخیره گزارش':'ذخیره پروفایل'}}</button>
-     }@else{<button pButton type="button" class="profile-preview" [disabled]="!canPreview" (click)="preview()">پیش‌نمایش گزارش</button>}
-     @if(independentDefinition&&independentTableLayoutsEnabled){<button pButton type="button" class="profile-layout-preview" [disabled]="!canPreviewLayout" (click)="previewLayout()">پیش‌نمایش طرح ذخیره‌شده</button>}
+     }@else{<button pButton type="button" class="profile-preview" [disabled]="!canPreview" (click)="preview()">{{guided?'مشاهده داده‌ها و طراحی':'پیش‌نمایش گزارش'}}</button>}
+     @if(independentDefinition&&independentTableLayoutsEnabled){<button pButton type="button" class="profile-layout-preview" [disabled]="!canPreviewLayout" (click)="previewLayout()">{{guided?'اجرای گزارش با طرح ذخیره‌شده':'پیش‌نمایش طرح ذخیره‌شده'}}</button>}
      @if(validated){<small class="notice">متادیتا تأیید شد.</small>}
     </div>
     }
@@ -298,6 +300,9 @@
          <thead><tr>@for(col of dataset.columns;track col.ordinal){<th scope="col">{{col.label}}</th>}</tr></thead>
          <tbody>@for(row of dataset.rows;track $index){<tr>@for(cell of row;track $index){<td>@if(cell===null){<span class="muted">NULL</span>}@else if(cell===''){<span class="muted">متن خالی</span>}@else{<bdi>{{cell}}</bdi>}</td>}</tr>}</tbody>
         </table></div>
+        }
+        @for(pivot of renderedLayout?.pivots??[];track pivot.definition.datasetGuid){
+         @if(pivot.definition.datasetGuid===dataset.datasetGuid){<app-independent-rendered-pivot [pivot]="pivot" [label]="dataset.label"/>}
         }
         @if(independentExpressionEditorEnabled && independentTableLayoutsEnabled){
          @for(formula of renderedLayout?.expressions ?? [];track formula.datasetGuid+formula.scope){

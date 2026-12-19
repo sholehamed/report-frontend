@@ -1,12 +1,14 @@
 import {DropdownOptionsPipe} from '../../../../Shared/Components/dropdown/dropdown-options.pipe';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
-import {Component,Input,Output,EventEmitter,OnInit,OnDestroy} from '@angular/core';
+import {Component,Input,Output,EventEmitter,OnInit,OnDestroy,inject} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
 import {DialogModule} from 'primeng/dialog';
 import {InputTextModule} from 'primeng/inputtext';
 import {firstValueFrom,Subscription} from 'rxjs';
+import {Router} from '@angular/router';
+import type {IndependentSaved} from '../query-designer/independent-report.service';
 import {ReportClient,ReportTableClient,ReportCreateFromDesignerCommand,ReportTableInsertRelationsCommand} from '../../../../Services/Report-client';
 import type {IndependentQueryStart,IndependentCompositionStart} from '../query-designer/independent-report.service';
 import {IndependentDraftWorkspaceComponent} from '../query-designer/independent-draft-workspace.component';
@@ -75,6 +77,7 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     queryEditorCatalog='';
     queryEditorCatalogName='';
     private authorPending?:Subscription;
+    private router=inject(Router,{optional:true});
     constructor(private sourceApi:SemanticSourceService,private reportApi:ReportClient,
         private tableApi:ReportTableClient,private queryApi:CustomQueryAuthorService){}
     ngOnInit(){
@@ -113,6 +116,11 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
         if(!this.independentOpen)return;
         this.independentCompositionStart=start;
         this.closeComposition();
+    }
+    openSavedAnalyticalReport(saved:IndependentSaved){
+        if(!this.independentOpen||!this.canUseIndependentReports||!saved?.guid||!this.router)return;
+        this.closeIndependent();
+        void this.router.navigate(['/Report/Reports'],{queryParams:{kind:'analytics',report:saved.guid}});
     }
     closeIndependent(){this.independentOpen=false;this.independentStart=null;this.independentCompositionStart=null;this.independentCatalog='';this.independentCatalogName='';}
     openComposition(){

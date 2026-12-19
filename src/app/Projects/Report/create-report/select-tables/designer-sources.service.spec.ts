@@ -2012,6 +2012,27 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
   expect((fixture.nativeElement as HTMLElement).textContent).toContain('گزارش مشترک');
   http.expectNone(r=>r.url.includes('/ParameterProfiles'));fixture.destroy();
  });
+ it('connects captured sources to a saved report in one guided action',()=>{
+  const {fixture,c,http}=setup();
+  c.guided=true;
+  c.datasets=[{datasetGuid:id(11),designGuid:design,label:'پرسنل',sourceKind:'query'}];
+  const selected=response(c);
+  c.capture();http.expectOne(root+'/IndependentReports/Draft/Capture').flush(selected);
+  fixture.detectChanges(false);
+  expect(c.parameterOpen).toBeTrue();
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  const schemas=[{datasetGuid:id(11),columns:[{ordinal:1,label:'نام',sqlType:56,sqlTypeName:'int',maxLength:4,precision:10,scale:0,nullable:true}]}];
+  let captured:unknown;
+  c.reportSaved.subscribe(v=>captured=v);
+  editor.name='گزارش پرسنل';editor.changed();editor.finishGuided();
+  http.expectOne(root+'/IndependentReports/Draft/Validate').flush({schemas,metadataVerified:true,executionAllowed:false});
+  const create=http.expectOne(root+'/IndependentReports/Create');
+  expect(create.request.body.name).toBe('گزارش پرسنل');
+  const saved={guid:id(22),name:'گزارش پرسنل',schemas,metadataVerified:true,executionAllowed:false};
+  create.flush(saved);http.expectOne(root+'/IndependentReports/Draft/Discard').flush(true);
+  expect(captured).toEqual(saved);expect(c.draft).toBeNull();expect(c.parameterOpen).toBeFalse();
+  fixture.destroy();
+ });
  it('allows an empty independent parameter document and prevents a second save after an ambiguous write',()=>{
   const {fixture,c,http}=setup();
   c.datasets=[{datasetGuid:id(11),designGuid:design,label:'مجموعه اول',sourceKind:'query'}];
@@ -2254,6 +2275,21 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
    targets:[{datasetGuid,target:{binding,label:'ورودی مجاز',sourceLabel:'منبع',type:'integer',cardinality:'single',operator:'sql',required:true,system:false}}],
    parameters:{contractVersion:1,parameters:[parameter]},metadataVerified:false,executionAllowed:false};
  }
+ it('opens the saved report from its own address without a catalog picker or saved inventory',()=>{
+  const fixture=TestBed.createComponent(IndependentDraftWorkspaceComponent),c=fixture.componentInstance;
+  const definition=savedDefinition(),http=TestBed.inject(HttpTestingController);
+  fixture.componentRef.setInput('catalogGuid','');
+  fixture.componentRef.setInput('enabled',true);fixture.componentRef.setInput('queryEnabled',true);
+  fixture.componentRef.setInput('guided',true);fixture.componentRef.setInput('directReportGuid',definition.guid);
+  fixture.detectChanges(false);
+  const request=http.expectOne(root+'/IndependentReports/Definition');
+  expect(request.request.body).toEqual({reportGuid:definition.guid});request.flush(definition);
+  fixture.detectChanges(false);
+  expect(c.previewOpen).toBeTrue();expect(c.savedDefinition).toEqual(definition);
+  const editor=fixture.debugElement.query(By.directive(ParameterDesignerComponent)).componentInstance as ParameterDesignerComponent;
+  expect(editor.catalogGuid).toBe(definition.catalogGuid);expect(editor.name).toBe(definition.name);
+  http.expectNone(root+'/IndependentReports/List');fixture.destroy();
+ });
  it('lists saved reports with paging and opens only semantic read-only definitions while preserving draft state',()=>{
   const {fixture,c,http}=setup();
   const definition=savedDefinition(),item={guid:definition.guid,name:definition.name};
