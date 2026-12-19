@@ -11,10 +11,11 @@ import {DiagramCanvasComponent} from '../query-designer/diagram-canvas.component
 import {DiagramNode,SemanticItem} from '../query-designer/semantic-source.service';
 import {firstValueFrom} from 'rxjs';
 import {FilterExpressionComponent} from '../filters/filter-expression.component';
+import {FormulaOperandsComponent} from './formula-operands.component';
 import {FieldTransformation,effectiveSourceField,expressionFunction,allowedFunctions,newTransformation,transformedType,normalizeTransformations,transformationLabel,expressionTypeLabel} from './field-expression';
-import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaKind,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue,setPlainSelection,isPlainColumn,changeFormulaKindDraft,formulaConditionInputType} from './output-design.service';
+import {OutputDesignService,OutputDesign,SourceField,OutputColumn,FieldCase,OutputMode,columnsChanged,copyColumns,createColumn,groupSourceFields,sourceInstanceKey,AggregateCondition,SortDirection,isAggregate,numericResult,sortableResult,nextSortPriority,validSort,validAggregateCondition,normalizeNumber,ReportFormula,FormulaCondition,formulaKinds,conditionalFormula,needsNumericPrimary,formulaOperators,validFormula,normalizeFormulaValue,setPlainSelection,isPlainColumn,formulaConditionInputType} from './output-design.service';
 
-@Component({selector:'app-output-design',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent,FilterExpressionComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
+@Component({selector:'app-output-design',standalone:true,imports:[DropdownComponent,DropdownOptionsPipe,PanelModule,FormsModule,ButtonModule,InputTextModule,DialogModule,DragDropModule,DiagramCanvasComponent,FilterExpressionComponent,FormulaOperandsComponent],templateUrl:'./output-design.component.html',styleUrl:'./output-design.component.scss'})
 export class OutputDesignComponent implements OnInit {
     @Input({required:true}) reportGuid!:string;
     @Input() sourceBusy=false;
@@ -65,7 +66,6 @@ export class OutputDesignComponent implements OnInit {
     formulaEditingId='';
     formulaPrimary='';
     formulaDraft:ReportFormula={kind:'add',otherFieldGuid:null,conditions:[]};
-    readonly formulaKinds=formulaKinds;
     get conditionOperators(){return [...this.aggregateOperators,{value:'contains',label:'شامل'},{value:'starts',label:'شروع با'},{value:'ends',label:'پایان با'}];}
     aggregateEditingId='';
     aggregateDraft:AggregateCondition[]=[];
@@ -110,20 +110,11 @@ export class OutputDesignComponent implements OnInit {
     get valid(){return this.sortValid&&this.columns.every(c=>!!c.label?.trim()&&c.label.trim().length<=256&&(c.mode!=='formula'||validFormula(c.formula,this.field(c.reportFieldGuid),this.fields))&&(!c.transformations?.length||(c.mode!=='formula'&&c.mode!=='countRows'&&transformedType(this.field(c.reportFieldGuid)?.fieldType,c.transformations)!==null&&this.availableModes(c.reportFieldGuid,c.caseDefinition,c.transformations).some(m=>m.value===c.mode)))&&(!c.sortDirection||this.canSort(c))&&(!(c.aggregateConditions?.length)||this.isAggregate(c)&&c.aggregateConditions.length<=20&&c.aggregateConditions.every(a=>validAggregateCondition(a,this.numericResult(c)))));}
     get formulaEditing(){return this.columns.find(c=>c.guid===this.formulaEditingId);}
     get formulaConditional(){return conditionalFormula(this.formulaDraft.kind);}
-    get formulaDescription(){return formulaKinds.find(k=>k.value===this.formulaDraft.kind)?.description??'';}
-    get formulaPrimaryFields(){return this.fields;}
-    get formulaNumericFields(){return this.fields;}
     get formulaValid(){return validFormula(this.formulaDraft,this.field(this.formulaPrimary),this.fields);}
     formulaLabel(c:OutputColumn){return formulaKinds.find(k=>k.value===c.formula?.kind)?.label??'محاسبه پیشرفته';}
     editFormula(c:OutputColumn){if(!this.editable||this.hasAggregateConditions(c))return;this.formulaEditingId=c.guid;this.formulaPrimary=c.reportFieldGuid;this.formulaDraft=structuredClone(c.formula??{kind:'countWhere',otherFieldGuid:null,conditions:[],primaryTransformations:c.transformations??null});this.formulaVisible=true;}
-    changeFormulaKind(kind:FormulaKind){
-        this.formulaDraft=changeFormulaKindDraft(this.formulaDraft,kind);
-        if(!this.formulaPrimaryFields.some(f=>f.guid===this.formulaPrimary))this.changeFormulaPrimary(this.formulaPrimaryFields[0]?.guid??'');
-    }
     formulaInputType(c:FormulaCondition){return formulaConditionInputType(this.field(c.fieldGuid),c);}
     formulaConditionField(c:FormulaCondition){return effectiveSourceField(this.field(c.fieldGuid),c.transformations);}
-    changeFormulaPrimary(id:string){this.formulaPrimary=id;this.formulaDraft.primaryTransformations=null;}
-    changeFormulaOther(id:string|null){this.formulaDraft.otherFieldGuid=id;this.formulaDraft.otherTransformations=null;}
     applyFormulaCondition(c:FormulaCondition,steps:FieldTransformation[]|null){c.transformations=steps;this.changeFormulaOperator(c,this.formulaChoices(c).some(o=>o.value===c.operator)?c.operator:'isNotNull');}
     formulaChoices(c:FormulaCondition){return this.conditionOperators.filter(o=>formulaOperators(this.formulaConditionField(c)).includes(o.value));}
     addFormulaCondition(){if(this.formulaDraft.conditions.length<20){const f=this.field(this.formulaPrimary)??this.fields[0];if(f)this.formulaDraft.conditions.push({fieldGuid:f.guid,operator:'isNotNull',values:[]});}}

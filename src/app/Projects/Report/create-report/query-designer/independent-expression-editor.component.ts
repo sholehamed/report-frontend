@@ -6,6 +6,9 @@ import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
 import {Subscription,switchMap,map} from 'rxjs';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
+import {FormulaOperandsComponent} from '../output-design/formula-operands.component';
+import {formulaKinds} from '../output-design/output-design.service';
+import {commonFormulaFields,commonFormulaKinds,compileCommonFormula,readCommonFormula,validCommonFormula,type CommonFormulaDraft} from './independent-formula-adapter';
 import {IndependentReportService,IndependentReportPreview} from './independent-report.service';
 import type {IndependentLayoutState} from './independent-layout';
 import type {ParameterInput} from './parameter-profile.service';
@@ -31,10 +34,11 @@ const literal=(t:ExpressionType):LayoutExpression=>({kind:'literal',literalType:
 const bindingKey=(b:Omit<ExpressionBinding,'symbolGuid'>)=>JSON.stringify([b.sourceKind,b.field?.ordinal??null,b.parameterId??null,b.operation??null]);
 
 @Component({selector:'app-independent-expression-editor',standalone:true,
- imports:[FormsModule,NgTemplateOutlet,PanelModule,ButtonModule,InputTextModule,DropdownComponent],
+ imports:[FormsModule,NgTemplateOutlet,PanelModule,ButtonModule,InputTextModule,DropdownComponent,FormulaOperandsComponent],
  templateUrl:'./independent-expression-editor.component.html',styleUrls:['./expression-format.css'],
  styles:[`
  .editor,.definition,.node{display:grid;gap:.65rem;min-width:0}
+ .definition[hidden]{display:none}
  .definition,.node{border:1px solid var(--p-content-border-color,#aaa);border-radius:.5rem;padding:.65rem}
  .actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
  .node{margin-block:.25rem}.operand{border-inline-start:2px solid var(--p-content-border-color,#aaa);padding-inline-start:.5rem;min-width:0}
@@ -46,8 +50,11 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
  @Input({required:true}) preview!:IndependentReportPreview;
  @Input({required:true}) inputs:ParameterInput[]=[];
  @Input() disabled=false;
+ @Input() guided=false;
  @Output() layoutRevision=new EventEmitter<string|null>();
  open=false;datasetGuid:string|null=null;scope:ExpressionScope='row';
+ quick:{cellGuid:string|null;label:string;draft:CommonFormulaDraft}|null=null;
+ readonly advancedCells=new Set<string>();
  catalog:ExpressionCatalog|null=null;definitions:ExpressionDefinition[]=[];bindings:ExpressionBinding[]=[];
  result:ExpressionPreview|null=null;resultMode:'draft'|'saved'|null=null;busy=false;error='';
  baseline:ExpressionBaseline|null=null;uncertain=false;confirmDelete=false;notice='';
@@ -89,10 +96,10 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
   if(!this.definitions.length)return !!this.savedProgram;
   try{return !this.savedProgram||!sameExpressionPrograms([this.program],[this.savedProgram]);}catch{return true;}
  }
- get canSwitch(){return !this.locked&&(this.baseline?!this.dirty:!this.definitions.length);}
- get canReload(){return !this.disabled&&!this.busy;}
+ get canSwitch(){return !this.quick&&!this.locked&&(this.baseline?!this.dirty:!this.definitions.length);}
+ get canReload(){return !this.quick&&!this.disabled&&!this.busy;}
  get canSave(){return !!this.baseline&&this.dirty&&this.canPreview;}
- get canDelete(){return !this.locked&&!!this.savedProgram;}
+ get canDelete(){return !this.quick&&!this.locked&&!!this.savedProgram;}
  get canExecuteSaved(){return !this.locked&&!!this.baseline?.revisionGuid&&!!this.savedProgram&&!this.dirty&&this.canPreview;}
  ngOnChanges(c:SimpleChanges){
   if(c['preview']||c['inputs']){this.reset();this.resetStorage();this.open=false;this.datasetGuid=null;}
@@ -100,10 +107,10 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
  }
  ngOnDestroy(){this.reset();this.resetStorage();}
  private invalidate(){this.epoch++;this.request?.unsubscribe();this.request=undefined;this.result=null;this.resultMode=null;this.busy=false;this.error='';}
- private reset(){this.invalidate();this.catalog=null;this.definitions=[];this.bindings=[];this.confirmDelete=false;this.notice='';}
+ private reset(){this.invalidate();this.quick=null;this.advancedCells.clear();this.catalog=null;this.definitions=[];this.bindings=[];this.confirmDelete=false;this.notice='';}
  private resetStorage(){this.baseline=null;this.uncertain=false;this.confirmDelete=false;this.notice='';}
- private restoreSelected(){const p=this.savedProgram;this.definitions=p?structuredClone(p.definitions):[];this.bindings=p?structuredClone(p.bindings):[];this.confirmDelete=false;}
- toggle(){if(this.disabled||this.busy)return;this.reset();this.resetStorage();this.open=!this.open;this.datasetGuid=null;this.scope='row';}
+ private restoreSelected(){this.advancedCells.clear();const p=this.savedProgram;this.definitions=p?structuredClone(p.definitions):[];this.bindings=p?structuredClone(p.bindings):[];this.confirmDelete=false;}
+ toggle(){if(this.disabled||this.busy)return;this.reset();this.resetStorage();this.open=!this.open;this.datasetGuid=null;this.scope='row';if(this.open&&this.guided)this.reloadSaved();}
  chooseDataset(id:unknown){if(!this.canSwitch||typeof id!=='string'||id===this.datasetGuid||!this.datasets.some(d=>d.datasetGuid===id))return;
   this.reset();this.datasetGuid=id;this.loadCatalog();}
  chooseScope(value:unknown){if(!this.canSwitch||(value!=='row'&&value!=='dataset')||value===this.scope)return;
@@ -118,12 +125,48 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
    complete:()=>{if(epoch===this.epoch)this.busy=false;}
   });
  }
- addDefinition(){if(this.locked||!this.catalog||this.definitions.length>=this.catalog.maxDefinitions)return;
-  this.invalidate();this.definitions.push({cellGuid:newGuid(),label:'فرمول '+(this.definitions.length+1),valueType:'number',expression:literal('number')});}
- removeDefinition(d:ExpressionDefinition){
-  if(this.locked||!this.definitions.includes(d))return;this.invalidate();this.definitions=this.definitions.filter(x=>x!==d);this.clearFormatsUsing(d.cellGuid);
+ get quickFields(){return this.catalog?commonFormulaFields(this.catalog,this.dataset?.label??''):[];}
+ get quickKinds(){return this.catalog?commonFormulaKinds(this.catalog):[];}
+ get canAddQuick(){return !this.locked&&!this.quick&&!!this.catalog&&this.quickKinds.length>0&&this.definitions.length<this.catalog.maxDefinitions;}
+ get canApplyQuick(){return !this.locked&&!!this.quick&&!!this.catalog&&!!this.quick.label.trim()&&this.quick.label.trim().length<=256&&
+  validCommonFormula(this.catalog,this.quick.draft);}
+ quickDraft(d:ExpressionDefinition){return this.catalog?readCommonFormula(this.catalog,d,this.bindings):null;}
+ quickSummary(draft:CommonFormulaDraft){
+  const fields=this.quickFields;
+  return (formulaKinds.find(k=>k.value===draft.formula.kind)?.label??'محاسبه')+' · '+(fields.find(f=>f.guid===draft.primary)?.name??'')+' / '+(fields.find(f=>f.guid===draft.formula.otherFieldGuid)?.name??'');
  }
- clear(){if(this.locked)return;this.invalidate();this.definitions=[];this.bindings=[];}
+ showAdvanced(d:ExpressionDefinition){if(!this.locked&&!this.quick&&this.definitions.includes(d))this.advancedCells.add(d.cellGuid);}
+ showSimple(d:ExpressionDefinition){if(!this.locked&&!this.quick&&this.quickDraft(d))this.advancedCells.delete(d.cellGuid);}
+ openQuick(d?:ExpressionDefinition){
+  if(this.locked||this.quick||!this.catalog)return;
+  if(d){
+   if(!this.definitions.includes(d))return;
+   const draft=this.quickDraft(d);if(!draft)return;
+   this.quick={cellGuid:d.cellGuid,label:d.label,draft};return;
+  }
+  if(!this.canAddQuick)return;
+  const kind=this.quickKinds[0],field=this.quickFields.find(f=>f.fieldType===(kind==='concat'?'text':'number'));
+  this.quick={cellGuid:null,label:'',draft:{primary:field?.guid??'',formula:{kind,otherFieldGuid:null,conditions:[],...(kind==='concat'?{separator:' '}: {})}}};
+ }
+ cancelQuick(){if(!this.busy)this.quick=null;}
+ applyQuick(){
+  if(!this.canApplyQuick||!this.quick||!this.catalog)return;
+  const q=this.quick,original=this.definitions.find(d=>d.cellGuid===q.cellGuid);
+  if(q.cellGuid&&!original||!original&&this.definitions.length>=this.catalog.maxDefinitions)return;
+  const next=compileCommonFormula(this.catalog,q.draft,this.bindings,newGuid);
+  const size=(n:LayoutExpression):number=>1+slots.reduce((total,s)=>total+(n[s]?size(n[s]!):0),0);
+  if(this.definitions.reduce((total,d)=>total+(d===original?0:size(d.expression)),0)+size(next.expression)>this.catalog.maxNodes)return;
+  this.invalidate();
+  if(original){original.label=q.label.trim();original.valueType=next.valueType;original.expression=next.expression;}
+  else this.definitions.push({cellGuid:newGuid(),label:q.label.trim(),valueType:next.valueType,expression:next.expression});
+  this.bindings=next.bindings;if(original)this.advancedCells.delete(original.cellGuid);this.quick=null;
+ }
+ addDefinition(){if(this.quick||this.locked||!this.catalog||this.definitions.length>=this.catalog.maxDefinitions)return;
+  this.invalidate();const cellGuid=newGuid();this.advancedCells.add(cellGuid);this.definitions.push({cellGuid,label:'فرمول '+(this.definitions.length+1),valueType:'number',expression:literal('number')});}
+ removeDefinition(d:ExpressionDefinition){
+  if(this.quick||this.locked||!this.definitions.includes(d))return;this.invalidate();this.definitions=this.definitions.filter(x=>x!==d);this.advancedCells.delete(d.cellGuid);this.clearFormatsUsing(d.cellGuid);
+ }
+ clear(){if(this.quick||this.locked)return;this.invalidate();this.definitions=[];this.bindings=[];this.advancedCells.clear();}
  setLabel(d:ExpressionDefinition,v:string){if(this.locked||!this.definitions.includes(d))return;this.invalidate();d.label=v;}
  setType(d:ExpressionDefinition,v:unknown){
   if(this.locked||!this.definitions.includes(d)||!types.includes(v as ExpressionType)||v===d.valueType)return;
@@ -224,7 +267,7 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
   if(bindings.length>this.catalog.maxSymbols)throw Error('Too many symbols');
   return structuredClone({contractVersion:1,datasetGuid:this.datasetGuid,scope:this.scope,bindings,definitions:this.definitions});
  }
- get canPreview(){if(this.locked)return false;try{void this.program;return true;}catch{return false;}}
+ get canPreview(){if(this.quick||this.locked)return false;try{void this.program;return true;}catch{return false;}}
  generate(){
   if(!this.canPreview)return;
   const program=this.program,report=this.preview.guid,inputs=structuredClone(this.inputs);
@@ -260,7 +303,7 @@ export class IndependentExpressionEditorComponent implements OnChanges,OnDestroy
    complete:()=>{if(epoch!==this.epoch)return;this.busy=false;if(loaded&&this.datasetGuid)this.loadCatalog();}
   }));
  }
- discardDraft(){if(this.locked||!this.baseline||!this.catalog)return;this.invalidate();this.restoreSelected();this.notice='تغییرات محلی کنار گذاشته شد.';}
+ discardDraft(){if(this.quick||this.locked||!this.baseline||!this.catalog)return;this.invalidate();this.restoreSelected();this.notice='تغییرات محلی کنار گذاشته شد.';}
  save(){
   if(!this.canSave)return;
   const program=this.program,report=this.preview.guid,inputs=structuredClone(this.inputs),revision=this.baseline!.revisionGuid;
