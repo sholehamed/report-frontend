@@ -17,7 +17,7 @@ export interface IndependentRenderedExpression{
  datasetGuid:string;scope:ExpressionScope;rowsRead:number;complete:boolean;hasMore:boolean;
  columns:ExpressionColumn[];rows:ExpressionValue[][];values:ExpressionValue[];
 }
-export interface IndependentLayoutPreview{reportGuid:string;revisionGuid:string|null;preview:IndependentReportPreview;tables:IndependentRenderedTable[];expressions?:IndependentRenderedExpression[];visualLayout?:VisualLayout;visualPivots?:IndependentRenderedPivot[]}
+export interface IndependentLayoutPreview{reportGuid:string;revisionGuid:string|null;preview:IndependentReportPreview;tables:IndependentRenderedTable[];expressions?:IndependentRenderedExpression[];visualLayout?:VisualLayout;visualPivots?:IndependentRenderedPivot[];pivots?:IndependentRenderedPivot[]}
 
 const invalid=()=>new Error('ساختار پیش‌نمایش طرح گزارش معتبر نیست.');
 const guid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
@@ -153,14 +153,11 @@ export function freezeLayoutPreview(definition:IndependentSavedDefinition,value:
   if(!value.revisionGuid)throw invalid();
   result.expressions=freezeExpressions(value.preview,value.expressions);
  }
- if(value.visualLayout!==undefined||value.visualPivots!==undefined){
-  if(!value.revisionGuid||!value.visualLayout||!Array.isArray(value.visualPivots))throw invalid();
-  const visual=freezeVisual(value.preview,value.visualLayout)!;
-  const ids=new Set(visual.blocks.filter(b=>b.kind==='pivot'||b.kind==='pivotChart').map(b=>b.datasetGuid));
-  if(value.visualPivots.length!==ids.size)throw invalid();
+ const freezePivots=(items:IndependentRenderedPivot[],ids:Set<string>)=>{
+  if(!Array.isArray(items)||items.length!==ids.size||items.length>8)throw invalid();
   const seen=new Set<string>();
-  const pivots=value.visualPivots.map(item=>{
-   const dataset=value.preview.datasets.find(d=>d.datasetGuid===item.definition.datasetGuid);
+  return items.map(item=>{
+   const dataset=value.preview.datasets.find(d=>d.datasetGuid===item?.definition?.datasetGuid);
    if(!dataset||!ids.has(dataset.datasetGuid)||seen.has(dataset.datasetGuid))throw invalid();
    seen.add(dataset.datasetGuid);
    const definition=normalizePivots(value.preview,[item.definition])[0],matrix=verifiedPivotResult(item.result,definition);
@@ -168,6 +165,17 @@ export function freezeLayoutPreview(definition:IndependentSavedDefinition,value:
    if(result.expressions?.some(e=>e.datasetGuid===dataset.datasetGuid&&(!e.complete||e.rowsRead!==matrix.sourceRows)))throw invalid();
    return {definition,result:{datasetGuid:matrix.datasetGuid,sourceRows:matrix.sourceRows,measures:definition.measures,columns:matrix.columns,rows:matrix.rows.map(r=>({key:r.key,cells:r.cells,totals:r.totals})),columnTotals:matrix.columnTotals,grandTotals:matrix.grandTotals}};
   });
+ };
+ if(value.pivots!==undefined){
+  if(!value.revisionGuid||value.visualLayout!==undefined||value.visualPivots!==undefined||!Array.isArray(value.pivots)||!value.pivots.length)throw invalid();
+  const ids=new Set(value.pivots.map(p=>p?.definition?.datasetGuid));
+  result.pivots=freezePivots(value.pivots,ids);
+ }
+ if(value.visualLayout!==undefined||value.visualPivots!==undefined){
+  if(!value.revisionGuid||!value.visualLayout||!Array.isArray(value.visualPivots))throw invalid();
+  const visual=freezeVisual(value.preview,value.visualLayout)!;
+  const ids=new Set(visual.blocks.filter(b=>b.kind==='pivot'||b.kind==='pivotChart').map(b=>b.datasetGuid!));
+  const pivots=freezePivots(value.visualPivots,ids);
   for(const block of visual.blocks){
    if(block.kind==='pivotChart'){
     const measure=pivots.find(p=>p.definition.datasetGuid===block.datasetGuid)?.definition.measures.find(m=>m.measureGuid===block.measureGuid);

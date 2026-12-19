@@ -1,5 +1,7 @@
 
-import {AfterViewInit,Component,ViewChild} from '@angular/core';
+import {Component,ViewChild} from '@angular/core';
+import {AsyncPipe} from '@angular/common';
+import {AnalyticalReportsComponent} from './analytical-reports/analytical-reports.component';
 import {ButtonModule} from 'primeng/button';
 import {ActivatedRoute,RouterLink} from '@angular/router';
 import {TooltipModule} from 'primeng/tooltip';
@@ -9,7 +11,7 @@ import {ReportClient} from '../../../Services/Report-client';
 import {StaticFunctions} from '../../../Shared/Services/StaticFunctions';
 @Component({
     selector: 'app-Report',
-    imports: [BaseComponent,ButtonModule,RouterLink,TooltipModule],
+    imports: [BaseComponent,ButtonModule,RouterLink,TooltipModule,AsyncPipe,AnalyticalReportsComponent],
     providers:[ReportClient],
     templateUrl: './Report.component.html',
     styleUrl: './Report.component.scss',
@@ -18,20 +20,11 @@ import {StaticFunctions} from '../../../Shared/Services/StaticFunctions';
 export class ReportComponent  {
     @ViewChild(BaseComponent) BaseComponent: BaseComponent;
     TableConfig: TableConfig[] = [];
-    Params:any={}
-    constructor(private ReportClient:ReportClient,private r:ActivatedRoute
+    constructor(private ReportClient:ReportClient,public r:ActivatedRoute
         ,private ConfirmationService:ConfirmationService,private MessageService:MessageService
 ) {
         this.setTableConfig();
     }
-ngAfterViewInit(): void {
-        this.r.paramMap.subscribe(x=>{
-            debugger
-            this.Params['']=x.get('')
-            this.setTableConfig();
-            this.BaseComponent.Params=this.Params
-            this.BaseComponent.LoadData()
-        })    }
     setTableConfig() {
         this.TableConfig = [
     {Name:'name',PersianName:'عنوان',FilterTypeBy:'',FilterType:1},
@@ -49,7 +42,7 @@ ngAfterViewInit(): void {
         StaticFunctions.confirm(this.ConfirmationService, () => {
             this.ReportClient.deleteReport(item.guid).subscribe(Data => {
                 StaticFunctions.ShowSuccess(this.MessageService)
-                this.BaseComponent.LoadData()
+                this.BaseComponent?.LoadData()
             })
         }, () => { })
 

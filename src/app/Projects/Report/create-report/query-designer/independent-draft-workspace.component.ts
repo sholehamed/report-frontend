@@ -36,6 +36,8 @@ function sameManifest(a:IndependentDatasetManifest,b:IndependentDatasetManifest)
 export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  @Input({required:true}) catalogGuid='';
  @Input() catalogName='';
+ @Input() guided=false;
+ @Input() directReportGuid='';
  @Input() initialQuery:IndependentQueryStart|null=null;
  @Input() initialComposition:IndependentCompositionStart|null=null;
  quickStart:IndependentReportStart|null=null;
@@ -50,6 +52,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  @Input() queryOptionsEnabled=false;
  @Input() queryInputBindingsEnabled=false;
  @Output() close=new EventEmitter<void>();
+ @Output() reportSaved=new EventEmitter<IndependentSaved>();
  datasets:IndependentDatasetReference[]=[];
  draft:IndependentDraft|null=null;
  parameterOpen=false;
@@ -77,7 +80,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  private allows(kind:IndependentSourceKind){return this.available&&(kind==='query'?this.queryEnabled:this.compositionEnabled);}
  private pickerAllowed(kind:PickerKind){return this.allows(kind==='table'?'query':kind);}
  ngOnChanges(changes:SimpleChanges){
-  if(['catalogGuid','enabled','queryEnabled','compositionEnabled'].some(k=>changes[k]&&!changes[k].firstChange)){
+  if(['catalogGuid','enabled','queryEnabled','compositionEnabled','directReportGuid'].some(k=>changes[k]&&!changes[k].firstChange)){
    this.cancel();this.clearSavedInventory();this.savedReport=null;
   }
   if(changes['catalogGuid']&&!changes['catalogGuid'].firstChange){
@@ -87,12 +90,17 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   if(!this.available||this.datasets.some(d=>!this.allows(d.sourceKind))){
    this.cancel();this.datasets=[];this.draft=null;this.parameterOpen=false;this.savedReport=null;this.clearPicker();this.confirmClose=false;this.quickStart=null;
   }
+  if(this.directReportGuid){
+   if(changes['directReportGuid']||changes['enabled']||changes['queryEnabled']||changes['compositionEnabled'])this.openDirectReport();
+   return;
+  }
   if(!this.datasets.length&&!this.draft&&!this.busy){
    if(this.initialQuery&&this.initialComposition){
     this.error='فقط یک طرح اولیه برای ساخت گزارش انتخاب کنید.';return;
    }
    if(changes['initialQuery']&&this.initialQuery)this.beginDirect(this.initialQuery,'query');
    else if(changes['initialComposition']&&this.initialComposition)this.beginDirect(this.initialComposition,'composition');
+   else if(this.guided&&this.queryEnabled&&changes['guided']?.firstChange){this.kind='table';this.loadTables();}
   }
  }
  private beginDirect(start:IndependentReportStart,kind:IndependentSourceKind){
@@ -302,8 +310,8 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   }
   return used.size===allowed.size&&document.parameters.filter(p=>p.valueSource==='query'||p.valueSource==='table').length<=16&&!!cascadeOrder(document.parameters);
  }
- private validSavedDefinition(d:IndependentSavedDefinition,item:Item){
-  if(!d||d.guid!==item.guid||d.name!==item.name||d.catalogGuid!==this.catalogGuid||d.metadataVerified!==false||d.executionAllowed!==false||
+ private validSavedDefinition(d:IndependentSavedDefinition,item:Item,expectedCatalog=this.catalogGuid){
+  if(!d||d.guid!==item.guid||d.name!==item.name||!label(d.name)||!guid(d.catalogGuid)||d.catalogGuid!==expectedCatalog||d.metadataVerified!==false||d.executionAllowed!==false||
    d.manifest?.contractVersion!==1||!Array.isArray(d.manifest.datasets)||d.manifest.datasets.length<1||d.manifest.datasets.length>8)return false;
   const datasets=d.manifest.datasets;
   if(!datasets.every(x=>x&&guid(x.datasetGuid)&&guid(x.designGuid)&&label(x.label)&&
@@ -311,6 +319,15 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
    new Set(datasets.map(x=>x.datasetGuid)).size!==datasets.length||
    new Set(datasets.map(x=>x.label.trim().toUpperCase())).size!==datasets.length)return false;
   return this.validOccurrenceTargets(d.targets,d.manifest)&&this.validSavedDocument(d.parameters,d.targets);
+ }
+ openDirectReport(){
+  if(!this.available||this.busy)return;
+  const id=this.directReportGuid;if(!guid(id)){this.error='شناسه گزارش معتبر نیست.';return;}
+  this.savedDefinition=null;this.previewOpen=false;
+  this.run(this.api.definition(id),d=>{
+   if(!d||!guid(d.catalogGuid)||!this.validSavedDefinition(d,{guid:id,name:d.name},d.catalogGuid)){this.error='تعریف گزارش معتبر نیست یا به منابع آن دسترسی ندارید.';return;}
+   this.savedDefinition=d;this.previewOpen=true;
+  },'باز کردن گزارش ناموفق بود؛ ممکن است دسترسی یا منابع آن تغییر کرده باشند.');
  }
  openSaved(id:string){
   if(!this.canBrowseSaved)return;
@@ -325,7 +342,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  closeSaved(){if(!this.busy&&!this.previewOpen)this.savedDefinition=null;}
  get canOpenPreview(){return this.canBrowseSaved&&!!this.savedDefinition;}
  openPreview(){if(this.canOpenPreview)this.previewOpen=true;}
- closePreview(){this.previewOpen=false;}
+ closePreview(){this.previewOpen=false;if(this.directReportGuid)this.close.emit();}
  parameterSourceLabel(p:ParameterDefinition){
   return ({free:'ورودی آزاد',manual:'گزینه‌های دستی',organization:'سازمان جاری',table:'جدول یا نما',query:'کوئری'})[p.valueSource];
  }
@@ -343,7 +360,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
     return;
    }
    this.datasets=manifest.datasets;this.draft=d;this.savedReport=null;this.notice='منابع ثبت شدند. ساختار پیش‌نویس تا زمان لغو ثابت است.';
-   if(this.quickStart)this.openParameters();
+   if(this.quickStart||this.guided)this.openParameters();
   },'ثبت منابع ناموفق بود؛ دسترسی و یکسان بودن مجموعه اطلاعات را بررسی کنید.');
  }
  get canOpenParameters(){return this.available&&!this.busy&&!!this.draft&&!this.confirmClose&&!this.parameterOpen&&!this.previewOpen&&!this.saveAttempted;}
@@ -359,6 +376,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   this.clearSavedInventory();this.savedReport=saved;this.quickStart=null;this.parameterOpen=false;this.saveAttempted=false;this.draft=null;this.datasets=[];this.clearPicker();
   this.notice='گزارش با موفقیت ذخیره شد.';this.error='';
   this.cleanup?.unsubscribe();this.cleanup=this.api.discard(id).subscribe({error:()=>{this.notice='گزارش ذخیره شد؛ پیش‌نویس قبلی خودکار منقضی می‌شود.';}});
+  this.reportSaved.emit(saved);
  }
  refresh(){
   if(this.busy||!this.available||!this.draft||this.confirmClose||this.parameterOpen||this.saveAttempted)return;
