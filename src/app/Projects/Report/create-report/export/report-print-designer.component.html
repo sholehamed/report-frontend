@@ -38,6 +38,15 @@
      <label class="check"><input type="checkbox" [(ngModel)]="draft.showPageNumbers" (ngModelChange)="change()"/> نمایش شماره صفحه</label>
     </fieldset>
     <fieldset [disabled]="saving||logoLoading">
+     <legend>نمودارهای گزارش</legend>
+     <label>محل نمایش نمودارهای ذخیره‌شده
+      <select [(ngModel)]="draft.chartPlacement" (ngModelChange)="change()">
+       <option value="none">فقط جدول</option><option value="before">قبل از جدول</option><option value="after">بعد از جدول</option>
+      </select>
+     </label>
+     @if(draft.chartPlacement!=='none'){<small>نمودارهای تب نمودارها با داده‌های جاری در صفحات جداگانه چاپ می‌شوند.</small>}
+    </fieldset>
+    <fieldset [disabled]="saving||logoLoading">
      <legend>چیدمان و ظاهر</legend>
      @for(field of alignFields;track field.key){
       <div class="alignment-control"><label>{{field.label}}</label><div class="alignment-buttons" role="group" [attr.aria-label]="field.label">
@@ -68,9 +77,11 @@
         @if(draft.showSummary){<div class="summary" [style.text-align]="draft.layout.headerAlignment">تعداد ردیف‌ها: —</div>}
        </div>
       </div>
+      @if(draft.chartPlacement==='before'){<div class="summary"><i class="pi pi-chart-bar"></i> صفحات نمودارها قبل از جدول</div>}
       <table><thead [style.background]="draft.headerColor" [style.color]="headerInk"><tr><th>ستون اول</th><th>ستون دوم</th><th>ستون سوم</th></tr></thead>
        <tbody>@for(i of [1,2,3];track i){<tr><td>—</td><td>—</td><td>—</td></tr>}</tbody>
       </table>
+      @if(draft.chartPlacement==='after'){<div class="summary"><i class="pi pi-chart-bar"></i> صفحات نمودارها بعد از جدول</div>}
       <footer [style.text-align]="draft.layout.footerAlignment">{{draft.footerText}} @if(draft.showPageNumbers){<div>صفحه ۱</div>}</footer>
      </div>
     </div>
