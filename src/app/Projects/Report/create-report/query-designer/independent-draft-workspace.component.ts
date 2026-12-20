@@ -37,6 +37,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  @Input({required:true}) catalogGuid='';
  @Input() catalogName='';
  @Input() guided=false;
+ @Input() singleQuery=false;
  @Input() directReportGuid='';
  @Input() initialQuery:IndependentQueryStart|null=null;
  @Input() initialComposition:IndependentCompositionStart|null=null;
@@ -72,14 +73,14 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  private pending?:Subscription;
  private cleanup?:Subscription;
  constructor(private queryApi:CustomQueryAuthorService,private compositionApi:CompositionAuthorService,private api:IndependentReportService,private sourceApi:SemanticSourceService){}
- get available(){return this.enabled&&(this.queryEnabled||this.compositionEnabled);}
+ get available(){return this.enabled&&(this.queryEnabled||(!this.singleQuery&&this.compositionEnabled));}
  get locked(){return !this.available||this.busy||!!this.draft||this.confirmClose||this.parameterOpen||this.previewOpen||this.saveAttempted;}
- get kindOptions(){return [...(this.queryEnabled?[{value:'table',label:'جدول / نما'},{value:'query',label:'گزارش کوئری'}]:[]),...(this.compositionEnabled?[{value:'composition',label:'گزارش ترکیبی'}]:[])];}
+ get kindOptions(){if(this.singleQuery)return this.queryEnabled?[{value:'query',label:'گزارش کوئری'}]:[];return [...(this.queryEnabled?[{value:'table',label:'جدول / نما'},{value:'query',label:'گزارش کوئری'}]:[]),...(this.compositionEnabled?[{value:'composition',label:'گزارش ترکیبی'}]:[])];}
  get queryOptions(){return this.queries.map(q=>({value:q.queryGuid,label:q.title+' · نسخه '+q.version}));}
  get historyOptions(){return this.history.map(q=>({value:q.revisionGuid,label:'نسخه '+q.version+' · '+q.title}));}
  get designOptions(){return this.designs.map(d=>({value:d.guid,label:d.name}));}
- private allows(kind:IndependentSourceKind){return this.available&&(kind==='query'?this.queryEnabled:this.compositionEnabled);}
- private pickerAllowed(kind:PickerKind){return this.allows(kind==='table'?'query':kind);}
+ private allows(kind:IndependentSourceKind){return this.available&&(kind==='query'?this.queryEnabled:!this.singleQuery&&this.compositionEnabled);}
+ private pickerAllowed(kind:PickerKind){return (!this.singleQuery||kind==='query')&&this.allows(kind==='table'?'query':kind);}
  ngOnChanges(changes:SimpleChanges){
   if(['catalogGuid','enabled','queryEnabled','compositionEnabled','directReportGuid'].some(k=>changes[k]&&!changes[k].firstChange)){
    this.cancel();this.clearSavedInventory();this.savedReport=null;
@@ -101,7 +102,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
    }
    if(changes['initialQuery']&&this.initialQuery)this.beginDirect(this.initialQuery,'query');
    else if(changes['initialComposition']&&this.initialComposition)this.beginDirect(this.initialComposition,'composition');
-   else if(this.guided&&this.queryEnabled&&changes['guided']?.firstChange){this.kind='table';this.loadTables();}
+   else if(!this.singleQuery&&this.guided&&this.queryEnabled&&changes['guided']?.firstChange){this.kind='table';this.loadTables();}
   }
  }
  private beginDirect(start:IndependentReportStart,kind:IndependentSourceKind){
@@ -129,7 +130,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   if(value==='table')this.loadTables();
  }
  loadTables(){
-  if(this.locked||this.kind!=='table'||!this.queryEnabled||!guid(this.catalogGuid))return;
+  if(this.singleQuery||this.locked||this.kind!=='table'||!this.queryEnabled||!guid(this.catalogGuid))return;
   this.clearPicker();
   this.run(this.sourceApi.sources(this.catalogGuid),items=>{
    if(!Array.isArray(items)||items.some(x=>!guid(x?.guid)||!label(x?.name))||
@@ -238,7 +239,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  }
  private uniqueName(value:string,except?:string){return !this.datasets.some(d=>d.datasetGuid!==except&&d.label.trim().toUpperCase()===value.trim().toUpperCase());}
  get canAdd(){
-  if(this.locked||this.datasets.length>=8||!label(this.name)||!this.uniqueName(this.name))return false;
+  if(this.locked||this.datasets.length>=(this.singleQuery?1:8)||!this.pickerAllowed(this.kind)||!label(this.name)||!this.uniqueName(this.name))return false;
   if(this.kind==='table')return this.queryEnabled&&guid(this.catalogGuid)&&guid(this.tableGuid)&&this.tableDetail?.guid===this.tableGuid&&
    this.tableFields.length>0&&this.tableFields.length<=64&&new Set(this.tableFields).size===this.tableFields.length&&
    this.tableFields.every(id=>this.tableCandidates.some(f=>f.guid===id));
@@ -256,7 +257,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
   const n=i+delta;if(this.locked||i<0||n<0||i>=this.datasets.length||n>=this.datasets.length)return;
   const ds=[...this.datasets];[ds[i],ds[n]]=[ds[n],ds[i]];this.datasets=ds;
  }
- get canCapture(){return !this.locked&&guid(this.catalogGuid)&&this.datasets.length>=1&&this.datasets.length<=8&&
+ get canCapture(){return !this.locked&&guid(this.catalogGuid)&&this.datasets.length>=1&&this.datasets.length<=(this.singleQuery?1:8)&&
   this.datasets.every(d=>this.allows(d.sourceKind)&&label(d.label)&&this.uniqueName(d.label,d.datasetGuid));}
  private validDraft(d:IndependentDraft,m:IndependentDatasetManifest){
   if(!guid(d?.draftGuid)||d.catalogGuid!==this.catalogGuid||d.metadataVerified!==false||d.executionAllowed!==false||
