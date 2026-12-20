@@ -1,12 +1,13 @@
 import {type PrintFontReference,validFontReference} from '../query-designer/independent-print-settings';
 import {type ReportPrintPlacement,validPrintPlacement} from './report-print-placement';
+import {type ReportExcelTemplate,validExcelTemplate} from './report-excel-template';
 export type PrintAlignment='left'|'center'|'right';
 export interface ReportPrintLayout {titleAlignment:PrintAlignment;headerAlignment:PrintAlignment;footerAlignment:PrintAlignment;logoAlignment:PrintAlignment;titleSize:number;bodySize:number;titleColor:string;logoPng?:string|null}
 export const defaultPrintLayout=():ReportPrintLayout=>({titleAlignment:'right',headerAlignment:'right',footerAlignment:'right',logoAlignment:'left',titleSize:23,bodySize:16,titleColor:'#153d40',logoPng:null});
 export type ChartPlacement='none'|'before'|'after';
 export interface ReportPrintTemplate {
  paper:'auto'|'A4'|'A3'|'A2';orientation:'portrait'|'landscape';marginMm:number;
- title:string;headerText:string;footerText:string;headerColor:string;showSummary:boolean;showPageNumbers:boolean;layout?:ReportPrintLayout|null;chartPlacement?:ChartPlacement|null;font?:PrintFontReference|null;elementPlacement?:ReportPrintPlacement|null;
+ title:string;headerText:string;footerText:string;headerColor:string;showSummary:boolean;showPageNumbers:boolean;layout?:ReportPrintLayout|null;chartPlacement?:ChartPlacement|null;font?:PrintFontReference|null;elementPlacement?:ReportPrintPlacement|null;excel?:ReportExcelTemplate|null;
 }
 export const defaultPrintTemplate=():ReportPrintTemplate=>({paper:'auto',orientation:'landscape',marginMm:9,title:'',headerText:'',footerText:'',headerColor:'#176e69',showSummary:true,showPageNumbers:true});
 const MAX_LOGO_BYTES=65536;
@@ -67,7 +68,7 @@ export function validPrintTemplate(t:ReportPrintTemplate):boolean{
  return !!t&&['auto','A4','A3','A2'].includes(t.paper)&&['portrait','landscape'].includes(t.orientation)&&
   (t.paper!=='auto'||t.orientation==='landscape')&&Number.isInteger(t.marginMm)&&t.marginMm>=6&&t.marginMm<=20&&
   validText(t.title,160)&&validText(t.headerText,160)&&validText(t.footerText,120)&&/^#[a-f0-9]{6}$/i.test(t.headerColor)&&
-  typeof t.showSummary==='boolean'&&typeof t.showPageNumbers==='boolean'&&(t.layout==null||validPrintLayout(t.layout))&&(t.chartPlacement==null||['none','before','after'].includes(t.chartPlacement))&&(t.font==null||validFontReference(t.font))&&(t.elementPlacement==null||validPrintPlacement(t.elementPlacement));
+  typeof t.showSummary==='boolean'&&typeof t.showPageNumbers==='boolean'&&(t.layout==null||validPrintLayout(t.layout))&&(t.chartPlacement==null||['none','before','after'].includes(t.chartPlacement))&&(t.font==null||validFontReference(t.font))&&(t.elementPlacement==null||validPrintPlacement(t.elementPlacement))&&(t.excel==null||validExcelTemplate(t.excel));
 }
 export function printHeaderInk(color:string):string {
  const channels=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255).map(c=>c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4);
