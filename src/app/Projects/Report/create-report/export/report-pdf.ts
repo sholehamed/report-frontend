@@ -1,5 +1,6 @@
 import {type PivotKey,pivotAxisSpans,pivotHeaderRows} from '../query-designer/pivot-presentation';
 import {type ReportPrintTemplate,validPrintTemplate,printHeaderInk,printPaper,defaultPrintLayout,type PrintAlignment} from './report-print-template';
+import {type PrintBlockKind,printBlockRect,printBlockLabels,printBand} from './report-print-placement';
 import type {ChartData} from '../charts/report-chart.service';
 import {paginatePrintChart,renderPrintChart,chartValueText} from './report-pdf-charts';
 import {type ReportPrintFontPayload,loadReportPrintFont,defaultReportFontFamily} from './report-print-font';
@@ -114,8 +115,37 @@ async function renderPdf(data:ExportPdfData,signal:AbortSignal|undefined,family:
  const headerWidth=headerRight-headerLeft-2*PAD;
  const footerWidth=W-2*M-2*PAD;
  const pageNumber=template?.showPageNumbers!==false;
- const paintHeader=(title:string[],subtitle:string[])=>{
+ const free=template?.elementPlacement;
+ const freeHeader=free?free.headerHeightMm*4:0,freeFooter=free?free.footerHeightMm*4:0;
+ const placedRect=(kind:PrintBlockKind)=>{
+  const footer=printBand(kind)==='footer';
+  return printBlockRect(free!.blocks.find(b=>b.kind===kind)!,W-2*M,footer?freeFooter:freeHeader,M,footer?H-M-freeFooter:M);
+ };
+ const drawPlaced=(kind:PrintBlockKind,value:string,alignment:PrintAlignment,font:string,lineHeight:number,color:string)=>{
+  if(!value.trim())return;
+  const r=placedRect(kind),pad=3,width=r.width-2*pad;
+  ctx.font=font;
+  const lines=wrap(ctx,value,width);
+  if(width<=0||lines.length*lineHeight>r.height-2*pad||lines.some(line=>ctx.measureText(line).width>width))
+   throw new Error('فضای عنصر «'+printBlockLabels[kind]+'» برای متن کافی نیست؛ اندازه عنصر یا فونت را تغییر دهید.');
+  ctx.fillStyle=color;ctx.direction='rtl';ctx.textAlign=alignment;ctx.textBaseline='top';
+  const y=r.y+(r.height-lines.length*lineHeight)/2;
+  lines.forEach((line,i)=>ctx.fillText(line,alignedX(alignment,r.x+pad,r.x+r.width-pad),y+i*lineHeight));
+ };
+ const paintHeader=(title:string[],subtitle:string[],summary:string)=>{
   ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);
+  if(free){
+   drawPlaced('title',template?.title.trim()||data.title,layout.titleAlignment,TITLE,TITLE_LINE,layout.titleColor);
+   drawPlaced('header',template?.headerText.trim()??'',layout.headerAlignment,BODY,LINE,'#52606d');
+   drawPlaced('summary',summary,layout.headerAlignment,BODY,LINE,'#52606d');
+   if(logo){
+    const r=placedRect('logo'),scale=Math.min(r.width/logo.naturalWidth,r.height/logo.naturalHeight);
+    const w=logo.naturalWidth*scale,h=logo.naturalHeight*scale;
+    const x=alignedX(layout.logoAlignment,r.x,r.x+r.width-w);
+    ctx.drawImage(logo,x,r.y+(r.height-h)/2,w,h);
+   }
+   return;
+  }
   if(logo)ctx.drawImage(logo,logoX,M,logoW,logoH);
   ctx.fillStyle=layout.titleColor;ctx.font=TITLE;ctx.direction='rtl';ctx.textAlign=layout.titleAlignment;ctx.textBaseline='top';
   title.forEach((line,i)=>ctx.fillText(line,alignedX(layout.titleAlignment,headerLeft,headerRight),headerTop+i*TITLE_LINE));
@@ -123,6 +153,11 @@ async function renderPdf(data:ExportPdfData,signal:AbortSignal|undefined,family:
   subtitle.forEach((line,i)=>ctx.fillText(line,alignedX(layout.headerAlignment,headerLeft,headerRight),headerTop+title.length*TITLE_LINE+5+i*LINE));
  };
  const paintFooter=(footer:string[],footerHeight:number)=>{
+  if(free){
+   drawPlaced('footer',template?.footerText.trim()??'',layout.footerAlignment,BODY,LINE,'#52606d');
+   if(pageNumber)drawPlaced('pageNumber','صفحه '+(pages.length+1),layout.footerAlignment,BODY,LINE,'#52606d');
+   return;
+  }
   ctx.font=BODY;ctx.fillStyle='#52606d';ctx.direction='rtl';ctx.textAlign=layout.footerAlignment;ctx.textBaseline='top';
   const footerX=alignedX(layout.footerAlignment,M,W-M);
   footer.forEach((line,i)=>ctx.fillText(line,footerX,H-M-footerHeight+i*LINE));
@@ -147,13 +182,13 @@ async function renderPdf(data:ExportPdfData,signal:AbortSignal|undefined,family:
     if(pages.length>=MAX_PAGES)throw new Error('تعداد صفحات PDF از ۱۰۰ بیشتر است؛ گزارش یا نمودارها را محدود کنید.');
     ctx.font=TITLE;const title=wrap(ctx,template?.title.trim()||data.title,headerWidth);
     ctx.font=BODY;
-    const subtitle=[...(template?.headerText.trim()?wrap(ctx,template.headerText,headerWidth):[]),
-     ...(template?.showSummary===false?[]:wrap(ctx,(pivot?'تعداد رکوردهای مبنا: '+data.pivotSourceRows!.toLocaleString('fa-IR'):'تعداد ردیف‌ها: '+data.rows.length.toLocaleString('fa-IR')),headerWidth))];
+    const chartSummary=template?.showSummary===false?'':(pivot?'تعداد رکوردهای مبنا: '+data.pivotSourceRows!.toLocaleString('fa-IR'):'تعداد ردیف‌ها: '+data.rows.length.toLocaleString('fa-IR'));
+    const subtitle=[...(template?.headerText.trim()?wrap(ctx,template.headerText,headerWidth):[]),...(chartSummary?wrap(ctx,chartSummary,headerWidth):[])];
     const footer=template?.footerText.trim()?wrap(ctx,template.footerText,footerWidth):[];
     const footerHeight=footer.length*LINE+(pageNumber?LINE:0);
-    const bottom=H-M-footerHeight-7;
-    paintHeader(title,subtitle);
-    let top=Math.max(headerTop+title.length*TITLE_LINE+subtitle.length*LINE,M+logoH)+17;
+    const bottom=H-M-(free?freeFooter:footerHeight)-7;
+    paintHeader(title,subtitle,chartSummary);
+    let top=(free?M+freeHeader:Math.max(headerTop+title.length*TITLE_LINE+subtitle.length*LINE,M+logoH))+17;
     ctx.font=HEADER;ctx.fillStyle=layout.titleColor;ctx.textBaseline='top';ctx.textAlign='right';ctx.direction='rtl';
     const chartTitle=wrap(ctx,chart.definition.title,footerWidth);
     chartTitle.forEach((line,i)=>ctx.fillText(line,W-M,top+i*LINE));top+=chartTitle.length*LINE+6;
@@ -219,17 +254,18 @@ async function renderPdf(data:ExportPdfData,signal:AbortSignal|undefined,family:
   const summary=pivot?'تعداد رکوردهای مبنا: '+data.pivotSourceRows!.toLocaleString('fa-IR')+
    (data.pivotMeasureTitle?' | '+data.pivotMeasureTitle:'')+(bands>1?' | بخش ستون‌ها: '+(band+1)+' از '+bands:''):
    'تعداد ردیف‌ها: '+data.rows.length+' | بخش ستون‌ها: '+(band+1)+' از '+bands;
+  const visibleSummary=template?.showSummary===false?(bands>1?'بخش ستون‌ها: '+(band+1)+' از '+bands:''):summary;
   const subtitle=[...(template?.headerText.trim()?wrap(ctx,template.headerText,headerRight-headerLeft-2*PAD):[]),
-   ...(template?.showSummary===false?bands>1?wrap(ctx,'بخش ستون‌ها: '+(band+1)+' از '+bands,headerRight-headerLeft-2*PAD):[]:wrap(ctx,summary,headerRight-headerLeft-2*PAD))];
+   ...(visibleSummary?wrap(ctx,visibleSummary,headerRight-headerLeft-2*PAD):[])];
   const footer=template?.footerText.trim()?wrap(ctx,template.footerText,W-2*M-2*PAD):[];
   const footerHeight=footer.length*LINE+(pageNumber?LINE:0);
-  const top=Math.max(headerTop+title.length*TITLE_LINE+subtitle.length*LINE,M+logoH)+17;
-  const bottom=H-M-footerHeight-7;
+  const top=(free?M+freeHeader:Math.max(headerTop+title.length*TITLE_LINE+subtitle.length*LINE,M+logoH))+17;
+  const bottom=H-M-(free?freeFooter:footerHeight)-7;
   if(top+headerHeight+36>bottom)throw new Error('عنوان گزارش یا ستون‌ها برای صفحه PDF بیش از حد طولانی است.');
   let y=0;
   let pageRows:{index:number;y:number;height:number}[]=[];
   const newPage=()=>{
-   paintHeader(title,subtitle);
+   paintHeader(title,subtitle,visibleSummary);
    ctx.fillStyle=headerColor;ctx.fillRect(M,top,W-2*M,headerHeight);ctx.fillStyle=headerInk;ctx.font=HEADER;
    if(!pivot)drawLines(ctx,['ردیف'],tableRight,top,ROWNUM);
    if(hierarchy){
