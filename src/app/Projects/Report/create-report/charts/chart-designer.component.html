@@ -1,5 +1,5 @@
 <p-panel header="نمودارهای گزارش" styleClass="report-content-panel"><div class="designer-charts" dir="rtl">
- <header class="heading"><div><h2>طراحی نمودارها</h2><p>ستون‌های ذخیره‌شده گزارش را به نمودار تبدیل کنید.</p></div><div class="actions">
+ <header class="heading"><div><h2>طراحی نمودارها</h2><p>خروجی ذخیره‌شده گزارش را به نمودار تبدیل کنید.</p></div><div class="actions">
  @if(dirty){<small>تغییرات ذخیره‌نشده</small>}
  <p-button label="لغو تغییرات" severity="secondary" [outlined]="true" [disabled]="!dirty||saving" (onClick)="reset()"/>
  <p-button label="ذخیره نمودارها" icon="pi pi-check" [loading]="saving" [disabled]="!canEdit||!dirty||!valid" (onClick)="save()"/></div></header>
@@ -17,12 +17,28 @@
  @if(current;as c){
  <div class="actions"><strong>تنظیم نمودار</strong><p-button label="حذف" icon="pi pi-trash" severity="danger" size="small" [text]="true" [disabled]="!canEdit" (onClick)="remove()"/></div>
  <label>عنوان نمودار<input pInputText [(ngModel)]="c.title" (ngModelChange)="changed()" maxlength="256" [disabled]="!canEdit"/></label>
+ @if(savedPivot||isPivotChart){
+  <label>منبع نمودار</label><div class="actions">
+   <p-button label="جدول متقاطع (Pivot)" [outlined]="!isPivotChart" [disabled]="!canEdit||!savedPivot" (onClick)="changeSource(true)"/>
+   <p-button label="ستون‌های گزارش" [outlined]="isPivotChart" [disabled]="!canEdit" (onClick)="changeSource(false)"/>
+  </div>
+  @if(savedPivot&&!isPivotChart){<p class="notice">نمودار جدولی در خروجی Pivot نمایش داده نمی‌شود؛ برای نمایش کنار جدول متقاطع، منبع Pivot را انتخاب کنید.</p>}
+ }
  <label>نوع نمودار</label><div class="kinds">@for(k of kinds;track k.value){<button type="button" [class.selected]="c.type===k.value" [disabled]="!canEdit" (click)="changeType(k.value)"><i [class]="k.icon"></i><span>{{k.label}}</span></button>}</div>
+ @if(isPivotChart){
+  @if(!savedPivot){<p class="error">طرح جدول متقاطع در دسترس نیست؛ منبع نمودار را تغییر دهید یا Pivot را دوباره ذخیره کنید.</p>}
+  <label>محاسبه (محور مقدار)<app-dropdown [ValueMode]="true" [Options]="pivotMeasures | dropdownOptions:'measureGuid':'{label}':[{value:null,label:'انتخاب محاسبه'}]" DataIdName="value" OptionName="label" [Data]="c.pivotMeasureGuid" (DataValueChange)="changePivotMeasure($event)" [ReadOnly]="!canEdit||!savedPivot" AriaLabel="محاسبه Pivot" Placeholder="انتخاب محاسبه"/></label>
+  <p><strong>محور دسته‌بندی: </strong>{{categoryTitle}}</p>
+  <p><strong>سری‌های نمودار: </strong>{{seriesTitle}}</p>
+  <label class="check"><input type="checkbox" [(ngModel)]="c.pivotTranspose" (ngModelChange)="changed()" [disabled]="!canEdit||!savedPivot"/> جابه‌جایی محور سطرها و ستون‌ها</label>
+ }@else{
  @if(c.type!=='kpi'){<label>ستون دسته‌بندی<app-dropdown [ValueMode]="true" [Options]="columns | dropdownOptions:'outputGuid':'{persianName}':[{value:null,label:'انتخاب ستون'}]" DataIdName="value" OptionName="label" [Data]="c.dimensionGuid" (DataValueChange)="dimension($event)" [ReadOnly]="!canEdit" AriaLabel="ستون دسته‌بندی" Placeholder="انتخاب ستون"/></label>}
  <label>ستون‌های عددی ({{c.measureGuids.length}})</label><div class="measure-list">@for(x of measures;track x.outputGuid){<label class="check"><input type="checkbox" [checked]="c.measureGuids.includes(x.outputGuid)" (change)="toggle(x.outputGuid,$any($event.target).checked)" [disabled]="!canEdit||(!single&&c.measureGuids.length>=8&&!c.measureGuids.includes(x.outputGuid))"/>{{x.persianName}}</label>}
  @if(!measures.length){<p class="muted">ستون عددی مناسبی موجود نیست؛ در بخش ستون‌ها شمارش یا مجموع تعریف کنید.</p>}</div>
+ }
  <div class="actions"><label class="check"><input type="checkbox" [(ngModel)]="c.showLegend" (ngModelChange)="changed()" [disabled]="!canEdit"/> راهنما</label><label class="check"><input type="checkbox" [(ngModel)]="c.showValues" (ngModelChange)="changed()" [disabled]="!canEdit"/> مقادیر</label></div>
- <p class="notice">نمودار از کل نتیجه گزارش استفاده می‌کند؛ دسته‌بندی تکراری یا بیش از ۱۰۰۰ ردیف نیاز به اصلاح گروه‌بندی دارد. KPI فقط برای گزارش تک‌ردیفی است.</p>
+ @if(isPivotChart){<p class="notice">نمودار از مقادیر نهایی Pivot و فیلترهای پیش‌نمایش استفاده می‌کند؛ جمع‌های میانی و کل دوباره محاسبه نمی‌شوند.</p>}
+ @else{<p class="notice">نمودار از کل نتیجه گزارش استفاده می‌کند؛ دسته‌بندی تکراری یا بیش از ۱۰۰۰ ردیف نیاز به اصلاح گروه‌بندی دارد. KPI فقط برای گزارش تک‌ردیفی است.</p>}
  <p-button label="پیش‌نمایش نمودار" icon="pi pi-play" [loading]="previewLoading" [disabled]="!canPreview" (onClick)="run()"/>
  @if(previewError){<p class="error" role="alert">{{previewError}}</p>}
  @if(preview){<app-chart-renderer [value]="preview"/>}
