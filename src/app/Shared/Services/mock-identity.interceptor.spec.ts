@@ -62,13 +62,23 @@ describe('Local mock Identity', () => {
         expect(await firstValueFrom(http.post<boolean>(base+'/Identity/RoleAccess/CheckPagePermission',{menu:'/Report/Reports/Result/:ReportGUID'}))).toBeTrue();
     });
     it('does not allow a viewer to select an unassigned role', async () => {
-        await login('demo-viewer');
+        // This is an authorization-boundary test, not an NSwag Blob decoding
+        // test (covered above). Use the JSON transport to avoid an asynchronous
+        // FileReader dependency when the whole browser suite is running.
+        const token = await firstValueFrom(http.post<{key:string;userRole:number}>(base+'/Identity/User/Login',{
+            username:'demo-viewer',password:'demo123'
+        }));
+        expect(token.userRole).toBe(20303);
+        sessionStorage.setItem('Token',token.key);
         sessionStorage.setItem('UserRole','101');
         expect(demoRoleFor(demoUsers[2],101)).toBe(20303);
         expect(demoRoleCode(demoUsers[2],101)).toBe(103);
         expect(demoCanOpen(103,'/Report/CreateReport')).toBeFalse();
-        const menu = await firstValueFrom(TestBed.inject(MenuClient).menuBindUserMenu('/Report'));
-        expect(menu[0].items?.length).toBe(2);
+        const menu = await firstValueFrom(http.get<{items:{routerLink:string}[]}[]>(base+'/Identity/Menu/MenuBindUserMenu?SubPath=/Report'));
+        expect(menu[0].items.map(item=>item.routerLink)).toEqual(['/Report/Dashboard','/Report/Reports']);
+        expect(await firstValueFrom(http.post<boolean>(base+'/Identity/RoleAccess/CheckPagePermission',{
+            menu:'/Report/CreateReport'
+        }))).toBeFalse();
     });
     it('keeps the raw Swagger response DTOs separate from internal fixture metadata', async () => {
         await login();
