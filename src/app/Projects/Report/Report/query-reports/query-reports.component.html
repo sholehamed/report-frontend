@@ -1,0 +1,33 @@
+<div dir="rtl">
+ @if(reportGuid;as id){
+  <app-analytical-reports [reportGuid]="id"/>
+ }@else if(start){
+  <app-independent-draft-workspace [catalogGuid]="catalogGuid" [catalogName]="catalogName" [initialQuery]="start"
+   [enabled]="canStart" [queryEnabled]="canDesign" [compositionEnabled]="false" [guided]="true" [singleQuery]="true"
+   [independentLookupsEnabled]="access?.canUseIndependentLookups===true" [independentTableLayoutsEnabled]="access?.canUseIndependentTableLayouts===true"
+   [tableOptionsEnabled]="tableOptions" [viewOptionsEnabled]="tableOptions&&access?.canUseViewOptions===true"
+   [cascadesEnabled]="tableOptions&&access?.canUseParameterCascades===true" [queryOptionsEnabled]="queryOptions"
+   [queryInputBindingsEnabled]="queryOptions&&access?.canUseQueryInputBindings===true" (reportSaved)="reportSaved($event)" (close)="closeDraft()"/>
+ }@else if(editorOpen){
+  <app-custom-query-editor [catalogGuid]="catalogGuid" [catalogName]="catalogName" [previewEnabled]="canPreview" [designEnabled]="canDesign"
+   [independentStartEnabled]="canStart" [parametersEnabled]="parameters" [tableOptionsEnabled]="tableOptions"
+   [viewOptionsEnabled]="tableOptions&&access?.canUseViewOptions===true" [fkSuggestionsEnabled]="tableOptions&&access?.canUseFkSuggestions===true"
+   [cascadesEnabled]="tableOptions&&access?.canUseParameterCascades===true" [queryOptionsEnabled]="queryOptions"
+   [queryInputBindingsEnabled]="queryOptions&&access?.canUseQueryInputBindings===true" (startIndependent)="startReport($event)" (close)="closeEditor()"/>
+ }@else{
+  <p-panel header="گزارش کوئری SQL">
+   <div class="flex flex-col gap-4">
+    <p-button label="بازگشت به لیست گزارش‌ها" icon="pi pi-arrow-right" severity="secondary" [text]="true" [routerLink]="['/Report/Reports']"/>
+    @if(loading){<p role="status">در حال دریافت دسترسی و منابع...</p>}
+    @else if(error){<p role="alert">{{error}}</p><p-button label="تلاش مجدد" (onClick)="load()"/>}
+    @else if(!canAuthor){<p role="alert">دسترسی به مدیریت کوئری SQL در دسترس نیست.</p>}
+    @else{
+     <label>مجموعه اطلاعات</label>
+     <app-dropdown [ValueMode]="true" [Options]="catalogs" DataIdName="guid" OptionName="name" [Data]="catalogGuid"
+      (DataValueChange)="changeCatalog($event)" AriaLabel="مجموعه اطلاعات" Placeholder="انتخاب مجموعه"/>
+     <p-button label="مدیریت و اجرای کوئری" icon="pi pi-code" [disabled]="!catalogGuid" (onClick)="openEditor()"/>
+    }
+   </div>
+  </p-panel>
+ }
+</div>
