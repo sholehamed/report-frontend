@@ -11,6 +11,7 @@ import type {ChartData} from '../charts/report-chart.service';
 import {readFontBrowserFixture} from '../query-designer/custom-font-browser-fixture';
 import {validatePrintFontPayload,loadReportPrintFont} from './report-print-font';
 import {defaultPrintPlacement,validPrintPlacement,placementConflicts,updatePrintBlock,printBlockRect} from './report-print-placement';
+import {defaultExcelTemplate,validExcelTemplate} from './report-excel-template';
 import {ReportPrintPlacementComponent} from './report-print-placement.component';
 import {imagePagesPdf,renderReportPdf} from './report-pdf';
 import {pivotAxisSpans,pivotHeaderRows} from '../query-designer/pivot-presentation';
@@ -19,6 +20,18 @@ function chartFixture(count=2):ChartData{
   series:[{label:'زن',values:Array.from({length:count},(_,i)=>i+10)},{label:'مرد',values:Array.from({length:count},(_,i)=>i+20)}],error:null};
 }
 describe('Report export engine',()=>{
+ it('validates independent Excel appearance without changing PDF defaults',()=>{
+  const excel=defaultExcelTemplate(),pdf=defaultPrintTemplate();
+  expect(validExcelTemplate(excel)).toBeTrue();
+  expect(validPrintTemplate({...pdf,excel})).toBeTrue();
+  expect(validPrintTemplate(pdf)).toBeTrue();
+  expect(validPrintTemplate({...pdf,excel:{...excel,fontSize:99}})).toBeFalse();
+  expect(validExcelTemplate({...excel,headerColor:'red'})).toBeFalse();
+  expect(validExcelTemplate({...excel,title:'bad\nvalue'})).toBeFalse();
+  expect(validExcelTemplate({...excel,axisWidth:0})).toBeFalse();
+  expect(validExcelTemplate({...excel,fontName:'arbitrary' as 'Arial'})).toBeFalse();
+  expect(printPaper({...pdf,excel},0,false)).toEqual(printPaper(pdf,0,false));
+ });
  it('bounds placement, rejects collisions and missing or duplicate blocks, and retains legacy templates',()=>{
   const initial=defaultPrintPlacement();
   expect(validPrintPlacement(initial)).toBeTrue();
