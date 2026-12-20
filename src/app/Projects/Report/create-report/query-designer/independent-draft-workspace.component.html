@@ -12,7 +12,7 @@
  </div>
 }@else{
 <div class="independent-workspace" dir="rtl">
- <header class="workspace-header"><div><h2>{{guided?'انتخاب منابع گزارش':'گزارش چند مجموعه داده'}}</h2><small>{{catalogName}}</small></div>
+ <header class="workspace-header"><div><h2>{{singleQuery?'ساخت گزارش کوئری':guided?'انتخاب منابع گزارش':'گزارش چند مجموعه داده'}}</h2><small>{{catalogName}}</small></div>
  <div class="actions">@if(busy&&!tableCreating){<button pButton type="button" severity="secondary" (click)="cancel()">لغو درخواست</button>}<button pButton type="button" severity="secondary" [disabled]="busy||confirmClose" (click)="requestClose()">بستن</button></div></header>
  @if(error){<p class="error" role="alert">{{error}}</p>}
  @if(notice){<p role="status">{{notice}}</p>}
@@ -55,7 +55,7 @@
  @if(!draft||!guided){
  <p-panel header="۱. انتخاب منبع داده">
   <div class="picker">
-   <label>نوع منبع</label><app-dropdown [ValueMode]="true" [Options]="kindOptions" DataIdName="value" OptionName="label" [Data]="kind" (DataValueChange)="changeKind($event)" [ReadOnly]="locked" AriaLabel="نوع منبع مستقل"/>
+   @if(!singleQuery){<label>نوع منبع</label><app-dropdown [ValueMode]="true" [Options]="kindOptions" DataIdName="value" OptionName="label" [Data]="kind" (DataValueChange)="changeKind($event)" [ReadOnly]="locked" AriaLabel="نوع منبع مستقل"/>}
    @if(kind==='table'){
     <div class="actions">
      <button pButton type="button" class="reload-table-sources" severity="secondary" [outlined]="true" [disabled]="locked" (click)="loadTables()">دریافت / بازخوانی جدول‌ها و نماها</button>
@@ -93,15 +93,15 @@
    <app-dropdown [ValueMode]="true" [Options]="designOptions" DataIdName="value" OptionName="label" [Data]="designGuid" (DataValueChange)="chooseDesign($event)" [ReadOnly]="locked" AriaLabel="طرح ذخیره‌شده" Placeholder="انتخاب طرح"/>
    }
    <label for="independent-label">عنوان مجموعه داده</label><input id="independent-label" pInputText [(ngModel)]="name" [readonly]="locked" maxlength="256"/>
-   <button pButton type="button" class="add-dataset" [disabled]="!canAdd" (click)="add()">{{tableCreating?'در حال ایجاد طرح منبع...':'افزودن مجموعه داده'}}</button>
+   <button pButton type="button" class="add-dataset" [disabled]="!canAdd" (click)="add()">{{singleQuery?'انتخاب طرح کوئری':tableCreating?'در حال ایجاد طرح منبع...':'افزودن مجموعه داده'}}</button>
   </div>
  </p-panel>
- <p-panel header="۲. مجموعه‌های داده">
-  <p>{{datasets.length}} از ۸ مجموعه</p>
+ <p-panel [header]="singleQuery?'۲. طرح کوئری انتخاب‌شده':'۲. مجموعه‌های داده'">
+  @if(!singleQuery){<p>{{datasets.length}} از ۸ مجموعه</p>}
   @for(d of datasets;track d.datasetGuid;let i=$index){
    <div class="dataset-row">
     <div class="dataset-label"><small>{{i+1}} · {{d.sourceKind==='query'?'منبع داده':'گزارش ترکیبی'}}</small><input pInputText [ngModel]="d.label" (ngModelChange)="rename(d.datasetGuid,$event)" [readonly]="locked" maxlength="256" [attr.aria-label]="'عنوان مجموعه '+(i+1)"/></div>
-    <div class="actions"><button type="button" [disabled]="locked||i===0" (click)="move(i,-1)" aria-label="انتقال به بالا">بالا</button><button type="button" [disabled]="locked||i===datasets.length-1" (click)="move(i,1)" aria-label="انتقال به پایین">پایین</button><button type="button" [disabled]="locked" (click)="remove(d.datasetGuid)" aria-label="حذف مجموعه">حذف</button></div>
+    <div class="actions">@if(!singleQuery){<button type="button" [disabled]="locked||i===0" (click)="move(i,-1)" aria-label="انتقال به بالا">بالا</button><button type="button" [disabled]="locked||i===datasets.length-1" (click)="move(i,1)" aria-label="انتقال به پایین">پایین</button>}<button type="button" [disabled]="locked" (click)="remove(d.datasetGuid)" aria-label="حذف مجموعه">حذف</button></div>
    </div>
   }@empty{<p>هنوز مجموعه‌ای انتخاب نشده است.</p>}
   @if(!draft){<button pButton type="button" class="capture-draft" [disabled]="!canCapture" (click)="capture()">{{guided?'ادامه: عنوان و پارامترها':'ثبت منابع و ایجاد پیش‌نویس'}}</button>}
