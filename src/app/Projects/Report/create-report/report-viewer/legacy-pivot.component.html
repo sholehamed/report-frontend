@@ -1,7 +1,7 @@
 <section class="legacy-pivot" dir="rtl" aria-label="جدول متقاطع گزارش">
  <p-button styleClass="legacy-pivot-toggle" label="{{open?'بستن جدول متقاطع':'طراحی جدول متقاطع (Pivot)'}}" icon="pi pi-th-large" severity="secondary" [outlined]="true" [disabled]="!available" (onClick)="toggle()"/>
  @if(open){
-  <p class="muted">تمام ردیف‌های منطبق با فیلترها تا سقف ۱۰٬۰۰۰ ردیف محاسبه می‌شوند؛ نه فقط صفحه جاری.</p>
+  <p class="muted">تمام ردیف‌های منطبق با فیلترها محاسبه می‌شوند؛ نه فقط صفحه جاری.</p>
   @if(baseline){<p class="muted">طرح ذخیره‌شده برای این گزارش موجود است.</p>}
   <div class="pivot-axes">
    @for(a of ['row','column'];track a){
