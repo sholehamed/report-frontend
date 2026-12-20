@@ -49,6 +49,10 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  @Input() designName='';
  @Input() guided=false;
  @Input() viewOnly=false;
+ @Input() runtimeFilterOnly=false;
+ @Output() runtimeApplied=new EventEmitter<ParameterInput[]>();
+ private destroyed=false;
+ applyRuntimeFilters(){if(this.canPreview)this.runtimeApplied.emit(clone(this.sampleInputs()));}
  queryPageResult:IndependentQueryPage|null=null;
  queryPageSize=50;
  private queryPageInputs:ParameterInput[]=[];
@@ -135,7 +139,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  readonly visibilityOptions=[{value:'visible',label:'قابل ورود'},{value:'readonly',label:'فقط‌خواندنی'},{value:'hidden',label:'مخفی'}];
  readonly baseModes=[{value:'omit',label:'بدون مقدار / پیش‌فرض'},{value:'value',label:'مقدار مشخص'}];
  constructor(private api:ParameterProfileService,private sourcesApi:SemanticSourceService,private queryApi:CustomQueryAuthorService,private independentApi:IndependentReportService){}
- ngOnInit(){this.loadTargets();}
+ ngOnInit(){this.loadTargets();if(this.runtimeFilterOnly)queueMicrotask(()=>{if(!this.destroyed)this.applyRuntimeFilters();});}
  ngOnChanges(changes:SimpleChanges){
   if(changes['independentDefinition']||changes['viewOnly']||changes['designGuid'])this.queryPageResult=null;
   if(changes['independentTableLayoutsEnabled']||changes['independentDefinition']||changes['catalogGuid']||changes['designGuid']){
@@ -161,7 +165,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
    }
   }
  }
- ngOnDestroy(){this.pending?.unsubscribe();}
+ ngOnDestroy(){this.destroyed=true;this.pending?.unsubscribe();}
  get locked(){return this.busy||!!this.active||!!this.independentDefinition||this.confirmDiscard||this.independentSaveUncertain;}
  private run<T>(request:Observable<T>,accept:(data:T)=>void,message:string|((error:unknown)=>string)){
   if(this.busy||this.confirmDiscard)return;
@@ -561,6 +565,7 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
   p.querySource={...source,...(ordinal!==null?{displayOrdinal:ordinal}:{})};
   if(edges.length)p.queryBindings=edges;
  }
+ get hasRuntimeVisibleParameters(){return this.runtimeParameters.some(p=>p.presentation.visibility==='visible'&&p.valueSource!=='organization');}
  get runtimeParameters(){return cascadeOrder(this.parameters)??this.parameters;}
  hasDependencies(p:ParameterDefinition){return !!p.dependencies?.length||!!p.queryBindings?.length;}
  private clearEdges(p:ParameterDefinition){delete p.dependencies;delete p.queryBindings;delete this.dependencyParent[p.id];delete this.dependencyField[p.id];}
