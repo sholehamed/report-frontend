@@ -1,3 +1,4 @@
+import {QueryReportsComponent} from '../../Report/query-reports/query-reports.component';
 import {Router,provideRouter} from '@angular/router';
 import {By} from '@angular/platform-browser';
 import {IndependentDraftWorkspaceComponent} from '../query-designer/independent-draft-workspace.component';
@@ -82,6 +83,7 @@ describe('RPT-30B contextual source details in Chrome',()=>{
  beforeEach(()=>TestBed.configureTestingModule({imports:[SelectTablesComponent],providers:[provideRouter([]),provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
  async function setup(canAuthor=false,canCompose=false,access:Record<string,boolean>={}){
   const fixture=TestBed.createComponent(SelectTablesComponent),http=TestBed.inject(HttpTestingController);
+  fixture.componentRef.setInput('showAdvancedSources',true); // opt into suspended capabilities only for their regression tests
   fixture.detectChanges(false);
   http.expectOne(root+'/CustomQueries/Access').flush({canAuthor,canCompose,executionAllowed:false,...access});
   http.expectOne(root+'/Catalogs').flush([{guid:'c',name:'اطلاعات'}]);
@@ -90,6 +92,22 @@ describe('RPT-30B contextual source details in Chrome',()=>{
   await fixture.whenStable();fixture.detectChanges(false);
   return {fixture,http,host:fixture.nativeElement as HTMLElement};
  }
+ it('keeps the normal report designer limited to ordinary sources even for administrators',async()=>{
+  const fixture=TestBed.createComponent(SelectTablesComponent),http=TestBed.inject(HttpTestingController);
+  fixture.detectChanges(false);
+  http.expectNone(root+'/CustomQueries/Access');
+  http.expectOne(root+'/Catalogs').flush([{guid:'c',name:'اطلاعات'}]);
+  await Promise.resolve();http.expectOne(root+'/Sources/c').flush(sources);
+  await fixture.whenStable();fixture.detectChanges(false);
+  const host=fixture.nativeElement as HTMLElement,c=fixture.componentInstance;
+  expect(host.querySelectorAll('.source-row').length).toBe(2);
+  expect(host.querySelector('.query-editor-open,.composition-open,.independent-open')).toBeNull();
+  c.canAuthorQueries=true;c.canComposeQueries=true;c.canUseIndependentReports=true;
+  c.openQueryEditor();c.openComposition();c.openIndependent();fixture.detectChanges(false);
+  expect(c.queryEditorOpen||c.compositionOpen||c.independentOpen).toBeFalse();
+  expect(host.querySelector('.query-editor-open,.composition-open,.independent-open')).toBeNull();
+  fixture.destroy();http.verify();
+ });
  it('only exposes the query editor for an authorized author without affecting the source list',async()=>{
   const {fixture,http,host}=await setup(true);
   expect(host.querySelector('.query-editor-open')).not.toBeNull();
@@ -2454,5 +2472,38 @@ describe('RPT-35F.8 independent dataset draft workspace',()=>{
   expect(request.request.body).toEqual({reportGuid:definition.guid,inputs:[]});editor.cancel();
   expect(request.cancelled).toBeTrue();expect(editor.independentResult).toBeNull();
   fixture.destroy();
+ });
+});
+
+describe('RPT-57A separate query report workspace',()=>{
+ const base='http://127.0.0.1:1006',root=base+'/Report/Report/Designer';
+ beforeEach(()=>TestBed.configureTestingModule({imports:[QueryReportsComponent,IndependentDraftWorkspaceComponent],
+  providers:[provideRouter([]),provideHttpClient(),provideHttpClientTesting(),provideNoopAnimations(),{provide:Report_BASE_URL,useValue:base}]}));
+ it('loads catalogs only after query author permission is granted and starts a single pinned query',()=>{
+  const fixture=TestBed.createComponent(QueryReportsComponent),http=TestBed.inject(HttpTestingController),c=fixture.componentInstance;
+  fixture.componentRef.setInput('reportGuid',null);fixture.detectChanges(false);
+  http.expectOne(root+'/CustomQueries/Access').flush({canAuthor:true,executionAllowed:false,canPreview:true,canDesign:true,canUseIndependentReports:true});
+  const catalog='00000000-0000-0000-0000-000000000001',design='00000000-0000-0000-0000-000000000002',revision='00000000-0000-0000-0000-000000000003';
+  http.expectOne(root+'/Catalogs').flush([{guid:catalog,name:'پرسنل'}]);
+  fixture.detectChanges(false);expect(c.canStart).toBeTrue();
+  c.openEditor();c.startReport({catalogGuid:'wrong',designGuid:design,revisionGuid:revision,name:'تردد',sampleValues:{}});expect(c.start).toBeNull();
+  c.startReport({catalogGuid:catalog,designGuid:design,revisionGuid:revision,name:'تردد',sampleValues:{}});
+  expect(c.start?.designGuid).toBe(design);expect(c.editorOpen).toBeFalse();
+  const navigate=spyOn(TestBed.inject(Router),'navigate').and.resolveTo(true);
+  c.reportSaved({guid:design,name:'تردد',schemas:[],metadataVerified:true,executionAllowed:false});
+  expect(navigate).toHaveBeenCalledOnceWith(['/Report/Reports'],{queryParams:{kind:'query',report:design}});
+  fixture.destroy();http.verify();
+ });
+ it('denies composition and multiple datasets in the new single-query workflow',()=>{
+  const fixture=TestBed.createComponent(IndependentDraftWorkspaceComponent),c=fixture.componentInstance;
+  c.enabled=true;c.queryEnabled=true;c.compositionEnabled=true;c.singleQuery=true;
+  c.catalogGuid='00000000-0000-0000-0000-000000000001';
+  expect(c.kindOptions.map(k=>k.value)).toEqual(['query']);
+  c.changeKind('table');expect(c.kind).toBe('query');
+  c.changeKind('composition');expect(c.kind).toBe('query');
+  c.datasets=[{datasetGuid:'00000000-0000-0000-0000-000000000002',designGuid:'00000000-0000-0000-0000-000000000003',sourceKind:'query',label:'تردد'}];
+  expect(c.canCapture).toBeTrue();expect(c.canAdd).toBeFalse();
+  c.datasets.push({...c.datasets[0],datasetGuid:'00000000-0000-0000-0000-000000000004',label:'دوم'});
+  expect(c.canCapture).toBeFalse();fixture.destroy();
  });
 });
