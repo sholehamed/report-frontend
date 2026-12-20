@@ -1,6 +1,6 @@
 <section dir="rtl" class="print-designer">
  <header class="top">
-  <div><h2>قالب چاپ گزارش</h2><p>تنظیمات روی خروجی PDF گزارش معمولی یا جدول متقاطع اعمال می‌شوند.</p></div>
+  <div><h2>قالب خروجی گزارش</h2><p>طراحی مستقل PDF و Excel برای گزارش معمولی یا جدول متقاطع.</p></div>
   <div class="actions">
    <button pButton type="button" class="p-button-outlined" [disabled]="loading||saving||dirty||logoLoading" (click)="load()">بازخوانی</button>
    <button pButton type="button" class="p-button-outlined" [disabled]="!revision||loading||saving||logoLoading" (click)="restoreDefault()">قالب پیش‌فرض</button>
@@ -12,6 +12,11 @@
  @if(error){<p role="alert" class="error">{{error}}</p>}
  @if(message){<p role="status">{{message}}</p>}
  @if(revision){
+  <div class="output-tabs" role="group" aria-label="نوع قالب خروجی">
+   <button type="button" [attr.aria-pressed]="outputMode==='pdf'" [class.selected]="outputMode==='pdf'" (click)="outputMode='pdf'"><i class="pi pi-file-pdf"></i> قالب PDF</button>
+   <button type="button" [attr.aria-pressed]="outputMode==='excel'" [class.selected]="outputMode==='excel'" (click)="outputMode='excel'"><i class="pi pi-file-excel"></i> قالب Excel</button>
+  </div>
+  @if(outputMode==='pdf'){
   <div class="workspace">
    <div class="properties">
     <fieldset [disabled]="saving||logoLoading">
@@ -114,5 +119,77 @@
     @if(previewUrl){<iframe [src]="previewUrl" title="پیش‌نمایش فایل PDF"></iframe>}
    </div>
   </div>
+  }@else{
+   <div class="workspace">
+    <div class="properties">
+     <fieldset [disabled]="saving||logoLoading">
+      <legend>تنظیمات فایل Excel</legend>
+      <label class="check"><input type="checkbox" [ngModel]="!!draft.excel" (ngModelChange)="toggleExcel($event)"/> قالب اختصاصی Excel</label>
+      @if(draft.excel;as excel){
+       <label class="color-control">رنگ سرستون‌ها<input type="color" [(ngModel)]="excel.headerColor" (ngModelChange)="change()"/></label>
+       <label class="check"><input type="checkbox" [(ngModel)]="excel.bandedRows" (ngModelChange)="change()"/> رنگ ردیف‌های یکی در میان</label>
+       @if(excel.bandedRows){<label class="color-control">رنگ ردیف دوم<input type="color" [(ngModel)]="excel.alternateColor" (ngModelChange)="change()"/></label>}
+       <label>فونت
+        <select [(ngModel)]="excel.fontName" (ngModelChange)="change()">
+         <option value="Calibri">Calibri</option><option value="Arial">Arial</option><option value="Tahoma">Tahoma</option>
+        </select>
+       </label>
+       <small>فونت باید در سیستم بازکننده فایل نصب باشد.</small>
+       <label>اندازه فونت (pt)<input pInputText type="number" min="9" max="18" step="1" [(ngModel)]="excel.fontSize" (ngModelChange)="change()"/></label>
+       <label>عرض ستون‌ها<input pInputText type="number" min="12" max="60" step="1" [(ngModel)]="excel.columnWidth" (ngModelChange)="change()"/></label>
+       <label>عرض محور سطرهای Pivot<input pInputText type="number" min="16" max="80" step="1" [(ngModel)]="excel.axisWidth" (ngModelChange)="change()"/></label>
+       <label class="check"><input type="checkbox" [(ngModel)]="excel.wrapText" (ngModelChange)="change()"/> شکستن متن طولانی در سلول</label>
+       <label class="check"><input type="checkbox" [(ngModel)]="excel.borders" (ngModelChange)="change()"/> خطوط دور سلول‌ها</label>
+       <label class="check"><input type="checkbox" [(ngModel)]="excel.freezeHeaders" (ngModelChange)="change()"/> ثابت کردن سرستون‌ها و محورهای Pivot</label>
+       <label class="check"><input type="checkbox" [(ngModel)]="excel.autoFilter" (ngModelChange)="change()"/> فعال کردن فیلتر سرستون (گزارش معمولی)</label>
+       <label class="check"><input type="checkbox" [(ngModel)]="excel.showTitle" (ngModelChange)="change()"/> درج سطر عنوان</label>
+       @if(excel.showTitle){<label>عنوان اختصاصی Excel<input pInputText maxlength="160" [placeholder]="reportName||'عنوان گزارش'" [(ngModel)]="excel.title" (ngModelChange)="change()"/></label>}
+      }@else{<small>خروجی Excel فعلاً از چیدمان پیش‌فرض قبلی استفاده می‌کند.</small>}
+     </fieldset>
+     @if(!valid){<p role="alert" class="error">مقادیر قالب معتبر نیستند؛ تنظیمات PDF و Excel را بررسی کنید.</p>}
+    </div>
+    <div class="preview">
+     <div class="preview-top"><h3>پیش‌نمایش Excel</h3><label>نوع نمونه
+      <select [(ngModel)]="excelSample"><option value="normal">گزارش معمولی</option><option value="pivot">جدول متقاطع</option></select>
+     </label></div>
+     @if(draft.excel;as excel){
+      <div class="excel-preview-stage">
+       <table class="excel-sample" [class.bordered]="excel.borders" [class.no-wrap]="!excel.wrapText" [style.font-family]="excel.fontName" [style.font-size.pt]="excel.fontSize">
+        <colgroup><col [style.width]="(excelSample==='pivot'?excel.axisWidth:excel.columnWidth)+'ch'"/>
+         <col [style.width]="excel.columnWidth+'ch'"/><col [style.width]="excel.columnWidth+'ch'"/>
+         @if(excelSample==='pivot'){<col [style.width]="excel.columnWidth+'ch'"/>}
+        </colgroup>
+        <thead [style.background]="excel.headerColor" [style.color]="excelInk(excel.headerColor)">
+         @if(excel.showTitle){<tr><th class="excel-title" [attr.colspan]="excelSample==='pivot'?4:3">{{excel.title||reportName||'عنوان گزارش'}}</th></tr>}
+         @if(excelSample==='normal'){
+          <tr><th>عنوان @if(excel.autoFilter){<i class="pi pi-filter"></i>}</th><th>تعداد @if(excel.autoFilter){<i class="pi pi-filter"></i>}</th><th>کد @if(excel.autoFilter){<i class="pi pi-filter"></i>}</th></tr>
+         }@else{
+          <tr><th rowspan="2">رشته</th><th colspan="2">روزانه</th><th rowspan="2">جمع سطر</th></tr><tr><th>زن</th><th>مرد</th></tr>
+         }
+        </thead>
+        <tbody>
+         @if(excelSample==='normal'){
+          <tr><td>نمونه اول</td><td>120</td><td>001</td></tr>
+          <tr [style.background]="excel.bandedRows?excel.alternateColor:null"><td>نمونه دوم با عنوان طولانی</td><td>45</td><td>002</td></tr>
+          <tr><td>نمونه سوم</td><td>32</td><td>003</td></tr>
+         }@else{
+          <tr><td>زبان انگلیسی</td><td>40</td><td>50</td><td class="excel-subtotal">90</td></tr>
+          <tr [style.background]="excel.bandedRows?excel.alternateColor:null"><td>مهندسی کامپیوتر</td><td>35</td><td>60</td><td class="excel-subtotal">95</td></tr>
+          <tr class="excel-total" [style.background]="excel.headerColor" [style.color]="excelInk(excel.headerColor)"><td>جمع کل</td><td>75</td><td>110</td><td>185</td></tr>
+         }
+        </tbody>
+       </table>
+      </div>
+      @if(excel.freezeHeaders){<small>سطرهای عنوان و سرستون در فایل ثابت می‌مانند؛ در Pivot محورهای سطر نیز ثابت هستند.</small>}
+     }@else{<p>برای مشاهده و تنظیم ظاهر، قالب اختصاصی Excel را فعال کنید.</p>}
+     <div class="actions">
+      <button pButton type="button" [disabled]="!canDownloadExcel" (click)="downloadExcel()"><i class="pi pi-file-excel"></i> دریافت Excel واقعی</button>
+     </div>
+     @if(dirty){<small>برای دریافت فایل با قالب جدید، ابتدا ذخیره قالب را بزنید.</small>}
+     @if(excelDownloading){<p role="status">در حال اجرای گزارش و تولید Excel...</p>}
+     @if(excelError){<p class="error" role="alert">{{excelError}}</p>}
+    </div>
+   </div>
+  }
  }
 </section>
