@@ -40,11 +40,11 @@ export function validatePivotDefinition(d:PivotDefinition,columns:CustomQueryVer
  }
  return {...structuredClone(d),measures:d.measures.map(m=>{const {formula,...base}=m;return {...structuredClone(base),label:m.label.trim(),...(m.operation==='formula'?{formula:freezeFormula(formula,baseIds)}:{})};})};
 }
-export function verifiedPivotResult(v:PivotResult,d:PivotDefinition):PivotResult{
+export function verifiedPivotResult(v:PivotResult,d:PivotDefinition,maxSourceRows=10000):PivotResult{
  const baseIds=new Set(d.measures.filter(m=>m.operation!=='formula').map(m=>m.measureGuid));
  const sameFormula=(m:PivotMeasure,expected:PivotMeasure)=>expected.operation==='formula'?
   JSON.stringify(freezeFormula(m.formula,baseIds))===JSON.stringify(freezeFormula(expected.formula,baseIds)):m.formula==null;
- if(!v||v.datasetGuid!==d.datasetGuid||!Number.isSafeInteger(v.sourceRows)||v.sourceRows<0||v.sourceRows>10000||
+ if(!v||v.datasetGuid!==d.datasetGuid||!Number.isSafeInteger(v.sourceRows)||v.sourceRows<0||v.sourceRows>maxSourceRows||
  !Array.isArray(v.measures)||v.measures.length!==d.measures.length||
  !v.measures.every((m,i)=>!!m&&m.measureGuid===d.measures[i].measureGuid&&m.label===d.measures[i].label&&m.operation===d.measures[i].operation&&sameField(m.value,d.measures[i].value)&&sameFormula(m,d.measures[i]))||
  !Array.isArray(v.rows)||!Array.isArray(v.columns)||!Array.isArray(v.columnTotals)||

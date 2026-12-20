@@ -97,8 +97,20 @@ describe('RPT-51C legacy report pivot',()=>{
   expect(c.result?.grandTotals).toEqual(['31']);expect(c.canSave).toBeFalse();
   c.saveDefinition();expect(api.savePivot).not.toHaveBeenCalled();c.ngOnDestroy();
  });
+ it('accepts the complete 45,000-row ordinary report pivot and enables saving',()=>{
+  const pending=new Subject<ReportPreview>(),api=jasmine.createSpyObj<ReportPreviewService>('api',['pivot']);
+  api.pivot.and.returnValue(pending);
+  const c=new LegacyPivotComponent(api);
+  c.reportId=id;c.columns=[{name:'a',persianName:'الف',outputGuid:a},{name:'b',persianName:'ب',outputGuid:b}];
+  c.allowSave=true;c.pivotRevision='A'.repeat(64);c.ngOnChanges();c.toggle();
+  c.rows=[a];c.cols=[b];c.measures=structuredClone(request.measures);
+  const large={...result,sourceRows:45000,rows:[{key:['ب'],cells:[['45000']],totals:['45000']}],columnTotals:[['45000']],grandTotals:['45000']};
+  c.run();pending.next({columns:[],data:[],totalCount:45000,pageNumber:1,pageSize:25,totalPages:0,pivot:large});
+  expect(c.result?.sourceRows).toBe(45000);expect(c.result?.grandTotals).toEqual(['45000']);
+  expect(c.canSave).toBeTrue();expect(c.error).toBe('');c.ngOnDestroy();
+ });
  it('rejects mismatched and malformed matrix results',()=>{
-  expect(()=>verifyLegacyPivot({...result,sourceRows:10001},id,request)).toThrow();
+  expect(()=>verifyLegacyPivot({...result,sourceRows:2_147_483_648},id,request)).toThrow();
   expect(()=>verifyLegacyPivot({...result,measures:[{...result.measures[0],measureGuid:a}]},id,request)).toThrow();
   expect(()=>verifyLegacyPivot({...result,grandTotals:['bad']},id,request)).toThrow();
  });

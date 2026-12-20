@@ -40,7 +40,7 @@ export function verifyLegacyPivot(result:PivotResult|undefined,reportId:string,r
  });
  const definition:PivotDefinition={contractVersion:2,datasetGuid:reportId.toLowerCase(),rowDimensions:request.rowOutputGuids.map(field),
   columnDimensions:request.columnOutputGuids.map(field),measures,rowSubtotals:request.rowSubtotals,columnSubtotals:request.columnSubtotals};
- return verifiedPivotResult(result,definition);
+ return verifiedPivotResult(result,definition,2_147_483_647);
 }
 
 @Component({selector:'app-legacy-pivot',standalone:true,imports:[FormsModule,ButtonModule,DropdownComponent],
@@ -146,7 +146,11 @@ export class LegacyPivotComponent implements OnChanges,OnDestroy{
   this.pending=(saved?this.api.runSavedPivot(this.reportId,filters,revision!):this.api.pivot(this.reportId,filters,request)).subscribe({
    next:data=>{this.busy=false;try{if(data.totalCount!==data.pivot?.sourceRows||data.data.length!==0||(saved&&data.pivotRevision!==revision))throw new Error('Invalid result');this.result=verifyLegacyPivot(data.pivot,this.reportId,request);}
     catch{this.error='پاسخ جدول متقاطع معتبر نیست.';}},
-   error:()=>{this.busy=false;this.error='محاسبه جدول متقاطع ناموفق بود. فیلترها، نوع ستون‌ها و سقف ۱۰٬۰۰۰ ردیف را بررسی کنید.';}
+   error:err=>{this.busy=false;const detail=err?.error?.detail;this.error=[
+    'زمان محاسبه جدول متقاطع بیش از حد مجاز بود؛ فیلتر گزارش را محدود کنید.',
+    'ساختار یا حجم جدول متقاطع چندمحوره معتبر نیست.',
+    'تعداد ردیف‌ها از ظرفیت نمایش گزارش بیشتر است.'
+   ].includes(detail)?detail:'محاسبه جدول متقاطع ناموفق بود. فیلترها، نوع ستون‌ها و تعداد مقادیر متمایز محورهای گزارش را بررسی کنید.';}
   });
  }
  cancel(){this.invalidate();}
