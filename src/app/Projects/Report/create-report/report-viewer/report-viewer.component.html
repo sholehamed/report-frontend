@@ -26,6 +26,11 @@
         }
         @if(isPivot||authorPivot){
             @if(effectiveId;as id){<app-legacy-pivot [reportId]="id" [columns]="result.columns" [filters]="appliedFilters" [savedPivot]="result.savedPivot??null" [pivotRevision]="result.pivotRevision??null" [allowSave]="allowPivotSave" [showExports]="false" [primaryResult]="result.pivot??null" [startEditing]="authorPivot" [configured]="result.pivotConfigured??false" (savedChange)="pivotSaved()" (editingChange)="setPivotEditing($event)"/>}
+            @if(showCharts&&isPivot&&!authorPivot&&!pivotEditing&&result.pivotCharts?.length){
+                <section aria-label="نمودارهای جدول متقاطع" class="pivot-charts" style="display:grid;gap:1rem;margin-top:1rem">
+                    @for(chart of result.pivotCharts;track chart.definition.guid){<app-chart-renderer [value]="chart"/>}
+                </section>
+            }
         }@else{
         <div class="preview-metrics"><div><small>تعداد ردیف‌های نتیجه</small><strong>{{result.totalCount}}</strong></div><div><small>ستون‌های خروجی</small><strong>{{result.columns.length}}</strong></div><div><small>صفحه</small><strong>{{result.totalPages?page:0}} / {{result.totalPages}}</strong></div></div>
         <div class="result-scroll">
