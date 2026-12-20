@@ -5,10 +5,38 @@ import {provideHttpClientTesting,HttpTestingController} from '@angular/common/ht
 import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {ReportExportService,attachmentName,safeName,exportError} from './report-export.service';
-import {defaultPrintTemplate,validPrintTemplate,printPaper,printHeaderInk} from './report-print-template';
+import {defaultPrintTemplate,validPrintTemplate,printPaper,printHeaderInk,defaultPrintLayout,validPrintLogo,normalizePrintLogo} from './report-print-template';
 import {imagePagesPdf,renderReportPdf} from './report-pdf';
 import {pivotAxisSpans,pivotHeaderRows} from '../query-designer/pivot-presentation';
 describe('Report export engine',()=>{
+ it('round-trips a normalized local raster logo and rejects invalid layouts',async()=>{
+  const canvas=document.createElement('canvas');canvas.width=64;canvas.height=32;
+  const ctx=canvas.getContext('2d')!;ctx.fillStyle='#176e69';ctx.fillRect(0,0,64,32);
+  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG')),'image/png'));
+  const logo=await normalizePrintLogo(new File([blob],'logo.png',{type:'image/png'}));
+  expect(validPrintLogo(logo)).toBeTrue();expect(validPrintLogo('https://example.invalid/logo.png')).toBeFalse();
+  expect(validPrintLogo(logo+'AAAA')).toBeFalse();
+  const layout={...defaultPrintLayout(),logoPng:logo,titleAlignment:'center' as const,headerAlignment:'left' as const,
+    footerAlignment:'left' as const,logoAlignment:'right' as const,titleSize:28,bodySize:18,titleColor:'#223344'};
+  expect(validPrintTemplate({...defaultPrintTemplate(),layout})).toBeTrue();
+  expect(validPrintTemplate({...defaultPrintTemplate(),layout:{...layout,bodySize:100}})).toBeFalse();
+  const draw=spyOn(CanvasRenderingContext2D.prototype,'drawImage').and.callThrough();
+  const positions:{text:string;align:CanvasTextAlign;font:string;x:number}[]=[];
+  const real=CanvasRenderingContext2D.prototype.fillText;
+  spyOn(CanvasRenderingContext2D.prototype,'fillText').and.callFake(function(this:CanvasRenderingContext2D,text:string,x:number,y:number,maxWidth?:number){
+    positions.push({text,align:this.textAlign,font:this.font,x});
+    if(maxWidth===undefined)real.call(this,text,x,y);else real.call(this,text,x,y,maxWidth);
+  });
+  const pdf=await renderReportPdf({title:'آمار',headers:['رشته','تعداد'],rows:[['رشته الف','12']],
+   printTemplate:{...defaultPrintTemplate(),title:'عنوان',headerText:'سربرگ',footerText:'پابرگ',layout}});
+  expect(pdf.size).toBeGreaterThan(1000);expect(draw).toHaveBeenCalled();
+  expect(positions.find(p=>p.text==='عنوان')?.align).toBe('center');
+  expect(positions.find(p=>p.text==='عنوان')?.font).toContain('28px');
+  expect(positions.find(p=>p.text==='سربرگ')?.align).toBe('left');
+  expect(positions.find(p=>p.text==='پابرگ')?.align).toBe('left');
+  expect(positions.find(p=>p.text==='12')?.font).toContain('18px');
+ });
+
  it('validates template input and keeps legacy automatic paper sizing',()=>{
   const t=defaultPrintTemplate();expect(validPrintTemplate(t)).toBeTrue();
   expect(validPrintTemplate({...t,marginMm:0})).toBeFalse();
