@@ -47,6 +47,21 @@
      @if(draft.chartPlacement!=='none'){<small>نمودارهای تب نمودارها با داده‌های جاری در صفحات جداگانه چاپ می‌شوند.</small>}
     </fieldset>
     <fieldset [disabled]="saving||logoLoading">
+     <legend>فونت چاپ</legend>
+     <label>خانواده فونت
+      <select [ngModel]="selectedFontKey" (ngModelChange)="selectFont($event)" [disabled]="saving||catalogLoading">
+       <option value="default">فونت پیش‌فرض برنامه</option>
+       @if(fontMissing){<option [value]="selectedFontKey">نسخه ذخیره‌شده</option>}
+       @for(option of fontOptions;track option.key){<option [value]="option.key">{{option.label}}</option>}
+      </select>
+     </label>
+     @if(catalogLoading||fontLoading){<small role="status">در حال دریافت فونت...</small>}
+     @if(catalogError){<p role="alert" class="error">{{catalogError}}</p><button pButton type="button" class="p-button-text" (click)="loadCatalog()">بارگیری مجدد فونت‌ها</button>}
+     @if(fontError){<p role="alert" class="error">{{fontError}}</p><button pButton type="button" class="p-button-text" (click)="refreshFont()">تلاش مجدد</button>}
+     @if(draft.font&&fontReady){<small [style.font-family]="fontFamily">نمونه: گزارش آمار پرسنل — ۱۲۳۴۵۶۷۸۹۰</small>}
+     @if(!catalogLoading&&!fontCatalog.length&&!catalogError){<small>فونت دیگری در مخزن نصب یا برای نقش جاری مجاز نشده است.</small>}
+    </fieldset>
+    <fieldset [disabled]="saving||logoLoading">
      <legend>چیدمان و ظاهر</legend>
      @for(field of alignFields;track field.key){
       <div class="alignment-control"><label>{{field.label}}</label><div class="alignment-buttons" role="group" [attr.aria-label]="field.label">
@@ -68,7 +83,7 @@
    <div class="preview">
     <div class="preview-top"><h3>پیش‌نمایش قالب</h3><span>چیدمان نمونه</span></div>
     <div class="paper-stage">
-     <div class="paper" [style.aspect-ratio]="pageRatio" [style.padding.%]="draft.marginMm/3" [style.font-size.em]="draft.layout.bodySize/20">
+     <div class="paper" [style.aspect-ratio]="pageRatio" [style.padding.%]="draft.marginMm/3" [style.font-size.em]="draft.layout.bodySize/20" [style.font-family]="fontFamily">
       <div class="paper-header" [class.logo-center]="draft.layout.logoAlignment==='center'" [class.logo-right]="draft.layout.logoAlignment==='right'">
        @if(draft.layout.logoPng){<img class="paper-logo" [src]="draft.layout.logoPng" alt="لوگوی گزارش"/>}
        <div class="paper-header-text">
@@ -86,7 +101,7 @@
      </div>
     </div>
     <div class="actions">
-     <button pButton type="button" [disabled]="previewing||saving||logoLoading||!valid" (click)="previewPdf()"><i class="pi pi-file-pdf"></i> پیش‌نمایش PDF واقعی</button>
+     <button pButton type="button" [disabled]="previewing||saving||logoLoading||!valid||!fontReady" (click)="previewPdf()"><i class="pi pi-file-pdf"></i> پیش‌نمایش PDF واقعی</button>
      @if(previewUrl){<button pButton type="button" class="p-button-outlined" (click)="downloadPreview()">دریافت PDF</button>}
     </div>
     @if(previewing){<p role="status">در حال اجرای گزارش و تولید PDF...</p>}
