@@ -9,6 +9,7 @@ import {firstValueFrom,filter,Subscription} from 'rxjs';
 import {ButtonModule} from 'primeng/button';
 import {LayoutService} from '../../../Shared/layout/service/layout.service';
 import {SelectTablesComponent} from './select-tables/select-tables.component';
+import type {RuntimeValue} from './filters/report-filter.service';
 import {FilterDesignerComponent} from './filters/filter-designer.component';
 import {OutputDesignComponent} from './output-design/output-design.component';
 import {ChartDesignerComponent} from './charts/chart-designer.component';
@@ -28,7 +29,7 @@ export class CreateReportComponent implements OnInit,OnDestroy {
     ReportGUID:string|null=null;
     reportName='';
     renameVisible=false;renameSaving=false;renameDraft='';renameError='';
-    get workspaceBusy(){return this.independentEditing||this.sourceBusy||this.outputDirty||this.chartDirty||this.filterDirty||this.renameVisible||this.renameSaving;}
+    get workspaceBusy(){return this.independentEditing||this.sourceBusy||this.outputDirty||this.chartDirty||this.filterDirty||this.pivotBusy||this.renameVisible||this.renameSaving;}
     get canRename(){return !!this.ReportGUID&&!this.workspaceBusy;}
     get validRename(){const name=this.renameDraft.trim();return !!name&&name.length<=256&&name!==this.reportName;}
     openRename(){if(!this.canRename)return;this.renameDraft=this.reportName;this.renameError='';this.renameVisible=true;}
@@ -41,6 +42,7 @@ export class CreateReportComponent implements OnInit,OnDestroy {
       finally{this.renameSaving=false;}
     }
     tab=0;
+    previewFilters:RuntimeValue[]=[];
     @ViewChild(OutputDesignComponent) outputDesigner?:OutputDesignComponent;
     sourceBusy=false;
     browserOpen=true;
@@ -48,13 +50,14 @@ export class CreateReportComponent implements OnInit,OnDestroy {
     sourcesChanged(){void this.outputDesigner?.load();}
     outputDirty=false;
     chartDirty=false;
+    pivotBusy=false;
     filterDirty=false;
     message='';
     readonly tabs=[
         {title:'طراحی گزارش',hint:'منابع، ارتباط‌ها و محاسبات',icon:'pi pi-sitemap'},
         {title:'شرط‌ها',hint:'فیلترهای گزارش',icon:'pi pi-filter'},
-        {title:'نمودارها',hint:'طراحی نمایش تصویری',icon:'pi pi-chart-pie'},
-        {title:'پیش‌نمایش',hint:'مشاهده خروجی واقعی',icon:'pi pi-chart-bar'}
+        {title:'پیش‌نمایش',hint:'مشاهده خروجی و تعریف Pivot',icon:'pi pi-chart-bar'},
+        {title:'نمودارها',hint:'طراحی نمایش تصویری خروجی',icon:'pi pi-chart-pie'}
     ];
     constructor(layout:LayoutService,private route:ActivatedRoute,private location:Location,private report:ReportClient,private router:Router){layout.closeMenuIfOpen();}
     ngOnInit(){
@@ -68,8 +71,8 @@ export class CreateReportComponent implements OnInit,OnDestroy {
         const independent=!!id&&this.route.snapshot.queryParamMap.get('kind')==='independent';
         const key=(independent?'independent:':'standard:')+(id??'');
         if(this.routeKey===key)return;
-        this.routeKey=key;this.titleRequest?.unsubscribe();this.reportName='';this.message='';this.tab=0;
-        this.sourceBusy=false;this.outputDirty=false;this.chartDirty=false;this.filterDirty=false;this.manualSource=null;
+        this.routeKey=key;this.titleRequest?.unsubscribe();this.reportName='';this.message='';this.tab=0;this.previewFilters=[];
+        this.sourceBusy=false;this.outputDirty=false;this.chartDirty=false;this.filterDirty=false;this.pivotBusy=false;this.manualSource=null;
         this.renameVisible=false;this.renameSaving=false;this.independentEditing=false;
         this.independentGuid=independent?id:null;this.ReportGUID=independent?null:id;
         if(this.ReportGUID){
@@ -87,6 +90,6 @@ export class CreateReportComponent implements OnInit,OnDestroy {
         if(index===this.tab)return;
         if(index>0&&!this.ReportGUID)return;
         if(this.workspaceBusy){this.message='ابتدا تغییرات را ذخیره یا لغو کنید.';return;}
-        this.message='';this.manualSource=null;this.tab=index;
+        this.message='';this.manualSource=null;if(index===2)this.previewFilters=[];this.tab=index;
     }
 }
