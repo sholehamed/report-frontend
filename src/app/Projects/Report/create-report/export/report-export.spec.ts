@@ -10,6 +10,8 @@ import {paginatePrintChart,renderPrintChart} from './report-pdf-charts';
 import type {ChartData} from '../charts/report-chart.service';
 import {readFontBrowserFixture} from '../query-designer/custom-font-browser-fixture';
 import {validatePrintFontPayload,loadReportPrintFont} from './report-print-font';
+import {defaultPrintPlacement,validPrintPlacement,placementConflicts,updatePrintBlock,printBlockRect} from './report-print-placement';
+import {ReportPrintPlacementComponent} from './report-print-placement.component';
 import {imagePagesPdf,renderReportPdf} from './report-pdf';
 import {pivotAxisSpans,pivotHeaderRows} from '../query-designer/pivot-presentation';
 function chartFixture(count=2):ChartData{
@@ -17,6 +19,60 @@ function chartFixture(count=2):ChartData{
   series:[{label:'زن',values:Array.from({length:count},(_,i)=>i+10)},{label:'مرد',values:Array.from({length:count},(_,i)=>i+20)}],error:null};
 }
 describe('Report export engine',()=>{
+ it('bounds placement, rejects collisions and missing or duplicate blocks, and retains legacy templates',()=>{
+  const initial=defaultPrintPlacement();
+  expect(validPrintPlacement(initial)).toBeTrue();
+  expect(validPrintTemplate({...defaultPrintTemplate(),elementPlacement:initial})).toBeTrue();
+  const collision=updatePrintBlock(initial,'title',{x:0});
+  expect(placementConflicts(collision).has('logo')).toBeTrue();
+  expect(validPrintTemplate({...defaultPrintTemplate(),elementPlacement:collision})).toBeFalse();
+  const moved=updatePrintBlock(initial,'title',{x:900,y:-20});
+  expect(moved.blocks.find(b=>b.kind==='title')?.x).toBe(24);
+  const resized=updatePrintBlock(initial,'logo',{width:2,height:999});
+  expect(resized.blocks.find(b=>b.kind==='logo')?.width).toBe(8);
+  expect(validPrintPlacement({...initial,blocks:initial.blocks.slice(1)})).toBeFalse();
+  expect(validPrintPlacement({...initial,blocks:initial.blocks.map(b=>b.kind==='logo'?{...b,kind:'title'}:b)})).toBeFalse();
+  expect(printBlockRect(initial.blocks[0],1000,180,36,36)).toEqual({x:36,y:36,width:220,height:180});
+ });
+ it('commits a drag and resize only when released, using percentages of the original band',()=>{
+  const component=new ReportPrintPlacementComponent();
+  component.placement=defaultPrintPlacement();component.template=defaultPrintTemplate();
+  const changed=spyOn(component.placementChange,'emit');
+  const band=document.createElement('div');band.className='placement-band';
+  const handle=document.createElement('div');band.appendChild(handle);
+  spyOn(band,'getBoundingClientRect').and.returnValue(new DOMRect(0,0,1000,200));
+  spyOn(handle,'setPointerCapture').and.stub();
+  const event=(x:number,y:number)=>({currentTarget:handle,pointerId:1,button:0,clientX:x,clientY:y,preventDefault:()=>{},stopPropagation:()=>{}} as unknown as PointerEvent);
+  component.begin(event(0,0),'logo',true);component.move(event(-100,-40));
+  expect(changed).not.toHaveBeenCalled();
+  expect(component.current.blocks[0]).toEqual({...component.placement.blocks[0],width:12,height:80});
+  component.end(event(-100,-40));
+  expect(changed.calls.mostRecent().args[0]?.blocks[0]).toEqual({...component.placement.blocks[0],width:12,height:80});
+  component.placement=changed.calls.mostRecent().args[0]!;changed.calls.reset();
+  component.begin(event(0,0),'logo');component.move(event(50,20));component.end(event(50,20));
+  expect(changed.calls.mostRecent().args[0]?.blocks[0]).toEqual({...component.placement.blocks[0],x:5,y:10});
+  component.ngOnDestroy();
+ });
+ it('renders placed title, footer, page numbers and full table separated by reserved bands across pages',async()=>{
+  const placement=defaultPrintPlacement(),template={...defaultPrintTemplate(),elementPlacement:placement,title:'عنوان آزمون',footerText:'پابرگ آزمون',layout:{...defaultPrintLayout(),titleAlignment:'left' as const}};
+  const draw=spyOn(CanvasRenderingContext2D.prototype,'fillText').and.callThrough();
+  const rows=Array.from({length:45},(_,i)=>['رکورد '+i]);
+  const pdf=await renderReportPdf({title:'آمار',headers:['ستون نمونه'],rows,printTemplate:template});
+  const calls=draw.calls.allArgs(),raw=new TextDecoder('latin1').decode(await pdf.arrayBuffer());
+  expect(Number(/\/Count (\d+)/.exec(raw)![1])).toBeGreaterThan(1);
+  const title=printBlockRect(placement.blocks[1],1190-72,180,36,36);
+  expect(calls.find(a=>a[0]==='عنوان آزمون')?.[1]).toBeCloseTo(title.x+3,4);
+  expect(calls.filter(a=>a[0]==='عنوان آزمون').length).toBeGreaterThan(1);
+  expect(calls.filter(a=>a[0]==='ستون نمونه').every(a=>a[2]>=36+180+17)).toBeTrue();
+  expect(calls.filter(a=>a[0]==='پابرگ آزمون').every(a=>a[2]>=842-36-72)).toBeTrue();
+  rows.forEach(row=>expect(calls.some(a=>a[0]===row[0])).toBeTrue());
+  expect(calls.some(a=>a[0]==='صفحه ۲'||a[0]==='صفحه 2')).toBeTrue();
+ },20000);
+ it('rejects text that cannot fit instead of clipping placed elements',async()=>{
+  const placement=updatePrintBlock(defaultPrintPlacement(),'title',{height:10});
+  await expectAsync(renderReportPdf({title:'آمار',headers:['رشته'],rows:[['A']],printTemplate:{...defaultPrintTemplate(),elementPlacement:placement}})).toBeRejectedWithError(/فضای عنصر/);
+ });
+
  it('validates the exact pinned font version without trusting arbitrary font URLs',()=>{
   const reference={familyId:'vazirmatn',versionId:'a'.repeat(64)};
   const payload={descriptor:{reference,displayName:'وزیرمتن',builtIn:true,hasBold:true,regularSha256:'b'.repeat(64),boldSha256:'c'.repeat(64)},
