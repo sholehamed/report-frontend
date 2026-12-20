@@ -1,0 +1,65 @@
+<section dir="rtl" class="print-designer">
+ <header class="top">
+  <div><h2>قالب چاپ گزارش</h2><p>تنظیمات روی خروجی PDF گزارش معمولی یا جدول متقاطع اعمال می‌شوند.</p></div>
+  <div class="actions">
+   <button pButton type="button" class="p-button-outlined" [disabled]="loading||saving||dirty" (click)="load()">بازخوانی</button>
+   <button pButton type="button" class="p-button-outlined" [disabled]="!revision||loading||saving" (click)="restoreDefault()">قالب پیش‌فرض</button>
+   <button pButton type="button" class="p-button-text" [disabled]="!dirty||saving" (click)="cancel()">لغو تغییرات</button>
+   <button pButton type="button" [disabled]="!canSave" (click)="save()"><i class="pi pi-save"></i> ذخیره قالب</button>
+  </div>
+ </header>
+ @if(loading){<p role="status">در حال دریافت قالب...</p>}
+ @if(error){<p role="alert" class="error">{{error}}</p>}
+ @if(message){<p role="status">{{message}}</p>}
+ @if(revision){
+  <div class="workspace">
+   <div class="properties">
+    <fieldset [disabled]="saving">
+     <legend>صفحه</legend>
+     <label>اندازه کاغذ
+      <select [(ngModel)]="draft.paper" (ngModelChange)="change()">
+       <option value="auto">خودکار (A4 تا A2 برای Pivot)</option><option value="A4">A4</option><option value="A3">A3</option><option value="A2">A2</option>
+      </select>
+     </label>
+     <label>جهت صفحه
+      <select [(ngModel)]="draft.orientation" (ngModelChange)="change()" [disabled]="draft.paper==='auto'||saving">
+       <option value="landscape">افقی</option><option value="portrait">عمودی</option>
+      </select>
+     </label>
+     <label>حاشیه صفحه (میلی‌متر)<input pInputText type="number" min="6" max="20" step="1" [(ngModel)]="draft.marginMm" (ngModelChange)="change()"/></label>
+    </fieldset>
+    <fieldset [disabled]="saving">
+     <legend>سربرگ و پابرگ</legend>
+     <label>عنوان چاپ<input pInputText maxlength="160" [placeholder]="reportName||'عنوان گزارش'" [(ngModel)]="draft.title" (ngModelChange)="change()"/></label>
+     <label>متن سربرگ<input pInputText maxlength="160" [(ngModel)]="draft.headerText" (ngModelChange)="change()"/></label>
+     <label>متن پابرگ<input pInputText maxlength="120" [(ngModel)]="draft.footerText" (ngModelChange)="change()"/></label>
+     <label class="color-control">رنگ سرستون‌ها<input type="color" [(ngModel)]="draft.headerColor" (ngModelChange)="change()"/></label>
+     <label class="check"><input type="checkbox" [(ngModel)]="draft.showSummary" (ngModelChange)="change()"/> نمایش خلاصه تعداد رکوردها</label>
+     <label class="check"><input type="checkbox" [(ngModel)]="draft.showPageNumbers" (ngModelChange)="change()"/> نمایش شماره صفحه</label>
+    </fieldset>
+    @if(!valid){<p class="error">مقادیر قالب معتبر نیستند. حاشیه باید بین ۶ تا ۲۰ میلی‌متر باشد.</p>}
+   </div>
+   <div class="preview">
+    <div class="preview-top"><h3>پیش‌نمایش قالب</h3><span>چیدمان نمونه</span></div>
+    <div class="paper-stage">
+     <div class="paper" [style.aspect-ratio]="pageRatio" [style.padding.%]="draft.marginMm/3">
+      <strong>{{draft.title || reportName || 'عنوان گزارش'}}</strong>
+      @if(draft.headerText){<div>{{draft.headerText}}</div>}
+      @if(draft.showSummary){<div class="summary">تعداد ردیف‌ها: —</div>}
+      <table><thead [style.background]="draft.headerColor" [style.color]="headerInk"><tr><th>ستون اول</th><th>ستون دوم</th><th>ستون سوم</th></tr></thead>
+       <tbody>@for(i of [1,2,3];track i){<tr><td>—</td><td>—</td><td>—</td></tr>}</tbody>
+      </table>
+      <footer>{{draft.footerText}} @if(draft.showPageNumbers){<div>صفحه ۱</div>}</footer>
+     </div>
+    </div>
+    <div class="actions">
+     <button pButton type="button" [disabled]="previewing||saving||!valid" (click)="previewPdf()"><i class="pi pi-file-pdf"></i> پیش‌نمایش PDF واقعی</button>
+     @if(previewUrl){<button pButton type="button" class="p-button-outlined" (click)="downloadPreview()">دریافت PDF</button>}
+    </div>
+    @if(previewing){<p role="status">در حال اجرای گزارش و تولید PDF...</p>}
+    @if(previewError){<p role="alert" class="error">{{previewError}}</p>}
+    @if(previewUrl){<iframe [src]="previewUrl" title="پیش‌نمایش فایل PDF"></iframe>}
+   </div>
+  </div>
+ }
+</section>

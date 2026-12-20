@@ -5,9 +5,31 @@ import {provideHttpClientTesting,HttpTestingController} from '@angular/common/ht
 import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {ReportExportService,attachmentName,safeName,exportError} from './report-export.service';
+import {defaultPrintTemplate,validPrintTemplate,printPaper,printHeaderInk} from './report-print-template';
 import {imagePagesPdf,renderReportPdf} from './report-pdf';
 import {pivotAxisSpans,pivotHeaderRows} from '../query-designer/pivot-presentation';
 describe('Report export engine',()=>{
+ it('validates template input and keeps legacy automatic paper sizing',()=>{
+  const t=defaultPrintTemplate();expect(validPrintTemplate(t)).toBeTrue();
+  expect(validPrintTemplate({...t,marginMm:0})).toBeFalse();
+  expect(validPrintTemplate({...t,orientation:'portrait'})).toBeFalse();
+  expect(validPrintTemplate({...t,headerColor:'red'})).toBeFalse();
+  expect(printPaper(t,1500,true).ptW).toBe(1190.55);
+  expect(printHeaderInk('#ffffff')).toBe('#000000');
+ });
+ it('uses the saved page template on the actual PDF and retains all columns',async()=>{
+  const template={...defaultPrintTemplate(),paper:'A4' as const,orientation:'portrait' as const,title:'عنوان سفارشی',headerText:'سربرگ',footerText:'پابرگ',showSummary:false,showPageNumbers:false};
+  const draw=spyOn(CanvasRenderingContext2D.prototype,'fillText').and.callThrough();
+  const values=Array.from({length:9},(_,i)=>'رکورد '+i);
+  const pdf=await renderReportPdf({title:'عنوان اصلی',headers:values.map((_,i)=>'ستون '+i),rows:[values],printTemplate:template});
+  const raw=new TextDecoder('latin1').decode(await pdf.arrayBuffer());
+  expect(raw).toContain('/MediaBox [0 0 595.28 841.89]');
+  const drawn=draw.calls.allArgs().map(args=>args[0]);
+  expect(drawn).toContain('عنوان سفارشی');expect(drawn).toContain('سربرگ');expect(drawn).toContain('پابرگ');
+  expect(drawn).not.toContain('عنوان اصلی');expect(drawn.some(v=>v.startsWith('صفحه '))).toBeFalse();
+  values.forEach(value=>expect(drawn).toContain(value));
+ });
+
  it('posts only applied filter snapshot, never paging parameters',async()=>{
   const base='http://127.0.0.1:1006';TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]});
   const http=TestBed.inject(HttpTestingController),api=TestBed.inject(ReportExportService);
