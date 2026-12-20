@@ -6,6 +6,7 @@ import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {ReportExportService,attachmentName,safeName,exportError} from './report-export.service';
 import {imagePagesPdf,renderReportPdf} from './report-pdf';
+import {pivotAxisSpans,pivotHeaderRows} from '../query-designer/pivot-presentation';
 describe('Report export engine',()=>{
  it('posts only applied filter snapshot, never paging parameters',async()=>{
   const base='http://127.0.0.1:1006';TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]});
@@ -30,12 +31,42 @@ describe('Report export engine',()=>{
   const entries=text.slice(xref).split('\n').slice(3,11);
   entries.forEach((entry,i)=>{const offset=Number(entry.slice(0,10));expect(new TextDecoder().decode(bytes.slice(offset,offset+7))).toBe((i+1)+' 0 obj');});
  });
- it('renders a pivot report with repeated axis labels across width bands and highlighted totals',async()=>{
+ it('renders a moderate pivot without horizontal splitting',async()=>{
   const headers=['رشته','زن','مرد','الف','ب','ج','د','جمع سطر'];
   const data={title:'آمار پرسنل',headers,rows:[['زبان انگلیسی','10','12','0','0','0','0','22'],['جمع کل','10','12','0','0','0','0','22']],pivotRowHeaders:1,pivotSourceRows:22,pivotSubtotalRows:[],pivotMeasureTitle:'تعداد ردیف'};
   const pdf=await renderReportPdf(data);
   expect(pdf.type).toBe('application/pdf');
+  expect(new TextDecoder('latin1').decode(await pdf.arrayBuffer())).toContain('/Count 1');
+ });
+ it('merges only matching raw prefixes, keeping subtotals and missing values distinct',()=>{
+  const keys=[['A','روزانه'],['A','شبانه'],['A'],[null,'روزانه'],['','روزانه'],['بدون مقدار','روزانه'],['B','روزانه']];
+  expect(pivotAxisSpans(keys,2).map(r=>r[0])).toEqual([2,0,1,1,1,1,1]);
+  const headers=pivotHeaderRows([['روزانه','زن'],['روزانه','مرد'],['روزانه'],['شبانه','زن'],null],2,['تعداد']);
+  expect(headers[0].map(c=>[c.label,c.colspan,c.rowspan])).toEqual([['روزانه',2,1],['جمع میانی: روزانه',1,2],['شبانه',1,1],['جمع سطر',1,2]]);
+  expect(headers[1].map(c=>c.label)).toEqual(['زن','مرد','زن']);
+ });
+ it('prints every measure column on a single wider page for a realistic pivot',async()=>{
+  const columnKeys=Array.from({length:12},(_,i)=>['دوره '+Math.floor(i/2),i%2?'مرد':'زن']);
+  const headers=['رشته',...columnKeys.map(k=>k.join(' / ')),'جمع سطر'];
+  const values=Array.from({length:13},(_,i)=>String(9001+i));
+  const draw=spyOn(CanvasRenderingContext2D.prototype,'fillText').and.callThrough();
+  const pdf=await renderReportPdf({title:'آمار',headers,rows:[['رشته الف',...values],['جمع کل',...values]],
+   pivotRowHeaders:1,pivotSourceRows:10,pivotSubtotalRows:[],pivotRowKeys:[['رشته الف']],
+   pivotColumnKeys:columnKeys,pivotColumnDepth:2,pivotMeasureLabels:['تعداد']});
+  const raw=new TextDecoder('latin1').decode(await pdf.arrayBuffer());
+  expect(raw).toContain('/Count 1');expect(raw).toContain('/MediaBox [0 0 1190.55 841.89]');
+  for(const value of values)expect(draw.calls.allArgs().some(args=>args[0]===value)).toBeTrue();
+ });
+ it('retains every column when the pivot is wider than even A2',async()=>{
+  const columnKeys=Array.from({length:25},(_,i)=>['گروه '+i]);
+  const headers=['رشته',...columnKeys.map(k=>k[0]),'جمع سطر'];
+  const values=Array.from({length:26},(_,i)=>String(7001+i));
+  const draw=spyOn(CanvasRenderingContext2D.prototype,'fillText').and.callThrough();
+  const pdf=await renderReportPdf({title:'آمار',headers,rows:[['الف',...values],['جمع کل',...values]],
+   pivotRowHeaders:1,pivotSourceRows:10,pivotSubtotalRows:[],pivotRowKeys:[['الف']],pivotColumnKeys:columnKeys,
+   pivotColumnDepth:1,pivotMeasureLabels:['تعداد']});
   expect(new TextDecoder('latin1').decode(await pdf.arrayBuffer())).toContain('/Count 2');
+  for(const value of values)expect(draw.calls.allArgs().some(args=>args[0]===value)).toBeTrue();
  });
  it('renders actual RTL PDF pages in Chrome without losing wide columns',async()=>{
   const headers=Array.from({length:7},(_,i)=>'ستون '+i),rows=[headers.map((_,i)=>'مقدار '+i)];
