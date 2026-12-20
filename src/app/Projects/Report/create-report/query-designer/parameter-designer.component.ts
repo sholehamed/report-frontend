@@ -4,7 +4,9 @@ import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
 import {InputTextModule} from 'primeng/inputtext';
-import {Observable,Subscription,forkJoin} from 'rxjs';
+import {Observable,Subscription,forkJoin,switchMap} from 'rxjs';
+import {saveBlob} from '../export/report-export.service';
+import type {PivotExportFormat} from './independent-report.service';
 import {SemanticSourceService,SemanticItem,SemanticSourceField} from './semantic-source.service';
 import jalaliMoment from 'moment-jalaali';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
@@ -833,6 +835,28 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
    if(!validIndependentPreview(definition,d)){this.error='ساختار پیش‌نمایش مجموعه‌ها معتبر نیست.';return;}
    this.pivotInputs=appliedInputs;this.independentResult=d;
   },'پیش‌نمایش ناموفق بود؛ مقادیر، دسترسی‌ها و ساختار منابع را بررسی کنید.');
+ }
+
+ // Guided single-query reports can be downloaded directly, including without a saved layout.
+ get directQueryExport(){
+  const datasets=this.independentDefinition?.manifest.datasets;
+  return this.guided&&this.independentExportJobsEnabled&&this.independentTableLayoutsEnabled&&datasets?.length===1&&datasets[0].sourceKind==='query';
+ }
+ downloadQuery(format:PivotExportFormat){
+  const definition=this.independentDefinition;
+  if(!definition||!this.directQueryExport||!this.canPreview)return;
+  const inputs=clone(this.sampleInputs()),epoch=this.lookupEpoch;
+  const expected=this.renderedLayout?.revisionGuid;
+  this.run(this.independentApi.layoutOpen(definition.guid,inputs).pipe(switchMap(state=>{
+   if(!state||state.reportGuid!==definition.guid||this.independentDefinition!==definition||epoch!==this.lookupEpoch||
+    JSON.stringify(this.sampleInputs())!==JSON.stringify(inputs)||
+    (expected!==undefined&&state.revisionGuid!==expected))throw new Error('Report changed');
+   return this.independentApi.queryDownload(definition.guid,state.revisionGuid,format,inputs);
+  })),file=>{
+   if(this.independentDefinition!==definition||epoch!==this.lookupEpoch||JSON.stringify(this.sampleInputs())!==JSON.stringify(inputs))return;
+   saveBlob(file.blob,file.name);
+   this.notice='فایل گزارش دریافت شد.';
+  },'دریافت فایل گزارش ناموفق بود؛ مقادیر، دسترسی‌ها، نسخه گزارش و سرویس خروجی را بررسی کنید.');
  }
 
  get canPreviewLayout(){return this.independentTableLayoutsEnabled&&!!this.independentDefinition&&this.canPreview;}

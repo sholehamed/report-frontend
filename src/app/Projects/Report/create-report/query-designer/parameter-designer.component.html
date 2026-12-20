@@ -268,8 +268,19 @@
      @if(independentDefinition&&independentTableLayoutsEnabled){<button pButton type="button" class="profile-layout-preview" [disabled]="!canPreviewLayout" (click)="previewLayout()">{{guided?'اجرای گزارش با طرح ذخیره‌شده':'پیش‌نمایش طرح ذخیره‌شده'}}</button>}
      @if(validated){<small class="notice">متادیتا تأیید شد.</small>}
     </div>
+    @if(directQueryExport){
+     <section class="query-download-panel" aria-label="دریافت خروجی گزارش">
+      <strong>دریافت خروجی کامل گزارش</strong>
+      <div class="actions">
+       <button pButton type="button" class="query-download-pdf" [outlined]="true" [disabled]="!canPreview" (click)="downloadQuery('pdf')"><i class="pi pi-file-pdf" aria-hidden="true"></i> PDF</button>
+       <button pButton type="button" class="query-download-excel" [outlined]="true" [disabled]="!canPreview" (click)="downloadQuery('xlsx')"><i class="pi pi-file-excel" aria-hidden="true"></i> Excel</button>
+       <button pButton type="button" class="query-download-csv" [outlined]="true" [disabled]="!canPreview" (click)="downloadQuery('csv')"><i class="pi pi-file" aria-hidden="true"></i> CSV (ZIP)</button>
+      </div>
+      <small class="muted">تمام ردیف‌های منطبق با پارامترهای اجرایی از سرور دریافت می‌شوند؛ نیازی به ذخیره طرح یا اجرای پیش‌نمایش نیست.</small>
+     </section>
     }
-    @if(independentExportJobsEnabled&&independentTableLayoutsEnabled&&independentDefinition&&!layoutSessionOpen){
+    }
+    @if(!directQueryExport&&independentExportJobsEnabled&&independentTableLayoutsEnabled&&independentDefinition&&!layoutSessionOpen){
      <app-independent-export-history [reportGuid]="independentDefinition.guid"/>
     }
     @if(independentResult;as sample){
@@ -278,7 +289,7 @@
      }@else{
      @if(canOpenLayout){<button pButton type="button" class="open-persistent-layout" (click)="openLayout()">طراحی و ذخیره ساختار گزارش</button>}
      @if(renderedLayout;as layoutResult){
-      @if(independentExportJobsEnabled&&independentTableLayoutsEnabled){<app-independent-export-job [reportGuid]="layoutResult.reportGuid" [revision]="layoutResult.revisionGuid" [inputs]="exportJobInputs"/>}
+      @if(!directQueryExport&&independentExportJobsEnabled&&independentTableLayoutsEnabled){<app-independent-export-job [reportGuid]="layoutResult.reportGuid" [revision]="layoutResult.revisionGuid" [inputs]="exportJobInputs"/>}
       @if(layoutResult.visualLayout && independentExportJobsEnabled){<p class="notice">PDF مطابق چیدمان چاپی ذخیره‌شده تولید می‌شود. Excel و CSV ترتیب اجزا، جدول‌ها و دادهٔ نمودار را حفظ می‌کنند؛ برای نمایش گرافیکی و صفحه‌بندی از PDF استفاده کنید.</p>}
       <p class="notice" role="status">@if(layoutResult.revisionGuid){پیش‌نمایش نسخه ذخیره‌شده طرح}@else{هنوز طرحی ذخیره نشده است. خروجی عادی نمایش داده می‌شود.}</p>
      }

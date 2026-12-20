@@ -38,3 +38,5 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--pd-primary);out
 .cascade-settings{display:grid;gap:.55rem;border:1px solid var(--pd-border);border-radius:.5rem;padding:.65rem;min-width:0}.cascade-edge{margin:0;overflow-wrap:anywhere}.cascade-settings button{font:inherit;font-size:.85rem;color:inherit;background:var(--pd-surface);border:1px solid var(--pd-border);border-radius:.4rem;padding:.35rem .65rem;min-height:36px;cursor:pointer}.cascade-settings .fields>div{min-width:0}
 
 .independent-preview-results{display:grid;gap:1rem;min-width:0}.independent-preview-dataset{border:1px solid var(--p-content-border-color,var(--surface-border,#d1d5db));border-radius:.65rem;padding:.8rem;min-width:0}.independent-preview-dataset h3{margin:0 0 .5rem;overflow-wrap:anywhere}.independent-preview-dataset .result-scroll{max-height:24rem;overflow:auto}
+
+.query-download-panel{border:1px solid var(--surface-border,#d1d5db);border-radius:.5rem;padding:.75rem;margin:.75rem 0;display:flex;flex-direction:column;gap:.5rem}.query-download-panel .actions{margin:0}

@@ -157,6 +157,18 @@ export class IndependentReportService {
    return {blob,name:'pivot-'+reportGuid.replace(/-/g,'').toLowerCase()+'.'+format};
   }));
  }
+ queryDownload(reportGuid:string,expectedRevisionGuid:string|null,format:PivotExportFormat,inputs:ParameterInput[]){
+  if(!pivotExportGuid(reportGuid)||(expectedRevisionGuid!==null&&!pivotExportGuid(expectedRevisionGuid))||!['csv','xlsx','pdf'].includes(format))
+   throw new Error('Invalid query export request');
+  const body={reportGuid,expectedRevisionGuid,format,inputs:structuredClone(inputs)};
+  const url=this.base.replace(/\/$/,'')+'/Report/IndependentQueryExports/Download';
+  return this.http.post(url,body,{responseType:'blob'}).pipe(map(blob=>{
+   const mime=format==='csv'?'application/zip':pivotExportMime[format];
+   if(!(blob instanceof Blob)||blob.size<1||blob.type.toLowerCase().split(';')[0].trim()!==mime)
+    throw new Error('Invalid report export file');
+   return {blob,name:'report-'+reportGuid.replace(/-/g,'').toLowerCase()+'.'+(format==='csv'?'zip':format)};
+  }));
+ }
  advancedPivotPreview(reportGuid:string,definition:PivotDefinition,inputs:ParameterInput[]){
   return this.http.post<PivotResult>(this.url+'/Pivot/AdvancedPreview',{reportGuid,definition:structuredClone(definition),inputs:structuredClone(inputs)});
  }

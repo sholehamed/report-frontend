@@ -151,7 +151,7 @@
     @if(designEnabled&&previewEnabled&&snapshot&&!dirty){
      <p-panel header="طرح گزارش مبتنی بر کوئری">
       <div class="editor-form query-design-workspace">
-       <small class="muted">وابسته به نسخه {{snapshot.version}}. برای فرمول، Pivot و طراحی خروجی، گزارش را از این طرح بسازید.</small>
+       <small class="muted">وابسته به نسخه {{snapshot.version}}. برای دریافت فایل کامل PDF، Excel و CSV یا استفاده از فرمول و Pivot، گزارش را از این طرح بسازید.</small>
        <div class="actions">
         <button pButton type="button" class="list-query-designs" severity="secondary" [outlined]="true" [disabled]="busy||!!discardAction" (click)="loadDesigns()">طرح‌های ذخیره‌شده این نسخه</button>
        </div>
