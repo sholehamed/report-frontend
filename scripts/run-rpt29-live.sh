@@ -33,7 +33,7 @@ trap 'exit 143' TERM
 dotnet test "$backend/tests/Report.Engine.Tests/Report.Engine.Tests.csproj" --configuration Release \
   --filter 'FullyQualifiedName~BaselineHttpSqlTests.ActualEndpointsKeepScopedPreviewAndExportsConsistent' > "$work/backend.log" 2>&1 &
 pid=$!
-for ((i=0;i<240;i++)); do
+for ((i=0;i<600;i++)); do
   [[ -f "$REPORT_BROWSER_READY_FILE" ]] && break
   kill -0 "$pid" 2>/dev/null || { echo "Backend fixture exited before readiness" >&2; exit 1; }
   sleep 1
@@ -42,7 +42,7 @@ done
 node - "$REPORT_BROWSER_READY_FILE" "$fixture" <<'NODE'
 const fs=require('node:fs');
 const data=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
-if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(data.baseUrl)||!['reportId','filterId','lookupId','chartId'].every(k=>/^[0-9a-f-]{36}$/i.test(data[k])))
+if(!/^http:\/\/127\.0\.0\.1:\d+$/.test(data.baseUrl)||!['reportId','pivotReportId','filterId','lookupId','chartId'].every(k=>/^[0-9a-f-]{36}$/i.test(data[k])))
  throw new Error('Invalid loopback fixture metadata');
 fs.writeFileSync(process.argv[3],'export const liveFixture='+JSON.stringify(data)+';\n');
 NODE
