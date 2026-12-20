@@ -23,6 +23,9 @@ providers:[ReportClient,ReportTableClient],templateUrl:'./select-tables.componen
 export class SelectTablesComponent implements OnInit,OnDestroy {
     @Input() reportGUID:string|null=null;
     @Input() locked=false;
+    // Advanced authoring is suspended in the standard designer; preserve
+    // its isolated implementation for existing reports and future reuse.
+    @Input() showAdvancedSources=false;
     @Input() inlineIndependent=false;
     @ViewChild('independentWorkspace',{static:true}) independentWorkspace!:TemplateRef<unknown>;
     @Output() independentOpenChange=new EventEmitter<boolean>();
@@ -86,6 +89,7 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
         private tableApi:ReportTableClient,private queryApi:CustomQueryAuthorService){}
     ngOnInit(){
         void this.initialize();
+        if(!this.showAdvancedSources)return;
         this.authorPending=this.queryApi.access().subscribe({
             next:access=>{this.canAuthorQueries=access?.canAuthor===true&&access.executionAllowed===false;this.canPreviewQueries=this.canAuthorQueries&&access.canPreview===true;this.canDesignQueries=this.canPreviewQueries&&access.canDesign===true;this.canComposeQueries=this.canAuthorQueries&&access.canCompose===true;this.canManageParameters=this.canAuthorQueries&&access.canManageParameters===true;this.canUseTableOptions=this.canManageParameters&&access.canUseTableOptions===true;this.canUseParameterCascades=this.canUseTableOptions&&access.canUseParameterCascades===true;this.canUseQueryOptions=this.canManageParameters&&access.canUseQueryOptions===true;this.canUseQueryInputBindings=this.canUseQueryOptions&&access.canUseQueryInputBindings===true;this.canUseViewOptions=this.canUseTableOptions&&access.canUseViewOptions===true;this.canUseFkSuggestions=this.canUseTableOptions&&access.canUseFkSuggestions===true;this.canUseIndependentReports=this.canPreviewQueries&&(this.canDesignQueries||this.canComposeQueries)&&access.canUseIndependentReports===true;this.canUseIndependentLookups=this.canUseIndependentReports&&access.canUseIndependentLookups===true;this.canUseIndependentTableLayouts=this.canUseIndependentReports&&access.canUseIndependentTableLayouts===true;},
             error:()=>{this.canAuthorQueries=false;this.canPreviewQueries=false;this.canDesignQueries=false;this.canComposeQueries=false;this.canManageParameters=false;this.canUseTableOptions=false;this.canUseParameterCascades=false;this.canUseQueryOptions=false;this.canUseQueryInputBindings=false;this.canUseViewOptions=false;this.canUseFkSuggestions=false;this.canUseIndependentReports=false;this.canUseIndependentLookups=false;this.canUseIndependentTableLayouts=false;this.closeIndependent();}
@@ -93,13 +97,13 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     }
     ngOnDestroy(){this.version++;this.closeDetails();this.authorPending?.unsubscribe();}
     openQueryEditor(){
-        if(!this.canAuthorQueries||!this.catalogId||this.loading||this.saving)return;
+        if(!this.showAdvancedSources||!this.canAuthorQueries||!this.catalogId||this.loading||this.saving)return;
         this.queryEditorCatalog=this.catalogId;
         this.queryEditorCatalogName=this.catalogs.find(c=>c.guid===this.catalogId)?.name??'';
         this.queryEditorOpen=true;
     }
     openIndependent(){
-        if(!this.canUseIndependentReports||!this.catalogId||this.loading||this.saving||this.locked)return;
+        if(!this.showAdvancedSources||!this.canUseIndependentReports||!this.catalogId||this.loading||this.saving||this.locked)return;
         this.independentStart=null;this.independentCompositionStart=null;
         this.independentCatalog=this.catalogId;
         this.independentCatalogName=this.catalogs.find(c=>c.guid===this.catalogId)?.name??'';
@@ -128,7 +132,7 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
     }
     closeIndependent(){const wasOpen=this.independentOpen;this.independentOpen=false;if(wasOpen)this.independentOpenChange.emit(false);this.independentStart=null;this.independentCompositionStart=null;this.independentCatalog='';this.independentCatalogName='';}
     openComposition(){
-        if(!this.canComposeQueries||!this.catalogId||this.loading||this.saving||this.locked)return;
+        if(!this.showAdvancedSources||!this.canComposeQueries||!this.catalogId||this.loading||this.saving||this.locked)return;
         this.compositionCatalog=this.catalogId;
         this.compositionCatalogName=this.catalogs.find(c=>c.guid===this.catalogId)?.name??'';
         this.compositionOpen=true;
@@ -167,7 +171,7 @@ export class SelectTablesComponent implements OnInit,OnDestroy {
         });
     }
     get showTableReport(){
-        return this.canDesignQueries&&this.canUseIndependentReports&&(this.detail?.kind==='table'||this.detail?.kind==='view');
+        return this.showAdvancedSources&&this.canDesignQueries&&this.canUseIndependentReports&&(this.detail?.kind==='table'||this.detail?.kind==='view');
     }
     get tableReportCandidates(){
         return (this.detail?.fields??[]).filter(f=>f.available&&['number','text','date','boolean','identifier','guid'].includes(f.fieldType));
