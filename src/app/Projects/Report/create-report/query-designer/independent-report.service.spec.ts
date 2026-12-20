@@ -16,6 +16,7 @@ import {ParameterDocument,ParameterInput} from './parameter-profile.service';
 import {IndependentExportJobService,ExportJobRequest,ExportJobView,verifiedJob} from './independent-export-job.service';
 import {IndependentExportJobComponent} from './independent-export-job.component';
 import {IndependentExportHistoryComponent} from './independent-export-history.component';
+import {ParameterDesignerComponent} from './parameter-designer.component';
 import {SimpleChange} from '@angular/core';
 import {provideNoopAnimations} from '@angular/platform-browser/animations';
 
@@ -45,6 +46,55 @@ describe('RPT-35F.6 independent report HTTP contract',()=>{
   pending.flush(result as any);
   expect<unknown>(await value).toEqual(result);
  }
+ it('allows guided single-query downloads without sample rows or a saved layout',()=>{
+  const report='12345678-1234-1234-1234-123456789abc';
+  const ready={...definition,guid:report,manifest:{contractVersion:1 as const,datasets:[manifest.datasets[0]]}};
+  const api=jasmine.createSpyObj<IndependentReportService>('IndependentReportService',['layoutOpen','queryDownload']);
+  api.layoutOpen.and.returnValue(of({reportGuid:report,revisionGuid:null,document:null}));
+  const pending=new Subject<{blob:Blob;name:string}>();
+  api.queryDownload.and.returnValue(pending);
+  const designer=new ParameterDesignerComponent(null!,null!,null!,api);
+  Object.defineProperty(designer,'independentExportJobsEnabled',{value:true});
+  designer.guided=true;designer.independentTableLayoutsEnabled=true;
+  designer.independentDefinition=ready;designer.targetsReady=true;
+  expect(designer.independentResult).toBeNull();
+  expect(designer.directQueryExport).toBeTrue();
+  expect(designer.canPreview).toBeTrue();
+  designer.downloadQuery('xlsx');
+  expect(api.layoutOpen).toHaveBeenCalledOnceWith(report,[]);
+  expect(api.queryDownload).toHaveBeenCalledOnceWith(report,null,'xlsx',[]);
+  expect(designer.busy).toBeTrue();
+  designer.cancel();
+  designer.independentDefinition=definition;
+  expect(designer.directQueryExport).toBeFalse();
+  designer.downloadQuery('pdf');
+  expect(api.queryDownload).toHaveBeenCalledTimes(1);
+  designer.ngOnDestroy();
+ });
+ it('downloads all three full query formats with exact revision and detached inputs',async()=>{
+  const api=TestBed.inject(IndependentReportService),http=TestBed.inject(HttpTestingController);
+  const report='12345678-1234-1234-1234-123456789abc',revision='87654321-1234-1234-1234-123456789abc';
+  for(const [format,mime,extension] of [
+   ['pdf','application/pdf','pdf'],
+   ['xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','xlsx'],
+   ['csv','application/zip','zip']
+  ] as const){
+   const expected=format==='csv'?null:revision;
+   const requestInputs=structuredClone(inputs);
+   const file=firstValueFrom(api.queryDownload(report,expected,format,requestInputs));
+   requestInputs[0].value.values.push('changed');
+   const pending=http.expectOne(base+'Report/IndependentQueryExports/Download');
+   expect(pending.request.method).toBe('POST');
+   expect(pending.request.responseType).toBe('blob');
+   expect(pending.request.body).toEqual({reportGuid:report,expectedRevisionGuid:expected,format,inputs});
+   const blob=new Blob(['file'],{type:mime});pending.flush(blob);
+   expect(await file).toEqual({blob,name:'report-'+report.replace(/-/g,'')+'.'+extension});
+  }
+  const bad=firstValueFrom(api.queryDownload(report,null,'pdf',[]));
+  const rejected=expectAsync(bad).toBeRejected();
+  http.expectOne(base+'Report/IndependentQueryExports/Download').flush(new Blob(['error'],{type:'application/json'}));
+  await rejected;
+ });
  it('captures, reads and discards a server-owned draft',async()=>{
   const api=TestBed.inject(IndependentReportService);
   await check(api.capture(manifest),'Draft/Capture',{manifest},draft);
