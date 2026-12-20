@@ -1,7 +1,9 @@
 import type {VisualLayout} from './independent-visual-layout';
 import {Injectable,Inject} from '@angular/core';
 import {HttpClient} from '@angular/common/http';
-import {map} from 'rxjs';
+import {map,Observable} from 'rxjs';
+import {type ExportPdfData,renderReportPdfSections} from '../export/report-pdf';
+import type {ReportPrintFontPayload} from '../export/report-print-font';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {CustomQueryVerifiedColumn} from './custom-query-author.service';
 import {ParameterDocument,ParameterInput,ParameterLookupPage,ParameterTarget,QueryLookupInput,QueryLookupInputCatalog,ParameterQueryColumns} from './parameter-profile.service';
@@ -14,6 +16,7 @@ import type {IndependentPrintSettings,PrintFontReference,PrintFontCatalog,PrintF
 import type {IndependentLayoutPreview} from './independent-layout-preview';
 
 export type PivotExportFormat='csv'|'xlsx'|'pdf';
+interface QueryBrowserPdfData{reportGuid:string;revisionGuid:string|null;title:string;sections:{data:ExportPdfData;chartOnly:boolean}[];printSettings:IndependentPrintSettings|null;printFont:ReportPrintFontPayload|null}
 const pivotExportMime:Record<PivotExportFormat,string>={csv:'text/csv',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',pdf:'application/pdf'};
 const pivotExportGuid=(v:unknown):v is string=>typeof v==='string'&&
  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)&&v!=='00000000-0000-0000-0000-000000000000';
@@ -162,6 +165,27 @@ export class IndependentReportService {
    throw new Error('Invalid query export request');
   const body={reportGuid,expectedRevisionGuid,format,inputs:structuredClone(inputs)};
   const url=this.base.replace(/\/$/,'')+'/Report/IndependentQueryExports/Download';
+  if(format==='pdf'){
+   // Keep authorization, input and revision pinning on the existing endpoint;
+   // only the browser PDF rendering mechanism changes.
+   return new Observable<{blob:Blob;name:string}>(observer=>{
+    const abort=new AbortController();
+    const subscription=this.http.post<QueryBrowserPdfData>(url,{...body,clientPdf:true}).subscribe({
+     next:async data=>{
+      try{
+       if(data?.reportGuid!==reportGuid||data.revisionGuid!==expectedRevisionGuid||typeof data.title!=='string'||
+        !Array.isArray(data.sections)||!data.sections.length||data.sections.length>100)throw new Error('ساختار داده PDF معتبر نیست.');
+       const parts=data.sections.map(section=>({...section.data,independentPrintSettings:data.printSettings,
+        printFont:data.printFont,chartOnly:section.chartOnly===true}));
+       const blob=await renderReportPdfSections(parts,abort.signal);
+       if(observer.closed)return;
+       observer.next({blob,name:'report-'+reportGuid.replace(/-/g,'').toLowerCase()+'.pdf'});observer.complete();
+      }catch(error){if(!observer.closed)observer.error(error);}
+     },error:error=>observer.error(error)
+    });
+    return ()=>{abort.abort();subscription.unsubscribe();};
+   });
+  }
   return this.http.post(url,body,{responseType:'blob'}).pipe(map(blob=>{
    const mime=format==='csv'?'application/zip':pivotExportMime[format];
    if(!(blob instanceof Blob)||blob.size<1||blob.type.toLowerCase().split(';')[0].trim()!==mime)
