@@ -4,18 +4,15 @@
     <header class="workspace-header">
         <div class="workspace-heading">
             <span class="workspace-icon"><i class="pi pi-file-edit"></i></span>
-            <div class="heading-copy"><div class="eyebrow">گزارش‌ساز / محیط طراحی</div><div class="title-row"><h1>{{reportName || (independentGuid?'طراحی و اجرای گزارش':'طراحی گزارش جدید')}}</h1>@if(ReportGUID){<p-button icon="pi pi-pencil" ariaLabel="ویرایش عنوان گزارش" size="small" [text]="true" [disabled]="!canRename" (onClick)="openRename()"/>}</div></div>
+            <div class="heading-copy"><div class="eyebrow">گزارش‌ساز / محیط طراحی</div><div class="title-row"><h1>{{reportName || 'طراحی گزارش جدید'}}</h1>@if(ReportGUID){<p-button icon="pi pi-pencil" ariaLabel="ویرایش عنوان گزارش" size="small" [text]="true" [disabled]="!canRename" (onClick)="openRename()"/>}</div></div>
         </div>
         <div class="header-actions">
-            @if(ReportGUID||independentGuid){<span class="saved-state"><i class="pi pi-check-circle"></i> گزارش ایجاد شده</span>}
-            @if(!independentGuid){<p-button label="لیست گزارش‌ها" icon="pi pi-list" severity="secondary" [outlined]="true" [routerLink]="['/Report/Reports']" [disabled]="workspaceBusy"/>}
+            @if(ReportGUID){<span class="saved-state"><i class="pi pi-check-circle"></i> گزارش ایجاد شده</span>}
+            <p-button label="لیست گزارش‌ها" icon="pi pi-list" severity="secondary" [outlined]="true" [routerLink]="['/Report/Reports']" [disabled]="workspaceBusy"/>
         </div>
     </header>
   </ng-template>
   <div class="workspace-body">
-    @if(independentGuid){
-        <main class="workspace-main"><app-analytical-reports [reportGuid]="independentGuid" (opened)="reportName=$event"/></main>
-    }@else{
     <nav class="workspace-tabs" aria-label="بخش‌های طراحی">
         @for(t of tabs;track t.title;let i=$index){
             <button type="button" [class.current]="tab===i" [class.tab-design]="i===0" [class.tab-filters]="i===1" [class.tab-charts]="i===3" [class.tab-preview]="i===2" [disabled]="(i>0&&!ReportGUID)||(i!==tab&&workspaceBusy)" [attr.aria-current]="tab===i?'step':null" (click)="go(i)">
@@ -27,12 +24,11 @@
     <main class="workspace-main">
         @switch(tab){
             @case(0){
-                @if(!independentEditing){<div class="semantic-toolbar"><p-button [label]="browserOpen?'جمع کردن منابع':'نمایش منابع'" icon="pi pi-list" size="small" [text]="true" severity="secondary" [disabled]="renameVisible||renameSaving" (onClick)="browserOpen=!browserOpen"/></div>}
-                <div class="semantic-workspace" [class.browser-closed]="!browserOpen||independentEditing">
-                    <div class="semantic-browser" [hidden]="!browserOpen||independentEditing"><app-select-tables #sourceBrowser [inlineIndependent]="true" (independentOpenChange)="independentEditing=$event" [reportGUID]="ReportGUID" [locked]="outputDirty||renameVisible||renameSaving" (OnCreateReport)="created($event)" (sourcesChanged)="sourcesChanged()" (manualSource)="manualSource=$event" (busyChange)="sourceBusy=$event"/></div>
+                <div class="semantic-toolbar"><p-button [label]="browserOpen?'جمع کردن منابع':'نمایش منابع'" icon="pi pi-list" size="small" [text]="true" severity="secondary" [disabled]="renameVisible||renameSaving" (onClick)="browserOpen=!browserOpen"/></div>
+                <div class="semantic-workspace" [class.browser-closed]="!browserOpen">
+                    <div class="semantic-browser" [hidden]="!browserOpen"><app-select-tables [showAdvancedSources]="false" [reportGUID]="ReportGUID" [locked]="outputDirty||renameVisible||renameSaving" (OnCreateReport)="created($event)" (sourcesChanged)="sourcesChanged()" (manualSource)="manualSource=$event" (busyChange)="sourceBusy=$event"/></div>
                     <div class="semantic-main">
-                        @if(independentEditing){<ng-container *ngTemplateOutlet="sourceBrowser.independentWorkspace"/>}
-                        @else if(ReportGUID){<app-output-design [reportGuid]="ReportGUID" [sourceBusy]="sourceBusy||renameVisible||renameSaving" [manualSource]="manualSource" (manualCancelled)="manualSource=null" (manualDetached)="manualSource=$event" (dirtyChange)="outputDirty=$event"/>}
+                        @if(ReportGUID){<app-output-design [reportGuid]="ReportGUID" [sourceBusy]="sourceBusy||renameVisible||renameSaving" [manualSource]="manualSource" (manualCancelled)="manualSource=null" (manualDetached)="manualSource=$event" (dirtyChange)="outputDirty=$event"/>}
                         @else{<div class="designer-empty"><i class="pi pi-sitemap"></i><h3>گزارش خود را بسازید</h3><p>ابتدا منبع اصلی را از فهرست منابع انتخاب کنید.</p></div>}
                     </div>
                 </div>
@@ -49,7 +45,6 @@
             <p-button label="مرحله بعد" icon="pi pi-arrow-left" iconPos="right" [disabled]="!ReportGUID||tab===tabs.length-1||workspaceBusy" (onClick)="go(tab+1)"/>
         </div>
     </footer>
-    }
   </div>
  </p-panel>
 </div>
