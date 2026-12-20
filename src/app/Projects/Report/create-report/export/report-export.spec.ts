@@ -8,6 +8,8 @@ import {ReportExportService,attachmentName,safeName,exportError} from './report-
 import {defaultPrintTemplate,validPrintTemplate,printPaper,printHeaderInk,defaultPrintLayout,validPrintLogo,normalizePrintLogo} from './report-print-template';
 import {paginatePrintChart,renderPrintChart} from './report-pdf-charts';
 import type {ChartData} from '../charts/report-chart.service';
+import {readFontBrowserFixture} from '../query-designer/custom-font-browser-fixture';
+import {validatePrintFontPayload,loadReportPrintFont} from './report-print-font';
 import {imagePagesPdf,renderReportPdf} from './report-pdf';
 import {pivotAxisSpans,pivotHeaderRows} from '../query-designer/pivot-presentation';
 function chartFixture(count=2):ChartData{
@@ -15,6 +17,33 @@ function chartFixture(count=2):ChartData{
   series:[{label:'زن',values:Array.from({length:count},(_,i)=>i+10)},{label:'مرد',values:Array.from({length:count},(_,i)=>i+20)}],error:null};
 }
 describe('Report export engine',()=>{
+ it('validates the exact pinned font version without trusting arbitrary font URLs',()=>{
+  const reference={familyId:'vazirmatn',versionId:'a'.repeat(64)};
+  const payload={descriptor:{reference,displayName:'وزیرمتن',builtIn:true,hasBold:true,regularSha256:'b'.repeat(64),boldSha256:'c'.repeat(64)},
+    font:{reference,regularFormat:'woff2',regularBase64:'d09GMg==',hasBold:true,boldFormat:'woff2',boldBase64:'d09GMg=='}};
+  expect(validPrintTemplate({...defaultPrintTemplate(),font:reference})).toBeTrue();
+  expect(validPrintTemplate({...defaultPrintTemplate(),font:{...reference,versionId:'bad'}})).toBeFalse();
+  expect(Array.from(validatePrintFontPayload(payload,reference).regular)).toEqual([119,79,70,50]);
+  expect(()=>validatePrintFontPayload(payload,{...reference,versionId:'d'.repeat(64)})).toThrow();
+  expect(()=>validatePrintFontPayload({...payload,font:{...payload.font,regularBase64:'https://invalid.example/font.woff2'}},reference)).toThrow();
+ });
+ it('uses a real sanitized font face in PDF and releases registered faces',async()=>{
+  const fixture=readFontBrowserFixture();
+  if(!fixture){pending('CI provisions real sanitized browser fonts.');return;}
+  const entry=fixture.entries[0],reference=entry.descriptor.reference,payload={descriptor:entry.descriptor,font:entry.preview};
+  const sample=await loadReportPrintFont(payload,reference);
+  const regular=await document.fonts.load('400 16px '+sample.family.split(',')[0],'سلام ۱۲۳');
+  expect(regular.length).toBe(1);expect(regular[0].status).toBe('loaded');sample.release();expect(document.fonts.has(regular[0])).toBeFalse();
+  const added=spyOn(document.fonts,'add').and.callThrough(),deleted=spyOn(document.fonts,'delete').and.callThrough();
+  const used:string[]=[];const real=CanvasRenderingContext2D.prototype.fillText;
+  spyOn(CanvasRenderingContext2D.prototype,'fillText').and.callFake(function(this:CanvasRenderingContext2D,text:string,x:number,y:number,maxWidth?:number){
+   if(text==='متن گزارش')used.push(this.font);if(maxWidth===undefined)real.call(this,text,x,y);else real.call(this,text,x,y,maxWidth);
+  });
+  const pdf=await renderReportPdf({title:'آمار',headers:['عنوان'],rows:[['متن گزارش']],printTemplate:{...defaultPrintTemplate(),font:reference},printFont:payload});
+  expect(pdf.size).toBeGreaterThan(1000);expect(used.some(font=>font.includes('ReportPrint_'))).toBeTrue();
+  expect(added.calls.count()).toBeGreaterThan(0);for(const args of added.calls.allArgs())expect(deleted).toHaveBeenCalledWith(args[0]);
+ },20000);
+
  it('splits wide grouped charts by category without changing series or scale',()=>{
   const chart=chartFixture(29),pages=paginatePrintChart(chart);
   expect(pages.length).toBeGreaterThan(1);
@@ -104,7 +133,10 @@ describe('Report export engine',()=>{
   pdf.flush({title:'گزارش',headers:['تعداد'],rows:[['0']]});expect((await b).rows[0][0]).toBe('0');
   const withCharts=firstValueFrom(api.pdf('r',filters,undefined,true));
   const chartRequest=http.expectOne(base+'/Report/Report/ExportPdfData/r');expect(chartRequest.request.body).toEqual({filters,includeCharts:true});
-  chartRequest.flush({title:'گزارش',headers:['تعداد'],rows:[['0']],charts:[]});expect((await withCharts).charts).toEqual([]);http.verify();
+  chartRequest.flush({title:'گزارش',headers:['تعداد'],rows:[['0']],charts:[]});expect((await withCharts).charts).toEqual([]);
+  const draft=firstValueFrom(api.pdf('r',filters,undefined,true,false));const draftRequest=http.expectOne(base+'/Report/Report/ExportPdfData/r');
+  expect(draftRequest.request.body).toEqual({filters,includeCharts:true,includePrintFont:false});
+  draftRequest.flush({title:'گزارش',headers:['تعداد'],rows:[['0']]});await draft;http.verify();
  });
  it('reads attachment filenames safely and extracts JSON errors from blobs',async()=>{
   expect(attachmentName("attachment; filename*=UTF-8''%DA%AF%D8%B2%D8%A7%D8%B1%D8%B4.xlsx",'fallback','xlsx')).toBe('گزارش.xlsx');

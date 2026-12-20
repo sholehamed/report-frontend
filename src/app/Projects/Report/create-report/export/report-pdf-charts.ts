@@ -53,11 +53,11 @@ function labelLines(label:string):string[]{
  }
  if(line.trim())result.push(line.trim());return result.length?result:[''];
 }
-export async function renderPrintChart(page:PdfChartPage,width:number,height:number,fontSize:number):Promise<HTMLCanvasElement>{
+export async function renderPrintChart(page:PdfChartPage,width:number,height:number,fontSize:number,family='Vazir, Arial, sans-serif'):Promise<HTMLCanvasElement>{
  const value=page.chart,kind=value.definition.type,pie=pieKind(kind),horizontal=kind==='horizontal';
  const canvas=document.createElement('canvas');canvas.width=Math.floor(width);canvas.height=Math.floor(height);
  const {default:Chart}=await import('chart.js/auto');
- const labelFont={family:'Vazir, Arial, sans-serif',size:Math.max(11,Math.min(16,fontSize))};
+ const labelFont={family,size:Math.max(11,Math.min(16,fontSize))};
  const type=kind==='line'||kind==='pie'||kind==='doughnut'?kind:'bar';
  const plugins:Plugin[]=value.definition.showValues?[{id:'printValues',afterDatasetsDraw(chart){
   const ctx=chart.ctx;ctx.save();ctx.font=labelFont.size+'px '+labelFont.family;ctx.fillStyle='#172b32';ctx.textAlign='center';ctx.textBaseline='bottom';

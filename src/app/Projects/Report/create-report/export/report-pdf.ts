@@ -2,7 +2,8 @@ import {type PivotKey,pivotAxisSpans,pivotHeaderRows} from '../query-designer/pi
 import {type ReportPrintTemplate,validPrintTemplate,printHeaderInk,printPaper,defaultPrintLayout,type PrintAlignment} from './report-print-template';
 import type {ChartData} from '../charts/report-chart.service';
 import {paginatePrintChart,renderPrintChart,chartValueText} from './report-pdf-charts';
-export interface ExportPdfData {title:string;headers:string[];rows:string[][];pivotRowHeaders?:number;pivotSourceRows?:number;pivotSubtotalRows?:number[];pivotMeasureTitle?:string;pivotRowKeys?:PivotKey[];pivotColumnKeys?:PivotKey[];pivotColumnDepth?:number;pivotMeasureLabels?:string[];printTemplate?:ReportPrintTemplate|null;charts?:ChartData[]|null}
+import {type ReportPrintFontPayload,loadReportPrintFont,defaultReportFontFamily} from './report-print-font';
+export interface ExportPdfData {title:string;headers:string[];rows:string[][];pivotRowHeaders?:number;pivotSourceRows?:number;pivotSubtotalRows?:number[];pivotMeasureTitle?:string;pivotRowKeys?:PivotKey[];pivotColumnKeys?:PivotKey[];pivotColumnDepth?:number;pivotMeasureLabels?:string[];printTemplate?:ReportPrintTemplate|null;charts?:ChartData[]|null;printFont?:ReportPrintFontPayload|null}
 export interface PdfImage {bytes:Uint8Array;width:number;height:number;widthPoints?:number;heightPoints?:number}
 
 // A minimal PDF 1.4 image-page writer. Offsets count bytes, not JavaScript characters.
@@ -51,13 +52,18 @@ async function jpeg(canvas:HTMLCanvasElement):Promise<PdfImage>{
  return {bytes:new Uint8Array(await blob.arrayBuffer()),width:canvas.width,height:canvas.height};
 }
 export async function renderReportPdf(data:ExportPdfData,signal?:AbortSignal):Promise<Blob>{
+ const ref=data?.printTemplate?.font;
+ const font=ref?await loadReportPrintFont(data.printFont,ref,signal):null;
+ try{return await renderPdf(data,signal,font?.family??defaultReportFontFamily);}finally{font?.release();}
+}
+async function renderPdf(data:ExportPdfData,signal:AbortSignal|undefined,family:string):Promise<Blob>{
  if(!data||!Array.isArray(data.headers)||!data.headers.length||!Array.isArray(data.rows)||data.rows.some(r=>r.length!==data.headers.length))
   throw new Error('ساختار داده PDF معتبر نیست.');
  aborted(signal);
  const template=data.printTemplate;
  if(template&&!validPrintTemplate(template))throw new Error('قالب چاپ گزارش معتبر نیست.');
  const layout=template?.layout??defaultPrintLayout();
- const BODY=layout.bodySize+'px Vazir, Arial, sans-serif',HEADER='bold '+BODY,TITLE='bold '+layout.titleSize+'px Vazir, Arial, sans-serif';
+ const BODY=layout.bodySize+'px '+family,HEADER='bold '+BODY,TITLE='bold '+layout.titleSize+'px '+family;
  const LINE=Math.ceil(layout.bodySize*21/16),TITLE_LINE=Math.ceil(layout.titleSize*30/23),ROWNUM=Math.max(58,Math.ceil(58*layout.bodySize/16));
  const drawLines=(ctx:CanvasRenderingContext2D,lines:string[],x:number,y:number,width:number,center=false)=>{
   ctx.textAlign=center?'center':'right';ctx.textBaseline='top';
@@ -160,13 +166,13 @@ export async function renderReportPdf(data:ExportPdfData,signal?:AbortSignal):Pr
     let message=part.message;
     if(!message&&chart.definition.type==='kpi'){
      const value=part.chart.series[0]?.values[0]??null;
-     ctx.font='bold '+Math.min(82,layout.titleSize*3)+'px Vazir, Arial, sans-serif';ctx.textAlign='center';ctx.fillStyle=layout.titleColor;
+     ctx.font='bold '+Math.min(82,layout.titleSize*3)+'px '+family;ctx.textAlign='center';ctx.fillStyle=layout.titleColor;
      ctx.fillText(chartValueText(value),W/2,top+height*.32);
      ctx.font=BODY;ctx.fillStyle='#52606d';
      wrap(ctx,part.chart.series[0].label,footerWidth).forEach((line,i)=>ctx.fillText(line,W/2,top+height*.55+i*LINE));
     }else if(!message){
      try{
-      const image=await renderPrintChart(part,W-2*M,height,layout.bodySize);
+      const image=await renderPrintChart(part,W-2*M,height,layout.bodySize,family);
       aborted(signal);ctx.drawImage(image,M,top,W-2*M,height);
      }catch{aborted(signal);message='تولید تصویر نمودار ناموفق بود؛ تنظیمات نمودار را بررسی کنید.';}
     }

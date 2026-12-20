@@ -10,13 +10,15 @@ import type {RuntimeValue} from '../filters/report-filter.service';
 import {ReportPreviewService} from '../report-viewer/report-preview.service';
 import {ReportExportService,saveBlob,safeName} from './report-export.service';
 import {renderReportPdf} from './report-pdf';
+import {type PrintFontReference,type PrintFontDescriptor,fontKey,freezePrintFontCatalog} from '../query-designer/independent-print-settings';
+import {type ReportPrintFontPayload,type LoadedReportPrintFont,loadReportPrintFont,defaultReportFontFamily} from './report-print-font';
 import {ReportPrintTemplate,ReportPrintLayout,PrintAlignment,ChartPlacement,defaultPrintLayout,defaultPrintTemplate,validPrintTemplate,printHeaderInk,printPaper,normalizePrintLogo} from './report-print-template';
 
-type PrintDraft=ReportPrintTemplate&{layout:ReportPrintLayout;chartPlacement:ChartPlacement};
+type PrintDraft=ReportPrintTemplate&{layout:ReportPrintLayout;chartPlacement:ChartPlacement;font:PrintFontReference|null};
 function toDraft(template?:ReportPrintTemplate|null):PrintDraft {
- return {...structuredClone(template??defaultPrintTemplate()),layout:{...defaultPrintLayout(),...template?.layout},chartPlacement:template?.chartPlacement??'none'};
+ return {...structuredClone(template??defaultPrintTemplate()),layout:{...defaultPrintLayout(),...template?.layout},chartPlacement:template?.chartPlacement??'none',font:template?.font?{...template.font}:null};
 }
-interface PrintSettingsResponse {revision:string;settings:{printTemplate?:ReportPrintTemplate|null}}
+interface PrintSettingsResponse {revision:string;settings:{printTemplate?:ReportPrintTemplate|null};printFonts?:PrintFontDescriptor[];printFont?:ReportPrintFontPayload}
 @Component({
  selector:'app-report-print-designer',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule],
  templateUrl:'./report-print-designer.component.html',styleUrl:'./report-print-designer.component.scss'
@@ -31,6 +33,9 @@ export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
  readonly alignments:{value:PrintAlignment;label:string}[]=[{value:'right',label:'راست'},{value:'center',label:'وسط'},{value:'left',label:'چپ'}];
  readonly alignFields:{key:'titleAlignment'|'headerAlignment'|'footerAlignment'|'logoAlignment';label:string}[]=[{key:'titleAlignment',label:'عنوان'},{key:'headerAlignment',label:'متن سربرگ'},{key:'footerAlignment',label:'پابرگ و شماره صفحه'},{key:'logoAlignment',label:'لوگو'}];
  logoLoading=false;logoError='';private logoVersion=0;
+ fontCatalog:PrintFontDescriptor[]=[];catalogLoading=false;catalogError='';fontLoading=false;fontError='';
+ private catalogRequest?:Subscription;private fontRequest?:Subscription;private fontVersion=0;
+ private fontAsset:ReportPrintFontPayload|null=null;private sampleFont:LoadedReportPrintFont|null=null;
  revision='';loading=false;saving=false;previewing=false;resetRequested=false;
  message='';error='';previewError='';
  previewUrl:SafeResourceUrl|null=null;
@@ -45,27 +50,66 @@ export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
  private get url(){return this.base.replace(/\/$/,'')+'/Report/Report/Designer/Settings';}
  get dirty(){return this.resetRequested?!!this.baseline:JSON.stringify(this.draft)!==JSON.stringify(this.baseline??toDraft());}
  get valid(){return validPrintTemplate(this.draft);}
- get canSave(){return !!this.revision&&this.valid&&this.dirty&&!this.loading&&!this.saving&&!this.logoLoading;}
+ get canSave(){return !!this.revision&&this.valid&&this.dirty&&!this.loading&&!this.saving&&!this.logoLoading&&this.fontReady;}
+ get fontReady(){return !this.draft.font||!this.fontLoading&&!!this.sampleFont&&!!this.fontAsset&&fontKey(this.fontAsset.descriptor.reference)===fontKey(this.draft.font);}
+ get fontFamily(){return this.sampleFont?.family??defaultReportFontFamily;}
+ get selectedFontKey(){return fontKey(this.draft.font);}
+ get fontOptions(){return this.fontCatalog.map(f=>({key:fontKey(f.reference),label:f.displayName+' ('+f.reference.versionId.slice(0,8)+')'}));}
+ get fontMissing(){return !!this.draft.font&&!this.fontCatalog.some(f=>fontKey(f.reference)===this.selectedFontKey);}
  get pageRatio(){const p=printPaper(this.draft,0,false);return p.w+'/'+p.h;}
  get headerInk(){return printHeaderInk(this.draft.headerColor);}
  ngOnChanges(changes:SimpleChanges){if(changes['reportGuid'])this.load();else if(changes['filters'])this.clearPreview();}
- ngOnDestroy(){this.pending?.unsubscribe();this.cancelLogo();this.clearPreview();}
+ ngOnDestroy(){this.pending?.unsubscribe();this.catalogRequest?.unsubscribe();this.clearFont();this.cancelLogo();this.clearPreview();}
  private emit(){this.dirtyChange.emit(this.dirty||this.saving||this.logoLoading);}
  load(){
-  this.pending?.unsubscribe();this.cancelLogo();this.clearPreview();this.loading=true;this.error='';this.message='';this.revision='';this.baseline=null;this.draft=toDraft();this.resetRequested=false;
+  this.pending?.unsubscribe();this.catalogRequest?.unsubscribe();this.fontCatalog=[];this.catalogLoading=false;this.catalogError='';this.clearFont();this.cancelLogo();this.clearPreview();this.loading=true;this.error='';this.message='';this.revision='';this.baseline=null;this.draft=toDraft();this.resetRequested=false;
   this.pending=this.http.get<PrintSettingsResponse>(this.url+'/'+encodeURIComponent(this.reportGuid)).subscribe({
-   next:r=>{this.loading=false;this.accept(r);this.emit();},error:()=>{this.loading=false;this.error='تنظیمات قالب دریافت نشد؛ دوباره تلاش کنید.';this.emit();}
+   next:r=>{this.loading=false;this.accept(r);if(this.revision)this.loadCatalog();this.emit();},error:()=>{this.loading=false;this.error='تنظیمات قالب دریافت نشد؛ دوباره تلاش کنید.';this.emit();}
   });
  }
  private accept(r:PrintSettingsResponse){
   const template=r?.settings?.printTemplate??null;
   if(!r?.revision||!r.settings||(template&&!validPrintTemplate(template))){this.error='ساختار تنظیمات قالب معتبر نیست.';this.revision='';return;}
   this.revision=r.revision;this.baseline=template?toDraft(template):null;
-  this.draft=toDraft(this.baseline);this.resetRequested=false;
+  this.draft=toDraft(this.baseline);this.resetRequested=false;this.refreshFont();
  }
  change(){this.resetRequested=false;if(this.draft.paper==='auto')this.draft.orientation='landscape';this.error='';this.message='';this.clearPreview();this.emit();}
- cancel(){this.cancelLogo();this.draft=toDraft(this.baseline);this.resetRequested=false;this.error='';this.message='';this.clearPreview();this.emit();}
- restoreDefault(){this.cancelLogo();this.draft=toDraft();this.resetRequested=!!this.baseline;this.error='';this.message='';this.clearPreview();this.emit();}
+ cancel(){this.cancelLogo();this.draft=toDraft(this.baseline);this.refreshFont();this.resetRequested=false;this.error='';this.message='';this.clearPreview();this.emit();}
+ restoreDefault(){this.cancelLogo();this.draft=toDraft();this.refreshFont();this.resetRequested=!!this.baseline;this.error='';this.message='';this.clearPreview();this.emit();}
+ private clearFont(){
+  this.fontVersion++;this.fontRequest?.unsubscribe();this.sampleFont?.release();
+  this.sampleFont=null;this.fontAsset=null;this.fontLoading=false;this.fontError='';
+ }
+ loadCatalog(){
+  if(!this.revision)return;
+  this.catalogRequest?.unsubscribe();this.catalogLoading=true;this.catalogError='';
+  this.catalogRequest=this.http.get<PrintSettingsResponse>(this.url+'/'+encodeURIComponent(this.reportGuid),{params:{includePrintFonts:'true'}}).subscribe({
+   next:r=>{this.catalogLoading=false;try{this.fontCatalog=freezePrintFontCatalog({fonts:r.printFonts!});}catch{this.catalogError='فهرست فونت‌های چاپ معتبر نیست.';}},
+   error:()=>{this.catalogLoading=false;this.catalogError='فهرست فونت‌های چاپ در دسترس نیست. فونت پیش‌فرض همچنان قابل استفاده است.';}
+  });
+ }
+ selectFont(key:string){
+  if(this.saving)return;
+  const found=this.fontCatalog.find(f=>fontKey(f.reference)===key);
+  if(key!=='default'&&!found)return;
+  this.draft.font=found?{...found.reference}:null;this.change();this.refreshFont();
+ }
+ refreshFont(){
+  const reference=this.draft.font;
+  if(reference&&this.fontAsset&&this.sampleFont&&fontKey(this.fontAsset.descriptor.reference)===fontKey(reference))return;
+  this.clearFont();
+  if(!reference)return;
+  const version=this.fontVersion;this.fontLoading=true;
+  const fail=()=>{if(version!==this.fontVersion)return;this.fontLoading=false;this.fontError='نسخه فونت در دسترس نیست یا قابل بارگیری نیست؛ فونت دیگری انتخاب کنید.';};
+  this.fontRequest=this.http.get<PrintSettingsResponse>(this.url+'/'+encodeURIComponent(this.reportGuid),{params:{fontFamilyId:reference.familyId,fontVersionId:reference.versionId}}).subscribe({
+   next:r=>{const payload=r.printFont;if(!payload){fail();return;}
+    void loadReportPrintFont(payload,reference).then(sample=>{
+     if(version!==this.fontVersion){sample.release();return;}
+     this.fontLoading=false;this.fontAsset=payload;this.sampleFont=sample;
+    }).catch(fail);
+   },error:fail
+  });
+ }
  setAlignment(key:'titleAlignment'|'headerAlignment'|'footerAlignment'|'logoAlignment',value:PrintAlignment){this.draft.layout[key]=value;this.change();}
  private cancelLogo(){this.logoVersion++;this.logoLoading=false;this.logoError='';}
  removeLogo(){this.cancelLogo();this.draft.layout.logoPng=null;this.change();}
@@ -93,18 +137,18 @@ export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
   this.objectUrl=null;this.previewUrl=null;this.blob=null;this.previewError='';
  }
  previewPdf(){
-  if(!this.valid||this.loading||!this.revision||this.saving||this.logoLoading)return;
+  if(!this.valid||this.loading||!this.revision||this.saving||this.logoLoading||!this.fontReady)return;
   this.clearPreview();this.previewing=true;
-  const version=this.previewVersion,filters=structuredClone(this.filters),id=this.reportGuid,template=structuredClone(this.draft);
+  const version=this.previewVersion,filters=structuredClone(this.filters),id=this.reportGuid,template=structuredClone(this.draft),font=this.fontAsset;
   const abort=new AbortController();this.abort=abort;
   const original=!this.baseline&&!this.dirty||this.resetRequested;
   const fail=()=>{if(version!==this.previewVersion)return;this.previewing=false;this.previewError='پیش‌نمایش PDF ناموفق بود. ابتدا فیلترها، حجم نتیجه و تنظیمات صفحه را بررسی کنید.';};
   this.previewRequest=this.preview.read(id,1,1,filters,true).pipe(switchMap(r=>{
    const pivot=!!(r.pivotConfigured||r.savedPivot||r.pivot);
    if(pivot&&(!r.pivot||!r.savedPivot||!r.pivotRevision))throw new Error('Invalid pivot');
-   return this.exports.pdf(id,filters,pivot?r.pivotRevision:undefined,!original&&template.chartPlacement!=='none');
+   return this.exports.pdf(id,filters,pivot?r.pivotRevision:undefined,!original&&template.chartPlacement!=='none',false);
   })).subscribe({next:data=>{
-   void renderReportPdf({...data,printTemplate:original?null:template},abort.signal).then(blob=>{
+   void renderReportPdf({...data,printTemplate:original?null:template,printFont:original?null:font},abort.signal).then(blob=>{
     if(version!==this.previewVersion)return;
     this.blob=blob;this.objectUrl=URL.createObjectURL(blob);this.previewUrl=this.sanitizer.bypassSecurityTrustResourceUrl(this.objectUrl);this.previewing=false;
    }).catch(fail);
