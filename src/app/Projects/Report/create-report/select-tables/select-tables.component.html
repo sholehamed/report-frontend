@@ -3,9 +3,9 @@
  <div class="source-filters">
   <label for="catalog">مجموعه اطلاعات</label>
   <app-dropdown [ValueMode]="true" [Options]="catalogs | dropdownOptions:'guid':'{name}':[{value:'',label:'انتخاب مجموعه'}]" DataIdName="value" OptionName="label" [Data]="catalogId" (DataValueChange)="catalogId=$event; loadSources()" [ReadOnly]="loading||saving" AriaLabel="مجموعه" InputId="catalog" Placeholder="انتخاب مجموعه"/>
-  @if(canAuthorQueries){<p-button styleClass="w-full query-editor-open" label="مدیریت کوئری SQL" icon="pi pi-code" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving" (onClick)="openQueryEditor()"/>}
-  @if(canComposeQueries){<p-button styleClass="w-full composition-open" label="طراحی گزارش ترکیبی" icon="pi pi-sitemap" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving||locked" (onClick)="openComposition()"/>}
-  @if(canUseIndependentReports){<p-button styleClass="w-full independent-open" label="افزودن مجموعه‌های داده مستقل" icon="pi pi-th-large" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving||locked" (onClick)="openIndependent()"/>}
+  @if(showAdvancedSources&&canAuthorQueries){<p-button styleClass="w-full query-editor-open" label="مدیریت کوئری SQL" icon="pi pi-code" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving" (onClick)="openQueryEditor()"/>}
+  @if(showAdvancedSources&&canComposeQueries){<p-button styleClass="w-full composition-open" label="طراحی گزارش ترکیبی" icon="pi pi-sitemap" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving||locked" (onClick)="openComposition()"/>}
+  @if(showAdvancedSources&&canUseIndependentReports){<p-button styleClass="w-full independent-open" label="افزودن مجموعه‌های داده مستقل" icon="pi pi-th-large" severity="secondary" [outlined]="true" [disabled]="!catalogId||loading||saving||locked" (onClick)="openIndependent()"/>}
   <label for="source-search">جستجوی منبع</label><input pInputText id="source-search" class="w-full" [(ngModel)]="search" placeholder="عنوان منبع"/>
  </div>
  @if(error){<p class="error" role="alert">{{error}}</p>}
@@ -77,25 +77,25 @@
  </div>
 </p-dialog>
 
-@if(queryEditorOpen){
+@if(showAdvancedSources&&queryEditorOpen){
  <p-dialog header="طراحی کوئری SQL" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(76rem,96vw)'}">
   <app-custom-query-editor [catalogGuid]="queryEditorCatalog" [catalogName]="queryEditorCatalogName" [previewEnabled]="canPreviewQueries" [designEnabled]="canDesignQueries" [independentStartEnabled]="canUseIndependentReports&&canDesignQueries&&!locked" (startIndependent)="startQueryReport($event)" [parametersEnabled]="canManageParameters&&canDesignQueries" [tableOptionsEnabled]="canUseTableOptions&&canDesignQueries" [viewOptionsEnabled]="canUseViewOptions&&canDesignQueries" [fkSuggestionsEnabled]="canUseFkSuggestions&&canDesignQueries" [cascadesEnabled]="canUseParameterCascades&&canDesignQueries" [queryOptionsEnabled]="canUseQueryOptions&&canDesignQueries" [queryInputBindingsEnabled]="canUseQueryInputBindings&&canDesignQueries" (close)="closeQueryEditor()"/>
  </p-dialog>
 }
 
-@if(compositionOpen){
+@if(showAdvancedSources&&compositionOpen){
  <p-dialog header="طراحی گزارش ترکیبی" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(84rem,96vw)'}">
   <app-composition-designer [catalogGuid]="compositionCatalog" [catalogName]="compositionCatalogName" [independentStartEnabled]="canUseIndependentReports&&canComposeQueries&&!locked" (startIndependent)="startCompositionReport($event)" [parametersEnabled]="canManageParameters&&canComposeQueries" [tableOptionsEnabled]="canUseTableOptions&&canComposeQueries" [viewOptionsEnabled]="canUseViewOptions&&canComposeQueries" [fkSuggestionsEnabled]="canUseFkSuggestions&&canComposeQueries" [cascadesEnabled]="canUseParameterCascades&&canComposeQueries" [queryOptionsEnabled]="canUseQueryOptions&&canComposeQueries" [queryInputBindingsEnabled]="canUseQueryInputBindings&&canComposeQueries" (close)="closeComposition()"/>
  </p-dialog>
 }
 
 <ng-template #independentWorkspace>
- @if(independentOpen&&canUseIndependentReports){
+ @if(showAdvancedSources&&independentOpen&&canUseIndependentReports){
   <app-independent-draft-workspace [guided]="true" (reportSaved)="openSavedAnalyticalReport($event)" [catalogGuid]="independentCatalog" [catalogName]="independentCatalogName" [initialQuery]="independentStart" [initialComposition]="independentCompositionStart" [enabled]="canUseIndependentReports&&!locked" [queryEnabled]="canDesignQueries" [compositionEnabled]="canComposeQueries" [independentLookupsEnabled]="canUseIndependentLookups" [independentTableLayoutsEnabled]="canUseIndependentTableLayouts" [tableOptionsEnabled]="canUseTableOptions" [viewOptionsEnabled]="canUseViewOptions" [cascadesEnabled]="canUseParameterCascades" [queryOptionsEnabled]="canUseQueryOptions" [queryInputBindingsEnabled]="canUseQueryInputBindings" (close)="closeIndependent()"/>
  }
 </ng-template>
 
-@if(independentOpen&&canUseIndependentReports&&!inlineIndependent){
+@if(showAdvancedSources&&independentOpen&&canUseIndependentReports&&!inlineIndependent){
  <p-dialog header="منابع و پارامترهای گزارش" [visible]="true" [modal]="true" [closable]="false" [closeOnEscape]="false" [dismissableMask]="false" [style]="{width:'min(76rem,96vw)'}">
   <ng-container *ngTemplateOutlet="independentWorkspace"/>
  </p-dialog>
