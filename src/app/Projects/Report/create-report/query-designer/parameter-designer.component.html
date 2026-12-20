@@ -1,5 +1,5 @@
 <div class="parameter-workspace" dir="rtl">
- <header class="workspace-header"><div><h2>{{independentDefinition?(guided?'طراحی و اجرای گزارش':'پیش‌نمایش گزارش'):(guided?'عنوان و پارامترهای گزارش':'طراحی پارامترها')}}</h2><small>{{designName}}</small></div><div class="actions">
+ <header class="workspace-header"><div><h2>{{independentDefinition?(pagedQueryView?'مشاهده گزارش':guided?'طراحی و اجرای گزارش':'پیش‌نمایش گزارش'):(guided?'عنوان و پارامترهای گزارش':'طراحی پارامترها')}}</h2><small>{{designName}}</small></div><div class="actions">
   @if(busy&&!independentSaveUncertain){<button pButton type="button" severity="secondary" (click)="cancel()">لغو درخواست</button>}
   @if(!independentDefinition){<button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||independentSaveUncertain" (click)="newProfile()">{{independentDraft?'بازنشانی پارامترها':'پروفایل جدید'}}</button>}
   <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||layoutSessionOpen" (click)="requestClose()">بازگشت</button>
@@ -264,24 +264,39 @@
      }@else if(!active&&!independentDefinition){
       <button pButton type="button" class="profile-validate" [disabled]="!canValidate" (click)="validate()">اعتبارسنجی تعریف</button>
       <button pButton type="button" class="profile-save" [disabled]="!canSave" (click)="save()">{{independentDraft?'ذخیره گزارش':'ذخیره پروفایل'}}</button>
-     }@else{<button pButton type="button" class="profile-preview" [disabled]="!canPreview" (click)="preview()">{{guided?'مشاهده داده‌ها و طراحی':'پیش‌نمایش گزارش'}}</button>}
-     @if(independentDefinition&&independentTableLayoutsEnabled){<button pButton type="button" class="profile-layout-preview" [disabled]="!canPreviewLayout" (click)="previewLayout()">{{guided?'اجرای گزارش با طرح ذخیره‌شده':'پیش‌نمایش طرح ذخیره‌شده'}}</button>}
+     }@else{<button pButton type="button" class="profile-preview" [disabled]="!canPreview" (click)="preview()">{{pagedQueryView?'مشاهده گزارش':guided?'مشاهده داده‌ها و طراحی':'پیش‌نمایش گزارش'}}</button>}
+     @if(!pagedQueryView&&independentDefinition&&independentTableLayoutsEnabled){<button pButton type="button" class="profile-layout-preview" [disabled]="!canPreviewLayout" (click)="previewLayout()">{{guided?'اجرای گزارش با طرح ذخیره‌شده':'پیش‌نمایش طرح ذخیره‌شده'}}</button>}
      @if(validated){<small class="notice">متادیتا تأیید شد.</small>}
     </div>
-    @if(directQueryExport){
+    @if(directQueryExport&&(!pagedQueryView||queryPageResult)){
      <section class="query-download-panel" aria-label="دریافت خروجی گزارش">
       <strong>دریافت خروجی کامل گزارش</strong>
       <div class="actions">
-       <button pButton type="button" class="query-download-pdf" [outlined]="true" [disabled]="!canPreview" (click)="downloadQuery('pdf')"><i class="pi pi-file-pdf" aria-hidden="true"></i> PDF</button>
-       <button pButton type="button" class="query-download-excel" [outlined]="true" [disabled]="!canPreview" (click)="downloadQuery('xlsx')"><i class="pi pi-file-excel" aria-hidden="true"></i> Excel</button>
-       <button pButton type="button" class="query-download-csv" [outlined]="true" [disabled]="!canPreview" (click)="downloadQuery('csv')"><i class="pi pi-file" aria-hidden="true"></i> CSV (ZIP)</button>
+       <button pButton type="button" class="query-download-pdf" [outlined]="true" [disabled]="!canPreview||(pagedQueryView&&!canDownloadQueryPage)" (click)="downloadQuery('pdf')"><i class="pi pi-file-pdf" aria-hidden="true"></i> PDF</button>
+       <button pButton type="button" class="query-download-excel" [outlined]="true" [disabled]="!canPreview||(pagedQueryView&&!canDownloadQueryPage)" (click)="downloadQuery('xlsx')"><i class="pi pi-file-excel" aria-hidden="true"></i> Excel</button>
+       <button pButton type="button" class="query-download-csv" [outlined]="true" [disabled]="!canPreview||(pagedQueryView&&!canDownloadQueryPage)" (click)="downloadQuery('csv')"><i class="pi pi-file" aria-hidden="true"></i> CSV (ZIP)</button>
       </div>
-      <small class="muted">تمام ردیف‌های منطبق با پارامترهای اجرایی از سرور دریافت می‌شوند؛ نیازی به ذخیره طرح یا اجرای پیش‌نمایش نیست.</small>
+      <small class="muted">تمام ردیف‌های منطبق با پارامترهای اجرایی، مستقل از صفحه جاری، دریافت می‌شوند.</small>
      </section>
     }
     }
     @if(!directQueryExport&&independentExportJobsEnabled&&independentTableLayoutsEnabled&&independentDefinition&&!layoutSessionOpen){
      <app-independent-export-history [reportGuid]="independentDefinition.guid"/>
+    }
+    @if(pagedQueryView&&queryPageResult;as page){
+     <section aria-label="نتایج گزارش">
+      <div class="result-scroll" tabindex="0"><table class="profile-result">
+       <thead><tr>@for(label of page.headers;track $index){<th scope="col">{{label}}</th>}</tr></thead>
+       <tbody>@for(row of page.rows;track $index){<tr>@for(cell of row;track $index){<td><bdi>{{cell===null?'—':cell}}</bdi></td>}</tr>}</tbody>
+      </table></div>
+      @if(!page.rows.length){<p role="status">داده‌ای در این صفحه یافت نشد.</p>}
+      <div class="actions">
+       <span role="status">تعداد کل: {{page.totalRows}} · صفحه {{page.page}} از {{queryPageCount}}</span>
+       <button pButton type="button" severity="secondary" [disabled]="busy||page.page<=1" (click)="loadQueryPage(page.page-1)">قبلی</button>
+       <button pButton type="button" severity="secondary" [disabled]="busy||page.page>=queryPageCount" (click)="loadQueryPage(page.page+1)">بعدی</button>
+       <label>ردیف در صفحه <select [value]="queryPageSize" [disabled]="busy" (change)="changeQueryPageSize($any($event.target).value)"><option value="25">۲۵</option><option value="50">۵۰</option><option value="100">۱۰۰</option></select></label>
+      </div>
+     </section>
     }
     @if(independentResult;as sample){
      @if(layoutSessionOpen&&independentTableLayoutsEnabled){

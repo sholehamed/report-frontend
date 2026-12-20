@@ -27,6 +27,7 @@ export class ReportComponent {
     }
     // Keep the established Reports permission/route and legacy analytics links.
     get queryWorkspace(){const kind=this.r.snapshot.queryParamMap.get('kind');return kind==='query'||kind==='analytics';}
+    get queryView(){return this.r.snapshot.queryParamMap.get('view')==='1';}
     get savedQueryReportGuid(){return this.r.snapshot.queryParamMap.get('report');}
     setTableConfig() {
         this.TableConfig = [

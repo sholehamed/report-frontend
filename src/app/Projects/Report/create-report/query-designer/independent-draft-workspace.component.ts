@@ -38,6 +38,7 @@ export class IndependentDraftWorkspaceComponent implements OnChanges,OnDestroy{
  @Input() catalogName='';
  @Input() guided=false;
  @Input() singleQuery=false;
+ @Input() viewOnly=false;
  @Input() directReportGuid='';
  @Input() initialQuery:IndependentQueryStart|null=null;
  @Input() initialComposition:IndependentCompositionStart|null=null;

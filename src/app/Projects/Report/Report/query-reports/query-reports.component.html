@@ -1,6 +1,6 @@
 <div dir="rtl">
  @if(reportGuid;as id){
-  <app-analytical-reports [reportGuid]="id"/>
+  <app-analytical-reports [reportGuid]="id" [viewOnly]="viewOnly"/>
  }@else if(start){
   <app-independent-draft-workspace [catalogGuid]="catalogGuid" [catalogName]="catalogName" [initialQuery]="start"
    [enabled]="canStart" [queryEnabled]="canDesign" [compositionEnabled]="false" [guided]="true" [singleQuery]="true"

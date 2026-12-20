@@ -11,6 +11,7 @@ import {IndependentDraftWorkspaceComponent} from '../../create-report/query-desi
  templateUrl:'./analytical-reports.component.html'
 })
 export class AnalyticalReportsComponent implements OnInit,OnDestroy{
+ @Input() viewOnly=false;
  @Input({required:true}) reportGuid='';
  @Output() opened=new EventEmitter<string>();
  access:CustomQueryAuthorAccess|null=null;

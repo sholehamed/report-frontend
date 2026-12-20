@@ -4,7 +4,7 @@
  <button pButton type="button" severity="secondary" (click)="back()">بازگشت به گزارش‌ها</button>
 }@else{
  <app-independent-draft-workspace
-  catalogGuid="" [directReportGuid]="reportGuid" [guided]="true"
+  catalogGuid="" [directReportGuid]="reportGuid" [viewOnly]="viewOnly" [guided]="true"
   [enabled]="available" [queryEnabled]="canDesign" [compositionEnabled]="canCompose"
   [independentLookupsEnabled]="access?.canUseIndependentLookups===true"
   [independentTableLayoutsEnabled]="access?.canUseIndependentTableLayouts===true"
