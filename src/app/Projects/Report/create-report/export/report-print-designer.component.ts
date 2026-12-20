@@ -8,7 +8,7 @@ import {Subscription,switchMap} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import type {RuntimeValue} from '../filters/report-filter.service';
 import {ReportPreviewService} from '../report-viewer/report-preview.service';
-import {ReportExportService,saveBlob,safeName} from './report-export.service';
+import {ReportExportService,saveBlob,safeName,attachmentName} from './report-export.service';
 import {renderReportPdf} from './report-pdf';
 import {type PrintFontReference,type PrintFontDescriptor,fontKey,freezePrintFontCatalog} from '../query-designer/independent-print-settings';
 import {type ReportPrintFontPayload,type LoadedReportPrintFont,loadReportPrintFont,defaultReportFontFamily} from './report-print-font';
@@ -17,9 +17,11 @@ import {ReportPrintTemplate,ReportPrintLayout,PrintAlignment,ChartPlacement,defa
 import {ReportPrintPlacementComponent} from './report-print-placement.component';
 import {type ReportPrintPlacement,defaultPrintPlacement} from './report-print-placement';
 
-type PrintDraft=ReportPrintTemplate&{layout:ReportPrintLayout;chartPlacement:ChartPlacement;font:PrintFontReference|null;elementPlacement:ReportPrintPlacement|null};
+import {type ReportExcelTemplate,defaultExcelTemplate} from './report-excel-template';
+
+type PrintDraft=ReportPrintTemplate&{layout:ReportPrintLayout;chartPlacement:ChartPlacement;font:PrintFontReference|null;elementPlacement:ReportPrintPlacement|null;excel:ReportExcelTemplate|null};
 function toDraft(template?:ReportPrintTemplate|null):PrintDraft {
- return {...structuredClone(template??defaultPrintTemplate()),layout:{...defaultPrintLayout(),...template?.layout},chartPlacement:template?.chartPlacement??'none',font:template?.font?{...template.font}:null,elementPlacement:template?.elementPlacement?structuredClone(template.elementPlacement):null};
+ return {...structuredClone(template??defaultPrintTemplate()),layout:{...defaultPrintLayout(),...template?.layout},chartPlacement:template?.chartPlacement??'none',font:template?.font?{...template.font}:null,elementPlacement:template?.elementPlacement?structuredClone(template.elementPlacement):null,excel:template?.excel?{...template.excel}:null};
 }
 interface PrintSettingsResponse {revision:string;settings:{printTemplate?:ReportPrintTemplate|null};printFonts?:PrintFontDescriptor[];printFont?:ReportPrintFontPayload}
 @Component({
@@ -31,6 +33,9 @@ export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
  @Input() reportName='';
  @Input() filters:RuntimeValue[]=[];
  @Output() dirtyChange=new EventEmitter<boolean>();
+ outputMode:'pdf'|'excel'='pdf';
+ excelSample:'normal'|'pivot'='normal';
+ excelDownloading=false;excelError='';private excelRequest?:Subscription;
  draft=toDraft();
  baseline:PrintDraft|null=null;
  readonly alignments:{value:PrintAlignment;label:string}[]=[{value:'right',label:'راست'},{value:'center',label:'وسط'},{value:'left',label:'چپ'}];
@@ -61,6 +66,9 @@ export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
  get fontMissing(){return !!this.draft.font&&!this.fontCatalog.some(f=>fontKey(f.reference)===this.selectedFontKey);}
  get pageRatio(){const p=printPaper(this.draft,0,false);return p.w+'/'+p.h;}
  get headerInk(){return printHeaderInk(this.draft.headerColor);}
+ excelInk(color:string){return printHeaderInk(color);}
+ get canDownloadExcel(){return !!this.revision&&!this.dirty&&!this.loading&&!this.saving&&!this.logoLoading&&!this.excelDownloading;}
+ toggleExcel(enabled:boolean){if(this.saving)return;this.draft.excel=enabled?defaultExcelTemplate():null;this.change();}
  ngOnChanges(changes:SimpleChanges){if(changes['reportGuid'])this.load();else if(changes['filters'])this.clearPreview();}
  ngOnDestroy(){this.pending?.unsubscribe();this.catalogRequest?.unsubscribe();this.clearFont();this.cancelLogo();this.clearPreview();}
  private emit(){this.dirtyChange.emit(this.dirty||this.saving||this.logoLoading);}
@@ -130,13 +138,14 @@ export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
  save(){
   if(!this.canSave)return;
   this.saving=true;this.message='';this.error='';this.emit();
-  const definition={...this.draft,title:this.draft.title.trim(),headerText:this.draft.headerText.trim(),footerText:this.draft.footerText.trim(),headerColor:this.draft.headerColor.toLowerCase(),layout:{...this.draft.layout,titleColor:this.draft.layout.titleColor.toLowerCase()}};
+  const definition={...this.draft,title:this.draft.title.trim(),headerText:this.draft.headerText.trim(),footerText:this.draft.footerText.trim(),headerColor:this.draft.headerColor.toLowerCase(),layout:{...this.draft.layout,titleColor:this.draft.layout.titleColor.toLowerCase()},excel:this.draft.excel?{...this.draft.excel,headerColor:this.draft.excel.headerColor.toLowerCase(),alternateColor:this.draft.excel.alternateColor.toLowerCase(),title:this.draft.excel.title.trim()}:null};
   this.pending=this.http.put<PrintSettingsResponse>(this.url,{reportGuid:this.reportGuid,revision:this.revision,printTemplateUpdate:this.resetRequested?{remove:true}:{remove:false,definition}}).subscribe({
-   next:r=>{this.saving=false;this.accept(r);if(!this.error)this.message='قالب چاپ ذخیره شد.';this.emit();},
+   next:r=>{this.saving=false;this.accept(r);if(!this.error)this.message='قالب خروجی ذخیره شد.';this.emit();},
    error:()=>{this.saving=false;this.error='ذخیره قالب ناموفق بود؛ دسترسی یا تغییر هم‌زمان تنظیمات را بررسی کنید. برای بازخوانی، ابتدا تغییرات را لغو کنید.';this.emit();}
   });
  }
  private clearPreview(){
+  this.excelRequest?.unsubscribe();this.excelDownloading=false;this.excelError='';
   this.previewVersion++;this.previewRequest?.unsubscribe();this.abort?.abort();this.previewing=false;
   if(this.objectUrl)URL.revokeObjectURL(this.objectUrl);
   this.objectUrl=null;this.previewUrl=null;this.blob=null;this.previewError='';
@@ -158,6 +167,20 @@ export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
     this.blob=blob;this.objectUrl=URL.createObjectURL(blob);this.previewUrl=this.sanitizer.bypassSecurityTrustResourceUrl(this.objectUrl);this.previewing=false;
    }).catch(fail);
   },error:fail});
+ }
+ downloadExcel(){
+  if(!this.canDownloadExcel)return;
+  this.excelError='';this.excelDownloading=true;
+  const id=this.reportGuid,filters=structuredClone(this.filters),name=this.reportName||'report';
+  this.excelRequest=this.preview.read(id,1,1,filters,true).pipe(switchMap(r=>{
+   const pivot=!!(r.pivotConfigured||r.savedPivot||r.pivot);
+   if(pivot&&(!r.pivot||!r.savedPivot||!r.pivotRevision))throw new Error('Invalid pivot');
+   return this.exports.file(id,'xlsx',filters,pivot?r.pivotRevision:undefined);
+  })).subscribe({next:response=>{
+   this.excelDownloading=false;
+   if(response.body)saveBlob(response.body,attachmentName(response.headers.get('Content-Disposition'),name,'xlsx'));
+   else this.excelError='فایل Excel دریافت نشد.';
+  },error:()=>{this.excelDownloading=false;this.excelError='دریافت Excel ناموفق بود؛ فیلترها و دسترسی گزارش را بررسی کنید.';}});
  }
  downloadPreview(){if(this.blob)saveBlob(this.blob,safeName(this.reportName||'report','pdf'));}
 }
