@@ -1,6 +1,6 @@
 import {Component,OnInit,OnDestroy,ViewChild} from '@angular/core';
 import {ActivatedRoute,Router,RouterLink,NavigationEnd} from '@angular/router';
-import {Location,NgTemplateOutlet} from '@angular/common';
+import {Location} from '@angular/common';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
 import {DialogModule} from 'primeng/dialog';
@@ -14,22 +14,19 @@ import {FilterDesignerComponent} from './filters/filter-designer.component';
 import {OutputDesignComponent} from './output-design/output-design.component';
 import {ChartDesignerComponent} from './charts/chart-designer.component';
 import {ReportViewerComponent} from './report-viewer/report-viewer.component';
-import {AnalyticalReportsComponent} from '../Report/analytical-reports/analytical-reports.component';
 import {SemanticItem} from './query-designer/semantic-source.service';
 import {ReportClient,UpdateReportCommand} from '../../../Services/Report-client';
 
-@Component({selector:'app-create-report',standalone:true,imports:[PanelModule,DialogModule,InputTextModule,FormsModule,ButtonModule,RouterLink,SelectTablesComponent,FilterDesignerComponent,OutputDesignComponent,ChartDesignerComponent,ReportViewerComponent,NgTemplateOutlet,AnalyticalReportsComponent],
+@Component({selector:'app-create-report',standalone:true,imports:[PanelModule,DialogModule,InputTextModule,FormsModule,ButtonModule,RouterLink,SelectTablesComponent,FilterDesignerComponent,OutputDesignComponent,ChartDesignerComponent,ReportViewerComponent],
 providers:[ReportClient],templateUrl:'./create-report.component.html',styleUrl:'./create-report.component.scss'})
 export class CreateReportComponent implements OnInit,OnDestroy {
-    independentGuid:string|null=null;
-    independentEditing=false;
     private routeKey:string|null=null;
     private navigation?:Subscription;
     private titleRequest?:Subscription;
     ReportGUID:string|null=null;
     reportName='';
     renameVisible=false;renameSaving=false;renameDraft='';renameError='';
-    get workspaceBusy(){return this.independentEditing||this.sourceBusy||this.outputDirty||this.chartDirty||this.filterDirty||this.pivotBusy||this.renameVisible||this.renameSaving;}
+    get workspaceBusy(){return this.sourceBusy||this.outputDirty||this.chartDirty||this.filterDirty||this.pivotBusy||this.renameVisible||this.renameSaving;}
     get canRename(){return !!this.ReportGUID&&!this.workspaceBusy;}
     get validRename(){const name=this.renameDraft.trim();return !!name&&name.length<=256&&name!==this.reportName;}
     openRename(){if(!this.canRename)return;this.renameDraft=this.reportName;this.renameError='';this.renameVisible=true;}
@@ -68,13 +65,17 @@ export class CreateReportComponent implements OnInit,OnDestroy {
     ngOnDestroy(){this.navigation?.unsubscribe();this.titleRequest?.unsubscribe();}
     private loadRoute(){
         const id=this.route.snapshot.paramMap.get('ReportGUID');
-        const independent=!!id&&this.route.snapshot.queryParamMap.get('kind')==='independent';
-        const key=(independent?'independent:':'standard:')+(id??'');
+        if(id&&this.route.snapshot.queryParamMap.get('kind')==='independent'){
+            // Keep old links working, but no SQL/analytical authoring inside CreateReport.
+            void this.router.navigate(['/Report/Reports'],{queryParams:{kind:'query',report:id},replaceUrl:true});
+            return;
+        }
+        const key='standard:'+(id??'');
         if(this.routeKey===key)return;
         this.routeKey=key;this.titleRequest?.unsubscribe();this.reportName='';this.message='';this.tab=0;this.previewFilters=[];
         this.sourceBusy=false;this.outputDirty=false;this.chartDirty=false;this.filterDirty=false;this.pivotBusy=false;this.manualSource=null;
-        this.renameVisible=false;this.renameSaving=false;this.independentEditing=false;
-        this.independentGuid=independent?id:null;this.ReportGUID=independent?null:id;
+        this.renameVisible=false;this.renameSaving=false;
+        this.ReportGUID=id;
         if(this.ReportGUID){
             const guid=this.ReportGUID;
             this.titleRequest=this.report.getReportById(guid).subscribe({next:r=>{if(this.ReportGUID===guid)this.reportName=r.name??'';},
