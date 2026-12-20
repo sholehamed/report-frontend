@@ -14,10 +14,11 @@ import {FilterDesignerComponent} from './filters/filter-designer.component';
 import {OutputDesignComponent} from './output-design/output-design.component';
 import {ChartDesignerComponent} from './charts/chart-designer.component';
 import {ReportViewerComponent} from './report-viewer/report-viewer.component';
+import {ReportPrintDesignerComponent} from './export/report-print-designer.component';
 import {SemanticItem} from './query-designer/semantic-source.service';
 import {ReportClient,UpdateReportCommand} from '../../../Services/Report-client';
 
-@Component({selector:'app-create-report',standalone:true,imports:[PanelModule,DialogModule,InputTextModule,FormsModule,ButtonModule,RouterLink,SelectTablesComponent,FilterDesignerComponent,OutputDesignComponent,ChartDesignerComponent,ReportViewerComponent],
+@Component({selector:'app-create-report',standalone:true,imports:[PanelModule,DialogModule,InputTextModule,FormsModule,ButtonModule,RouterLink,SelectTablesComponent,FilterDesignerComponent,OutputDesignComponent,ChartDesignerComponent,ReportViewerComponent,ReportPrintDesignerComponent],
 providers:[ReportClient],templateUrl:'./create-report.component.html',styleUrl:'./create-report.component.scss'})
 export class CreateReportComponent implements OnInit,OnDestroy {
     private routeKey:string|null=null;
@@ -26,7 +27,7 @@ export class CreateReportComponent implements OnInit,OnDestroy {
     ReportGUID:string|null=null;
     reportName='';
     renameVisible=false;renameSaving=false;renameDraft='';renameError='';
-    get workspaceBusy(){return this.sourceBusy||this.outputDirty||this.chartDirty||this.filterDirty||this.pivotBusy||this.renameVisible||this.renameSaving;}
+    get workspaceBusy(){return this.sourceBusy||this.outputDirty||this.chartDirty||this.filterDirty||this.pivotBusy||this.printDirty||this.renameVisible||this.renameSaving;}
     get canRename(){return !!this.ReportGUID&&!this.workspaceBusy;}
     get validRename(){const name=this.renameDraft.trim();return !!name&&name.length<=256&&name!==this.reportName;}
     openRename(){if(!this.canRename)return;this.renameDraft=this.reportName;this.renameError='';this.renameVisible=true;}
@@ -48,13 +49,15 @@ export class CreateReportComponent implements OnInit,OnDestroy {
     outputDirty=false;
     chartDirty=false;
     pivotBusy=false;
+    printDirty=false;
     filterDirty=false;
     message='';
     readonly tabs=[
         {title:'طراحی گزارش',hint:'منابع، ارتباط‌ها و محاسبات',icon:'pi pi-sitemap'},
         {title:'شرط‌ها',hint:'فیلترهای گزارش',icon:'pi pi-filter'},
         {title:'پیش‌نمایش',hint:'مشاهده خروجی و تعریف Pivot',icon:'pi pi-chart-bar'},
-        {title:'نمودارها',hint:'طراحی نمایش تصویری خروجی',icon:'pi pi-chart-pie'}
+        {title:'نمودارها',hint:'طراحی نمایش تصویری خروجی',icon:'pi pi-chart-pie'},
+        {title:'قالب خروجی',hint:'طراحی صفحه و چاپ PDF',icon:'pi pi-print'}
     ];
     constructor(layout:LayoutService,private route:ActivatedRoute,private location:Location,private report:ReportClient,private router:Router){layout.closeMenuIfOpen();}
     ngOnInit(){
@@ -73,7 +76,7 @@ export class CreateReportComponent implements OnInit,OnDestroy {
         const key='standard:'+(id??'');
         if(this.routeKey===key)return;
         this.routeKey=key;this.titleRequest?.unsubscribe();this.reportName='';this.message='';this.tab=0;this.previewFilters=[];
-        this.sourceBusy=false;this.outputDirty=false;this.chartDirty=false;this.filterDirty=false;this.pivotBusy=false;this.manualSource=null;
+        this.sourceBusy=false;this.outputDirty=false;this.chartDirty=false;this.filterDirty=false;this.pivotBusy=false;this.printDirty=false;this.manualSource=null;
         this.renameVisible=false;this.renameSaving=false;
         this.ReportGUID=id;
         if(this.ReportGUID){
