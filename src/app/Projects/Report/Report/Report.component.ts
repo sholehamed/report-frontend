@@ -1,38 +1,33 @@
 
-import {Component,OnInit,ViewChild} from '@angular/core';
+import {Component,ViewChild} from '@angular/core';
 import {ButtonModule} from 'primeng/button';
-import {ActivatedRoute,Router,RouterLink} from '@angular/router';
+import {ActivatedRoute,RouterLink} from '@angular/router';
 import {TooltipModule} from 'primeng/tooltip';
 import {ConfirmationService,MessageService} from 'primeng/api';
 import {BaseComponent,TableConfig} from '../../../Shared/base/base.component';
 import {ReportClient} from '../../../Services/Report-client';
+import {QueryReportsComponent} from './query-reports/query-reports.component';
 import {StaticFunctions} from '../../../Shared/Services/StaticFunctions';
 @Component({
     selector: 'app-Report',
-    imports: [BaseComponent,ButtonModule,RouterLink,TooltipModule],
+    imports: [BaseComponent,ButtonModule,RouterLink,TooltipModule,QueryReportsComponent],
     providers:[ReportClient],
     templateUrl: './Report.component.html',
     styleUrl: './Report.component.scss',
     standalone:true
 })
-export class ReportComponent implements OnInit {
+export class ReportComponent {
     readonly libraryParams={includeIndependent:true};
     @ViewChild(BaseComponent) BaseComponent: BaseComponent;
     TableConfig: TableConfig[] = [];
     constructor(private ReportClient:ReportClient,public r:ActivatedRoute
-        ,private ConfirmationService:ConfirmationService,private MessageService:MessageService,private router:Router
+        ,private ConfirmationService:ConfirmationService,private MessageService:MessageService
 ) {
         this.setTableConfig();
     }
-    ngOnInit(){
-        // Preserve bookmarks from the former separate workspace without keeping a second list.
-        const params=this.r.snapshot.queryParamMap;
-        if(params.get('kind')!=='analytics')return;
-        const guid=params.get('report');
-        if(guid)void this.router.navigate(['/Report/CreateReport',guid],{queryParams:{kind:'independent'},replaceUrl:true});
-        else if(params.get('create')==='1')void this.router.navigate(['/Report/CreateReport'],{replaceUrl:true});
-        else void this.router.navigate(['/Report/Reports'],{replaceUrl:true});
-    }
+    // Keep the established Reports permission/route and legacy analytics links.
+    get queryWorkspace(){const kind=this.r.snapshot.queryParamMap.get('kind');return kind==='query'||kind==='analytics';}
+    get savedQueryReportGuid(){return this.r.snapshot.queryParamMap.get('report');}
     setTableConfig() {
         this.TableConfig = [
     {Name:'name',PersianName:'عنوان',FilterTypeBy:'',FilterType:1},
