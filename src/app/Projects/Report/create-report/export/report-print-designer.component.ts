@@ -14,13 +14,16 @@ import {type PrintFontReference,type PrintFontDescriptor,fontKey,freezePrintFont
 import {type ReportPrintFontPayload,type LoadedReportPrintFont,loadReportPrintFont,defaultReportFontFamily} from './report-print-font';
 import {ReportPrintTemplate,ReportPrintLayout,PrintAlignment,ChartPlacement,defaultPrintLayout,defaultPrintTemplate,validPrintTemplate,printHeaderInk,printPaper,normalizePrintLogo} from './report-print-template';
 
-type PrintDraft=ReportPrintTemplate&{layout:ReportPrintLayout;chartPlacement:ChartPlacement;font:PrintFontReference|null};
+import {ReportPrintPlacementComponent} from './report-print-placement.component';
+import {type ReportPrintPlacement,defaultPrintPlacement} from './report-print-placement';
+
+type PrintDraft=ReportPrintTemplate&{layout:ReportPrintLayout;chartPlacement:ChartPlacement;font:PrintFontReference|null;elementPlacement:ReportPrintPlacement|null};
 function toDraft(template?:ReportPrintTemplate|null):PrintDraft {
- return {...structuredClone(template??defaultPrintTemplate()),layout:{...defaultPrintLayout(),...template?.layout},chartPlacement:template?.chartPlacement??'none',font:template?.font?{...template.font}:null};
+ return {...structuredClone(template??defaultPrintTemplate()),layout:{...defaultPrintLayout(),...template?.layout},chartPlacement:template?.chartPlacement??'none',font:template?.font?{...template.font}:null,elementPlacement:template?.elementPlacement?structuredClone(template.elementPlacement):null};
 }
 interface PrintSettingsResponse {revision:string;settings:{printTemplate?:ReportPrintTemplate|null};printFonts?:PrintFontDescriptor[];printFont?:ReportPrintFontPayload}
 @Component({
- selector:'app-report-print-designer',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule],
+ selector:'app-report-print-designer',standalone:true,imports:[FormsModule,ButtonModule,InputTextModule,ReportPrintPlacementComponent],
  templateUrl:'./report-print-designer.component.html',styleUrl:'./report-print-designer.component.scss'
 })
 export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
@@ -110,6 +113,8 @@ export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
    },error:fail
   });
  }
+ togglePlacement(enabled:boolean){if(this.saving)return;this.draft.elementPlacement=enabled?defaultPrintPlacement():null;this.change();}
+ updatePlacement(value:ReportPrintPlacement){if(this.saving)return;this.draft.elementPlacement=structuredClone(value);this.change();}
  setAlignment(key:'titleAlignment'|'headerAlignment'|'footerAlignment'|'logoAlignment',value:PrintAlignment){this.draft.layout[key]=value;this.change();}
  private cancelLogo(){this.logoVersion++;this.logoLoading=false;this.logoError='';}
  removeLogo(){this.cancelLogo();this.draft.layout.logoPng=null;this.change();}
@@ -142,7 +147,7 @@ export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
   const version=this.previewVersion,filters=structuredClone(this.filters),id=this.reportGuid,template=structuredClone(this.draft),font=this.fontAsset;
   const abort=new AbortController();this.abort=abort;
   const original=!this.baseline&&!this.dirty||this.resetRequested;
-  const fail=()=>{if(version!==this.previewVersion)return;this.previewing=false;this.previewError='پیش‌نمایش PDF ناموفق بود. ابتدا فیلترها، حجم نتیجه و تنظیمات صفحه را بررسی کنید.';};
+  const fail=(reason?:unknown)=>{if(version!==this.previewVersion)return;this.previewing=false;this.previewError=reason instanceof Error&&reason.message.startsWith('فضای عنصر')?reason.message:'پیش‌نمایش PDF ناموفق بود. ابتدا فیلترها، حجم نتیجه و تنظیمات صفحه را بررسی کنید.';};
   this.previewRequest=this.preview.read(id,1,1,filters,true).pipe(switchMap(r=>{
    const pivot=!!(r.pivotConfigured||r.savedPivot||r.pivot);
    if(pivot&&(!r.pivot||!r.savedPivot||!r.pivotRevision))throw new Error('Invalid pivot');
