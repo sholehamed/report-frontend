@@ -57,7 +57,7 @@ export class CreateReportComponent implements OnInit,OnDestroy {
         {title:'شرط‌ها',hint:'فیلترهای گزارش',icon:'pi pi-filter'},
         {title:'پیش‌نمایش',hint:'مشاهده خروجی و تعریف Pivot',icon:'pi pi-chart-bar'},
         {title:'نمودارها',hint:'طراحی نمایش تصویری خروجی',icon:'pi pi-chart-pie'},
-        {title:'قالب خروجی',hint:'طراحی صفحه و چاپ PDF',icon:'pi pi-print'}
+        {title:'قالب خروجی',hint:'طراحی PDF و Excel',icon:'pi pi-print'}
     ];
     constructor(layout:LayoutService,private route:ActivatedRoute,private location:Location,private report:ReportClient,private router:Router){layout.closeMenuIfOpen();}
     ngOnInit(){
