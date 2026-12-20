@@ -6,15 +6,15 @@ import {paginatePrintChart,renderPrintChart,chartValueText} from './report-pdf-c
 import {type ReportPrintFontPayload,loadReportPrintFont,defaultReportFontFamily} from './report-print-font';
 import {type IndependentPrintSettings,freezePrintSettings} from '../query-designer/independent-print-settings';
 export interface ExportPdfData {title:string;headers:string[];rows:string[][];pivotRowHeaders?:number;pivotSourceRows?:number;pivotSubtotalRows?:number[];pivotMeasureTitle?:string;pivotRowKeys?:PivotKey[];pivotColumnKeys?:PivotKey[];pivotColumnDepth?:number;pivotMeasureLabels?:string[];printTemplate?:ReportPrintTemplate|null;charts?:ChartData[]|null;printFont?:ReportPrintFontPayload|null;independentPrintSettings?:IndependentPrintSettings|null;chartOnly?:boolean}
-export interface PdfImage {bytes:Uint8Array;width:number;height:number;widthPoints?:number;heightPoints?:number}
+export interface PdfImage {bytes:Uint8Array|Blob;width:number;height:number;widthPoints?:number;heightPoints?:number}
 
 // A minimal PDF 1.4 image-page writer. Offsets count bytes, not JavaScript characters.
 // PDF content is rasterized so the browser handles Persian glyph shaping and mixed-direction text.
 export function imagePagesPdf(pages:PdfImage[]):Blob{
  if(!pages.length)throw new Error('هیچ صفحه‌ای برای PDF وجود ندارد.');
- const chunks:Uint8Array[]=[];const offsets:number[]=[0];let length=0;
+ const chunks:BlobPart[]=[];const offsets:number[]=[0];let length=0;
  const encoder=new TextEncoder();
- const add=(value:string|Uint8Array)=>{const bytes=typeof value==='string'?encoder.encode(value):value;chunks.push(bytes);length+=bytes.byteLength;};
+ const add=(value:string|Uint8Array|Blob)=>{const bytes=typeof value==='string'?encoder.encode(value):value;chunks.push(bytes as BlobPart);length+=bytes instanceof Blob?bytes.size:bytes.byteLength;};
  const object=(id:number,body:()=>void)=>{offsets[id]=length;add(id+' 0 obj\n');body();add('\nendobj\n');};
  add('%PDF-1.4\n');add(new Uint8Array([37,226,227,207,211,10]));
  object(1,()=>add('<< /Type /Catalog /Pages 2 0 R >>'));
@@ -23,7 +23,7 @@ export function imagePagesPdf(pages:PdfImage[]):Blob{
   const id=3+i*3,image=id+1,content=id+2;
   const w=page.widthPoints??841.89,h=page.heightPoints??595.28;
   object(id,()=>add('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Im0 '+image+' 0 R >> >> /Contents '+content+' 0 R >>'));
-  object(image,()=>{add('<< /Type /XObject /Subtype /Image /Width '+page.width+' /Height '+page.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+page.bytes.length+' >>\nstream\n');add(page.bytes);add('\nendstream');});
+  object(image,()=>{add('<< /Type /XObject /Subtype /Image /Width '+page.width+' /Height '+page.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+imageSize(page)+' >>\nstream\n');add(page.bytes);add('\nendstream');});
   const commands='q\n'+w+' 0 0 '+h+' 0 0 cm\n/Im0 Do\nQ\n';
   object(content,()=>add('<< /Length '+encoder.encode(commands).length+' >>\nstream\n'+commands+'endstream'));
  });
@@ -48,10 +48,11 @@ function wrap(ctx:CanvasRenderingContext2D,text:string,max:number):string[]{
  }
  return lines.length?lines:[''];
 }
-const SCALE=1.5,PAD=8,MAX_PAGES=100;
-async function jpeg(canvas:HTMLCanvasElement):Promise<PdfImage>{
- const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('تولید تصویر PDF ناموفق بود.')),'image/jpeg',0.9));
- return {bytes:new Uint8Array(await blob.arrayBuffer()),width:canvas.width,height:canvas.height};
+const SCALE=1.5,PAD=8,MAX_PAGES=10000,MAX_BYTES=512_000_000;
+const imageSize=(page:PdfImage)=>page.bytes instanceof Blob?page.bytes.size:page.bytes.byteLength;
+async function jpeg(canvas:HTMLCanvasElement,quality:number):Promise<PdfImage>{
+ const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('تولید تصویر PDF ناموفق بود.')),'image/jpeg',quality));
+ return {bytes:blob,width:canvas.width,height:canvas.height};
 }
 export async function renderReportPdf(data:ExportPdfData,signal?:AbortSignal):Promise<Blob>{
  return renderReportPdfSections([data],signal);
@@ -61,11 +62,12 @@ export async function renderReportPdf(data:ExportPdfData,signal?:AbortSignal):Pr
 export async function renderReportPdfSections(sections:ExportPdfData[],signal?:AbortSignal):Promise<Blob>{
  if(!Array.isArray(sections)||!sections.length||sections.length>MAX_PAGES)throw new Error('ساختار داده PDF معتبر نیست.');
  const pages:PdfImage[]=[];
+ const large=sections.reduce((sum,data)=>sum+(data?.rows?.length??0),0)>1000;
  for(const data of sections){
   aborted(signal);
   const ref=data?.independentPrintSettings?.font??data?.printTemplate?.font;
   const font=ref?await loadReportPrintFont(data.printFont,ref,signal):null;
-  try{await renderPdf(data,signal,font?.family??defaultReportFontFamily,pages);}finally{font?.release();}
+  try{await renderPdf(data,signal,font?.family??defaultReportFontFamily,pages,large);}finally{font?.release();}
  }
  aborted(signal);return imagePagesPdf(pages);
 }
@@ -75,7 +77,7 @@ function independentPaper(settings:IndependentPrintSettings){
  if((settings.orientation==='portrait'&&w>h)||(settings.orientation==='landscape'&&w<h))[w,h]=[h,w];
  return {w:w*4,h:h*4,ptW:w*72/25.4,ptH:h*72/25.4};
 }
-async function renderPdf(data:ExportPdfData,signal:AbortSignal|undefined,family:string,pages:PdfImage[]):Promise<void>{
+async function renderPdf(data:ExportPdfData,signal:AbortSignal|undefined,family:string,pages:PdfImage[],large:boolean):Promise<void>{
  if(!data||!Array.isArray(data.headers)||!data.headers.length||!Array.isArray(data.rows)||data.rows.some(r=>r.length!==data.headers.length))
   throw new Error('ساختار داده PDF معتبر نیست.');
  aborted(signal);
@@ -131,11 +133,11 @@ async function renderPdf(data:ExportPdfData,signal:AbortSignal|undefined,family:
  const headerRight=logo&&layout.logoAlignment==='right'?W-mr-logoW-16:W-mr;
  const headerTop=mt+(logoCentered?logoH+8:0);
  const alignedX=(align:PrintAlignment,left:number,right:number)=>align==='left'?left:align==='center'?(left+right)/2:right;
- const canvas=document.createElement('canvas');const scale=Math.min(SCALE,Math.sqrt(9_200_000/(W*H)));
+ const canvas=document.createElement('canvas');const scale=Math.min(large?1.15:SCALE,Math.sqrt(9_200_000/(W*H)));
  canvas.width=Math.max(1,Math.round(W*scale));canvas.height=Math.max(1,Math.round(H*scale));
  const ctx=canvas.getContext('2d');if(!ctx)throw new Error('مرورگر امکان ساخت PDF را ندارد.');
  ctx.scale(canvas.width/W,canvas.height/H);
- let totalBytes=pages.reduce((sum,page)=>sum+page.bytes.length,0);
+ let totalBytes=pages.reduce((sum,page)=>sum+imageSize(page),0);
  const headerWidth=headerRight-headerLeft-2*PAD;
  const footerWidth=contentWidth-2*PAD;
  const pageNumber=template?.showPageNumbers!==false;
@@ -189,9 +191,9 @@ async function renderPdf(data:ExportPdfData,signal:AbortSignal|undefined,family:
  };
  const appendPage=async()=>{
   aborted(signal);
-  if(pages.length>=MAX_PAGES)throw new Error('تعداد صفحات PDF از ۱۰۰ بیشتر است؛ گزارش را محدود کنید.');
-  const page=await jpeg(canvas);totalBytes+=page.bytes.length;
-  if(totalBytes>50_000_000)throw new Error('حجم PDF بیش از ۵۰ مگابایت است؛ گزارش را محدود کنید.');
+  if(pages.length>=MAX_PAGES)throw new Error('تعداد صفحات PDF از ۱۰٬۰۰۰ بیشتر است؛ گزارش را محدود کنید.');
+  const page=await jpeg(canvas,large?0.76:0.9);totalBytes+=imageSize(page);
+  if(totalBytes>MAX_BYTES)throw new Error('حجم PDF بیش از ۵۱۲ مگابایت است؛ گزارش را محدود کنید.');
   pages.push({...page,widthPoints:paper.ptW,heightPoints:paper.ptH});
  };
  const placement=data.chartOnly?'before':template?.chartPlacement??'none';
@@ -203,7 +205,7 @@ async function renderPdf(data:ExportPdfData,signal:AbortSignal|undefined,family:
    if(!chart?.definition||typeof chart.definition.title!=='string')throw new Error('ساختار نمودار چاپی معتبر نیست.');
    for(const part of paginatePrintChart(chart)){
     aborted(signal);
-    if(pages.length>=MAX_PAGES)throw new Error('تعداد صفحات PDF از ۱۰۰ بیشتر است؛ گزارش یا نمودارها را محدود کنید.');
+    if(pages.length>=MAX_PAGES)throw new Error('تعداد صفحات PDF از ۱۰٬۰۰۰ بیشتر است؛ گزارش یا نمودارها را محدود کنید.');
     ctx.font=TITLE;const title=wrap(ctx,template?.title.trim()||data.title,headerWidth);
     ctx.font=BODY;
     const chartSummary=data.chartOnly||template?.showSummary===false?'':(pivot?'تعداد رکوردهای مبنا: '+data.pivotSourceRows!.toLocaleString('fa-IR'):'تعداد ردیف‌ها: '+data.rows.length.toLocaleString('fa-IR'));
@@ -308,7 +310,7 @@ async function renderPdf(data:ExportPdfData,signal:AbortSignal|undefined,family:
   };
   const finish=async()=>{
    aborted(signal);
-   if(pages.length>=MAX_PAGES)throw new Error('تعداد صفحات PDF از ۱۰۰ بیشتر است؛ گزارش را محدود کنید.');
+   if(pages.length>=MAX_PAGES)throw new Error('تعداد صفحات PDF از ۱۰٬۰۰۰ بیشتر است؛ گزارش را محدود کنید.');
    if(hierarchy){
     // Merge within each physical page and repeat the label on continuation pages.
     const spans=pivotAxisSpans(pageRows.map(r=>rowKeys[r.index]??null),axes);

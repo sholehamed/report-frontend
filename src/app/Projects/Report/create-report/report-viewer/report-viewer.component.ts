@@ -3,7 +3,12 @@ import {Component,Input,Output,EventEmitter,OnChanges,OnDestroy,SimpleChanges} f
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
-import {Subscription} from 'rxjs';
+import {Subscription,switchMap,map} from 'rxjs';
+import {RouterLink} from '@angular/router';
+import {ParameterDesignerComponent} from '../query-designer/parameter-designer.component';
+import {IndependentReportService,IndependentSavedDefinition} from '../query-designer/independent-report.service';
+import {CustomQueryAuthorService,CustomQueryAuthorAccess} from '../query-designer/custom-query-author.service';
+import type {ParameterInput} from '../query-designer/parameter-profile.service';
 import {ChartRendererComponent} from '../charts/chart-renderer.component';
 import {WidgetViewerComponent} from '../charts/widget-viewer.component';
 import {RuntimeFilterPanelComponent} from '../filters/runtime-filter-panel.component';
@@ -13,8 +18,59 @@ import {renderReportPdf} from '../export/report-pdf';
 import {LegacyPivotComponent,verifyLegacyPivot} from './legacy-pivot.component';
 import {ReportPreviewService,ReportPreview,displayValue} from './report-preview.service';
 
-@Component({selector:'app-report-viewer',standalone:true,imports:[DropdownComponent,PanelModule,FormsModule,ButtonModule,WidgetViewerComponent,RuntimeFilterPanelComponent,LegacyPivotComponent,ChartRendererComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
+@Component({selector:'app-report-viewer',standalone:true,imports:[RouterLink,ParameterDesignerComponent,DropdownComponent,PanelModule,FormsModule,ButtonModule,WidgetViewerComponent,RuntimeFilterPanelComponent,LegacyPivotComponent,ChartRendererComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
 export class ReportViewerComponent implements OnChanges,OnDestroy {
+    @Input() queryMode=false;
+    queryDefinition:IndependentSavedDefinition|null=null;
+    queryAccess:CustomQueryAuthorAccess|null=null;
+    queryComposite=false;
+    queryApplied=false;
+    private queryInputs:ParameterInput[]=[];
+    private queryRevision:string|null|undefined;
+    private definitionPending?:Subscription;
+    private loadQueryDefinition(){
+        const id=this.effectiveId;
+        if(!id||!this.independent||!this.author)return;
+        this.loading=true;this.error='';
+        this.definitionPending=this.author.access().pipe(switchMap(access=>{
+            if(!access?.canUseIndependentReports||!access.canAuthor||access.executionAllowed!==false||!access.canPreview)throw new Error('Access denied');
+            this.queryAccess=access;
+            return this.independent!.definition(id);
+        })).subscribe({
+            next:definition=>{
+                if(definition?.guid!==id||!Array.isArray(definition.manifest?.datasets)||!definition.manifest.datasets.length){this.loading=false;this.error='تعریف گزارش معتبر نیست.';return;}
+                this.queryComposite=definition.manifest.datasets.length!==1||definition.manifest.datasets[0].sourceKind!=='query';
+                if(!this.queryComposite&&(!this.queryAccess?.canDesign||!this.queryAccess.canUseIndependentTableLayouts)){this.loading=false;this.error='دسترسی اجرای گزارش در دسترس نیست.';return;}
+                this.queryDefinition=definition;this.loading=false;
+            },error:()=>{this.loading=false;this.error='دریافت تعریف گزارش ناموفق بود.';}
+        });
+    }
+    applyQueryFilters(values:ParameterInput[]){
+        this.cancelExport();this.queryInputs=structuredClone(values);this.queryApplied=true;this.queryRevision=undefined;this.page=1;this.load();
+    }
+    private loadQuery(){
+        if(!this.queryDefinition||!this.queryApplied||!this.independent){this.loading=false;return;}
+        const id=this.queryDefinition.guid,inputs=structuredClone(this.queryInputs),page=this.page,size=this.pageSize;
+        this.loading=true;
+        this.pending=this.independent.layoutOpen(id,inputs).pipe(switchMap(state=>{
+            if(state.reportGuid!==id||(this.queryRevision!==undefined&&state.revisionGuid!==this.queryRevision))throw new Error('Report changed');
+            return this.independent!.queryPage(id,state.revisionGuid,inputs,page,size).pipe(map(data=>{
+                if(data?.reportGuid!==id||data.revisionGuid!==state.revisionGuid||data.page!==page||data.pageSize!==size||
+                    !Number.isSafeInteger(data.totalRows)||data.totalRows<0||!Array.isArray(data.headers)||!data.headers.length||
+                    data.headers.some(h=>typeof h!=='string')||!Array.isArray(data.rows)||
+                    data.rows.length!==Math.max(0,Math.min(size,data.totalRows-(page-1)*size))||
+                    data.rows.some(row=>!Array.isArray(row)||row.length!==data.headers.length||row.some(value=>value!==null&&typeof value!=='string')))throw new Error('Invalid query page');
+                return data;
+            }));
+        })).subscribe({next:data=>{
+            this.queryRevision=data.revisionGuid;
+            const totalPages=Math.ceil(data.totalRows/size);
+            if(totalPages>0&&this.page>totalPages){this.page=totalPages;this.load();return;}
+            const columns=data.headers.map((persianName,i)=>({name:'c'+i,persianName}));
+            this.result={columns,data:data.rows.map(row=>Object.fromEntries(row.map((value,i)=>['c'+i,value]))),
+                totalCount:data.totalRows,pageNumber:page,pageSize:size,totalPages};this.loading=false;
+        },error:()=>{this.loading=false;this.error='اجرای گزارش ناموفق بود؛ فیلترها، دسترسی‌ها یا نسخه گزارش را بررسی کنید.';}});
+    }
     @Input() reportGUID:string|null=null;
     @Input() reportId:string|null=null;
     @Input() showCharts=true;
@@ -43,6 +99,12 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
         this.exporting=format;this.exportMessage='';const abort=new AbortController();this.exportAbort=abort;
         const finish=(blob:Blob,name:string)=>{if(version!==this.exportVersion)return;saveBlob(blob,name);this.exporting=null;this.exportMessage='فایل خروجی آماده شد.';};
         const fail=async(e:unknown)=>{const message=e instanceof Error?e.message:'دریافت فایل ناموفق بود. حجم داده، فیلترها و دسترسی گزارش را بررسی کنید.';if(version!==this.exportVersion)return;this.exporting=null;this.exportMessage=message;};
+        if(this.queryMode){
+            if(!this.independent||this.queryRevision===undefined){this.exporting=null;return;}
+            this.exportPending=this.independent.queryDownload(id,this.queryRevision,format,structuredClone(this.queryInputs)).subscribe({
+                next:file=>finish(file.blob,file.name),error:async e=>{const message=(e as {status?:number})?.status===422?'حجم داده از ظرفیت ایمن PDF مرورگر بیشتر است.':await exportError(e);await fail(new Error(message));}
+            });return;
+        }
         if(format==='pdf')this.exportPending=this.exports.pdf(id,filters,revision).subscribe({next:data=>{void renderReportPdf(data,abort.signal).then(blob=>finish(blob,safeName(data.title,'pdf'))).catch(fail);},error:fail});
         else this.exportPending=this.exports.file(id,format,filters,revision).subscribe({next:r=>{try{if(!r.body?.size)throw new Error('فایل خروجی خالی است.');const mime=r.body.type.toLowerCase();if(format==='xlsx'&&!mime.includes('spreadsheetml')||format==='csv'&&!mime.includes('csv'))throw new Error('نوع فایل دریافتی معتبر نیست.');finish(r.body,attachmentName(r.headers.get('Content-Disposition'),'report-'+id,format));}catch(e){void fail(e);}},error:fail});
     }
@@ -51,17 +113,22 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
     appliedFilters:RuntimeValue[]=[];
     applyFilters(values:RuntimeValue[]){this.cancelExport();this.appliedFilters=structuredClone(values);this.filtersChange.emit(structuredClone(values));this.page=1;this.refresh();}
     get effectiveId(){return this.reportId??this.reportGUID;}
-    refresh(){this.chartRefresh++;this.load();}
+    refresh(){this.chartRefresh++;if(this.queryMode){this.queryRevision=undefined;if(!this.queryDefinition){this.loadQueryDefinition();return;}if(!this.queryApplied)return;}this.load();}
     result:ReportPreview|null=null;
     loading=false;error='';page=1;pageSize=25;
     readonly display=displayValue;
     private pending?:Subscription;
-    constructor(private api:ReportPreviewService,private exports:ReportExportService){}
-    ngOnChanges(changes:SimpleChanges){if(changes['reportGUID']||changes['reportId']){this.cancelExport();this.result=null;this.page=1;this.authorPivot=false;this.pivotEditing=false;this.appliedFilters=[];this.load();}}
-    ngOnDestroy(){this.pending?.unsubscribe();this.cancelExport();}
+    constructor(private api:ReportPreviewService,private exports:ReportExportService,private independent?:IndependentReportService,private author?:CustomQueryAuthorService){}
+    ngOnChanges(changes:SimpleChanges){if(changes['reportGUID']||changes['reportId']||changes['queryMode']){
+        this.pending?.unsubscribe();this.definitionPending?.unsubscribe();this.cancelExport();this.result=null;this.page=1;this.authorPivot=false;this.pivotEditing=false;this.appliedFilters=[];
+        this.queryDefinition=null;this.queryAccess=null;this.queryComposite=false;this.queryApplied=false;this.queryInputs=[];this.queryRevision=undefined;
+        if(this.queryMode){if(this.pageSize===10)this.pageSize=25;this.loadQueryDefinition();}else this.load();
+    }}
+    ngOnDestroy(){this.pending?.unsubscribe();this.definitionPending?.unsubscribe();this.cancelExport();}
     load(){
         this.pending?.unsubscribe();
         this.result=null;this.error='';
+        if(this.queryMode){this.loadQuery();return;}
         const id=this.effectiveId;if(!id){this.loading=false;return;}
         this.loading=true;
         const useSavedPivot=!this.authorPivot;

@@ -22,6 +22,13 @@ function chartFixture(count=2):ChartData{
 }
 describe('Report export engine',()=>{
  // Query sections go through the same page writer as an ordinary report.
+ it('writes a single PDF with more than 100 physical pages using Blob-backed images',async()=>{
+  const page={bytes:new Blob([new Uint8Array([255,216,255,217])]),width:10,height:10};
+  const pdf=imagePagesPdf(Array.from({length:125},()=>page));
+  const raw=await pdf.text();
+  expect(raw).toContain('/Count 125');
+  expect(raw.match(/\/Type \/Page\b/g)?.length).toBe(125);
+ });
  it('assembles browser-rendered query sections into one PDF without native tools',async()=>{
   const pdf=await renderReportPdfSections([{title:'گزارش',headers:['نام'],rows:[['اول']]},{title:'خلاصه',headers:['جمع'],rows:[['1']]}]);
   expect(pdf.type).toBe('application/pdf');

@@ -10,7 +10,7 @@
   <ng-template #RowActions let-Item>
    <td>
     @if(Item.reportKind==='independent'){
-     <p-button [routerLink]="['/Report/Reports']" [queryParams]="{kind:'query',report:Item.guid,view:'1'}" pTooltip="مشاهده خروجی" icon="pi pi-list" [rounded]="true" severity="success"/>
+     <p-button [routerLink]="['Result/'+Item.guid]" [queryParams]="{kind:'query'}" pTooltip="مشاهده خروجی" icon="pi pi-list" [rounded]="true" severity="success"/>
      <p-button [routerLink]="['/Report/Reports']" [queryParams]="{kind:'query',report:Item.guid}" pTooltip="طراحی و اجرای گزارش" icon="pi pi-file-edit" [rounded]="true"/>
     }@else{
      <p-button [routerLink]="['Result/'+Item.guid]" pTooltip="مشاهده خروجی" icon="pi pi-list" [rounded]="true" severity="success"/>

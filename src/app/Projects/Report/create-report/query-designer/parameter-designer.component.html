@@ -1,9 +1,9 @@
 <div class="parameter-workspace" dir="rtl">
- <header class="workspace-header"><div><h2>{{independentDefinition?(pagedQueryView?'مشاهده گزارش':guided?'طراحی و اجرای گزارش':'پیش‌نمایش گزارش'):(guided?'عنوان و پارامترهای گزارش':'طراحی پارامترها')}}</h2><small>{{designName}}</small></div><div class="actions">
+ @if(!runtimeFilterOnly){<header class="workspace-header"><div><h2>{{independentDefinition?(pagedQueryView?'مشاهده گزارش':guided?'طراحی و اجرای گزارش':'پیش‌نمایش گزارش'):(guided?'عنوان و پارامترهای گزارش':'طراحی پارامترها')}}</h2><small>{{designName}}</small></div><div class="actions">
   @if(busy&&!independentSaveUncertain){<button pButton type="button" severity="secondary" (click)="cancel()">لغو درخواست</button>}
   @if(!independentDefinition){<button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||independentSaveUncertain" (click)="newProfile()">{{independentDraft?'بازنشانی پارامترها':'پروفایل جدید'}}</button>}
   <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy||confirmDiscard||layoutSessionOpen" (click)="requestClose()">بازگشت</button>
- </div></header>
+ </div></header>}
  @if(confirmDiscard){<div class="actions" role="alert">از تغییرات ذخیره‌نشده صرف‌نظر می‌کنید؟ <button pButton type="button" severity="danger" (click)="discard()">صرف‌نظر و ادامه</button><button pButton type="button" severity="secondary" (click)="keepEditing()">ادامه طراحی</button></div>}
  @if(error){<p class="error" role="alert">{{error}}</p>}
  @if(notice){<p class="notice" role="status">{{notice}}</p>}
@@ -219,10 +219,10 @@
    }@empty{<p class="muted">برای تعریف پارامتر از فهرست منابع شروع کنید.</p>}
   </p-panel>
   }
-  @if(parameters.length||independentMode){
+  @if((parameters.length||independentMode)&&(!runtimeFilterOnly||hasRuntimeVisibleParameters)){
    <p-panel [header]="independentDefinition?'پارامترهای اجرایی':independentDraft?'مقادیر نمونه و اعتبارسنجی':'مقادیر نمونه و پیش‌نمایش'">
     @if(!layoutSessionOpen){
-    <small class="muted">این مقادیر اجرایی ذخیره نمی‌شوند. پیش‌فرض‌ها فقط در تعریف {{independentMode?'گزارش':'پروفایل'}} ثبت می‌شوند.</small>
+    @if(!runtimeFilterOnly){<small class="muted">این مقادیر اجرایی ذخیره نمی‌شوند. پیش‌فرض‌ها فقط در تعریف {{independentMode?'گزارش':'پروفایل'}} ثبت می‌شوند.</small>}
     @for(p of runtimeParameters;track p.id){
      <div class="runtime-row"><div><strong>{{p.presentation.label}}</strong><small>{{p.presentation.help}}</small>@if(hasDependencies(p)){<small class="muted">ابتدا والدها را انتخاب کنید و گزینه‌ها را دریافت کنید.</small>}</div>
       @if(p.presentation.visibility==='visible'&&p.valueSource!=='organization'){
@@ -259,16 +259,16 @@
      </div>
     }
     <div class="actions">
-     @if(guided&&independentDraft){
+     @if(runtimeFilterOnly){<button pButton type="button" class="profile-preview" [disabled]="!canPreview" (click)="applyRuntimeFilters()">اعمال فیلترها</button>}@else if(guided&&independentDraft){
       <button pButton type="button" class="profile-finish" [disabled]="!canFinishGuided" (click)="finishGuided()">ایجاد گزارش و ورود به طراحی</button>
      }@else if(!active&&!independentDefinition){
       <button pButton type="button" class="profile-validate" [disabled]="!canValidate" (click)="validate()">اعتبارسنجی تعریف</button>
       <button pButton type="button" class="profile-save" [disabled]="!canSave" (click)="save()">{{independentDraft?'ذخیره گزارش':'ذخیره پروفایل'}}</button>
      }@else{<button pButton type="button" class="profile-preview" [disabled]="!canPreview" (click)="preview()">{{pagedQueryView?'مشاهده گزارش':guided?'مشاهده داده‌ها و طراحی':'پیش‌نمایش گزارش'}}</button>}
-     @if(!pagedQueryView&&independentDefinition&&independentTableLayoutsEnabled){<button pButton type="button" class="profile-layout-preview" [disabled]="!canPreviewLayout" (click)="previewLayout()">{{guided?'اجرای گزارش با طرح ذخیره‌شده':'پیش‌نمایش طرح ذخیره‌شده'}}</button>}
+     @if(!runtimeFilterOnly&&!pagedQueryView&&independentDefinition&&independentTableLayoutsEnabled){<button pButton type="button" class="profile-layout-preview" [disabled]="!canPreviewLayout" (click)="previewLayout()">{{guided?'اجرای گزارش با طرح ذخیره‌شده':'پیش‌نمایش طرح ذخیره‌شده'}}</button>}
      @if(validated){<small class="notice">متادیتا تأیید شد.</small>}
     </div>
-    @if(directQueryExport&&(!pagedQueryView||queryPageResult)){
+    @if(!runtimeFilterOnly&&directQueryExport&&(!pagedQueryView||queryPageResult)){
      <section class="query-download-panel" aria-label="دریافت خروجی گزارش">
       <strong>دریافت خروجی کامل گزارش</strong>
       <div class="actions">
@@ -280,10 +280,10 @@
      </section>
     }
     }
-    @if(!directQueryExport&&independentExportJobsEnabled&&independentTableLayoutsEnabled&&independentDefinition&&!layoutSessionOpen){
+    @if(!runtimeFilterOnly&&!directQueryExport&&independentExportJobsEnabled&&independentTableLayoutsEnabled&&independentDefinition&&!layoutSessionOpen){
      <app-independent-export-history [reportGuid]="independentDefinition.guid"/>
     }
-    @if(pagedQueryView&&queryPageResult;as page){
+    @if(!runtimeFilterOnly&&pagedQueryView&&queryPageResult;as page){
      <section aria-label="نتایج گزارش">
       <div class="result-scroll" tabindex="0"><table class="profile-result">
        <thead><tr>@for(label of page.headers;track $index){<th scope="col">{{label}}</th>}</tr></thead>

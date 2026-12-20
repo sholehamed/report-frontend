@@ -1,1 +1,3 @@
-<app-report-viewer [reportGUID]="reportGuid$ | async"></app-report-viewer>
+@if(view$ | async;as view){
+ <app-report-viewer [reportGUID]="view.id" [queryMode]="view.query"></app-report-viewer>
+}

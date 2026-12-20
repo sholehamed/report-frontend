@@ -2,8 +2,10 @@
 import {TestBed} from '@angular/core/testing';
 import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
-import {firstValueFrom,Subject,NEVER} from 'rxjs';
+import {firstValueFrom,Subject,NEVER,of} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
+import {IndependentReportService} from '../query-designer/independent-report.service';
+import {CustomQueryAuthorService} from '../query-designer/custom-query-author.service';
 import {ReportViewerComponent} from './report-viewer.component';
 import {ReportExportService} from '../export/report-export.service';
 import {LegacyPivotComponent,verifyLegacyPivot} from './legacy-pivot.component';
@@ -25,6 +27,32 @@ describe('Report preview contract',()=>{
 
 describe('Report viewer regression',()=>{
  const response:ReportPreview={columns:[{name:'col_id',persianName:'تعداد'}],data:[{col_id:0}],totalCount:51,pageNumber:1,pageSize:25,totalPages:3};
+ it('adapts query pages to the ordinary grid and pins the same filters for download',()=>{
+  const id='00000000-0000-0000-0000-000000000001';
+  const api=jasmine.createSpyObj<ReportPreviewService>('preview',['read']);
+  const exports=jasmine.createSpyObj<ReportExportService>('export',['file','pdf']);
+  const independent=jasmine.createSpyObj<IndependentReportService>('independent',['definition','layoutOpen','queryPage','queryDownload']);
+  const author=jasmine.createSpyObj<CustomQueryAuthorService>('author',['access']);
+  author.access.and.returnValue(of({canAuthor:true,executionAllowed:false as const,canPreview:true,canDesign:true,canUseIndependentReports:true,canUseIndependentTableLayouts:true}));
+  independent.definition.and.returnValue(of({guid:id,name:'گزارش',catalogGuid:id,manifest:{contractVersion:1 as const,datasets:[{datasetGuid:id,label:'گزارش',sourceKind:'query' as const,designGuid:id}]},targets:[],parameters:{contractVersion:1 as const,parameters:[]},metadataVerified:false as const,executionAllowed:false as const}));
+  independent.layoutOpen.and.returnValue(of({reportGuid:id,revisionGuid:null,document:null}));
+  independent.queryPage.and.callFake((reportGuid,revisionGuid,inputs,page,pageSize)=>of({reportGuid,revisionGuid,page,pageSize,totalRows:51,headers:['عنوان'],rows:Array.from({length:Math.min(pageSize,51-(page-1)*pageSize)},()=>['مقدار'])}));
+  independent.queryDownload.and.returnValue(NEVER);
+  const component=new ReportViewerComponent(api,exports,independent,author);
+  component.reportId=id;component.queryMode=true;component.ngOnChanges({queryMode:{currentValue:true,previousValue:false,firstChange:true,isFirstChange:()=>true}});
+  expect(component.queryDefinition?.guid).toBe(id);
+  const values=[{parameterId:id,value:{mode:'value' as const,values:['1']}}];
+  component.applyQueryFilters(values);
+  expect(component.result?.columns).toEqual([{name:'c0',persianName:'عنوان'}]);
+  expect(component.result?.data[0]).toEqual({c0:'مقدار'});
+  component.changePage(1);
+  expect(component.first).toBe(26);
+  expect(component.result?.totalCount).toBe(51);
+  component.download('xlsx');
+  expect(independent.queryDownload).toHaveBeenCalledWith(id,null,'xlsx',values);
+  expect(api.read).not.toHaveBeenCalled();expect(exports.file).not.toHaveBeenCalled();
+  component.ngOnDestroy();
+ });
  it('keeps the applied filter snapshot across pages and cancels outdated requests',()=>{
   const api=jasmine.createSpyObj<ReportPreviewService>('preview',['read']);
   const exports=jasmine.createSpyObj<ReportExportService>('export',['file','pdf']);
