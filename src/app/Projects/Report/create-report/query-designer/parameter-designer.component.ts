@@ -127,10 +127,10 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
  }
  ngOnDestroy(){this.pending?.unsubscribe();}
  get locked(){return this.busy||!!this.active||!!this.independentDefinition||this.confirmDiscard||this.independentSaveUncertain;}
- private run<T>(request:Observable<T>,accept:(data:T)=>void,message:string){
+ private run<T>(request:Observable<T>,accept:(data:T)=>void,message:string|((error:unknown)=>string)){
   if(this.busy||this.confirmDiscard)return;
   this.busy=true;this.error='';this.notice='';
-  this.pending=request.subscribe({next:data=>{this.busy=false;accept(data);},error:()=>{this.busy=false;this.error=message;}});
+  this.pending=request.subscribe({next:data=>{this.busy=false;accept(data);},error:error=>{this.busy=false;this.error=typeof message==='function'?message(error):message;}});
  }
  cancel(){if(this.independentSaveUncertain&&this.busy)return;this.pending?.unsubscribe();this.pending=undefined;this.busy=false;this.notice='درخواست لغو شد.';}
  private protect(action:()=>void){
@@ -856,7 +856,11 @@ export class ParameterDesignerComponent implements OnInit,OnChanges,OnDestroy{
    if(this.independentDefinition!==definition||epoch!==this.lookupEpoch||JSON.stringify(this.sampleInputs())!==JSON.stringify(inputs))return;
    saveBlob(file.blob,file.name);
    this.notice='فایل گزارش دریافت شد.';
-  },'دریافت فایل گزارش ناموفق بود؛ مقادیر، دسترسی‌ها، نسخه گزارش و سرویس خروجی را بررسی کنید.');
+  },error=>{
+   if(format==='pdf'&&(error as {status?:number}|null)?.status===422)return 'حجم گزارش برای PDF بیش از حد مجاز است؛ فیلترها را محدود کنید یا خروجی Excel بگیرید.';
+   if(format==='pdf'&&error instanceof Error&&/^[\u0600-\u06ff]/u.test(error.message))return error.message;
+   return 'دریافت فایل گزارش ناموفق بود؛ مقادیر، دسترسی‌ها، نسخه گزارش و سرویس خروجی را بررسی کنید.';
+  });
  }
 
  get canPreviewLayout(){return this.independentTableLayoutsEnabled&&!!this.independentDefinition&&this.canPreview;}
