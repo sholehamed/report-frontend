@@ -178,8 +178,10 @@ export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
    return this.exports.file(id,'xlsx',filters,pivot?r.pivotRevision:undefined);
   })).subscribe({next:response=>{
    this.excelDownloading=false;
-   if(response.body)saveBlob(response.body,attachmentName(response.headers.get('Content-Disposition'),name,'xlsx'));
-   else this.excelError='فایل Excel دریافت نشد.';
+   try{
+    if(!response.body?.size||!response.body.type.toLowerCase().includes('spreadsheetml'))throw new Error('Invalid Excel file');
+    saveBlob(response.body,attachmentName(response.headers.get('Content-Disposition'),name,'xlsx'));
+   }catch{this.excelError='فایل Excel خالی یا نامعتبر است؛ دوباره تلاش کنید.';}
   },error:()=>{this.excelDownloading=false;this.excelError='دریافت Excel ناموفق بود؛ فیلترها و دسترسی گزارش را بررسی کنید.';}});
  }
  downloadPreview(){if(this.blob)saveBlob(this.blob,safeName(this.reportName||'report','pdf'));}
