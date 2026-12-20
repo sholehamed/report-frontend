@@ -51,7 +51,7 @@
    <div class="matrix-scroll" tabindex="0" aria-label="نتیجه Pivot">
     <table><thead><tr>@for(id of rows;track id){<th [attr.rowspan]="matrix.measures.length>1?2:1">{{label(id)}}</th>}@for(c of matrix.columns;track $index){<th [attr.colspan]="matrix.measures.length">{{cols.length > c.length ? 'جمع میانی: ' : ''}}{{key(c)}}</th>}<th [attr.colspan]="matrix.measures.length">جمع سطر</th></tr>
      @if(matrix.measures.length>1){<tr>@for(c of matrix.columns;track $index){@for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}}@for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}</tr>}</thead>
-     <tbody>@for(r of matrix.rows;track $index){<tr [class.subtotal]="rows.length>r.key.length">@for(id of rows;track id;let i=$index){<th>{{i<r.key.length?keyValue(r.key[i]):''}}{{i===r.key.length-1&&r.key.length<rows.length?' — جمع میانی':''}}</th>}@for(c of r.cells;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of r.totals;track $index){<td class="total">{{v??'—'}}</td>}</tr>}</tbody>
+     <tbody>@for(r of matrix.rows;track $index){<tr [class.subtotal]="rows.length>r.key.length">@for(id of rows;track id;let i=$index){<th>{{r.key.length > i ? keyValue(r.key[i]) : ''}}{{i === r.key.length - 1 && rows.length > r.key.length ? ' — جمع میانی' : ''}}</th>}@for(c of r.cells;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of r.totals;track $index){<td class="total">{{v??'—'}}</td>}</tr>}</tbody>
      <tfoot><tr><th [attr.colspan]="rows.length">جمع کل</th>@for(c of matrix.columnTotals;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of matrix.grandTotals;track $index){<td>{{v??'—'}}</td>}</tr></tfoot>
     </table>
    </div>
