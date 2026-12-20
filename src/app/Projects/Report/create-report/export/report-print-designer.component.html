@@ -2,9 +2,9 @@
  <header class="top">
   <div><h2>قالب چاپ گزارش</h2><p>تنظیمات روی خروجی PDF گزارش معمولی یا جدول متقاطع اعمال می‌شوند.</p></div>
   <div class="actions">
-   <button pButton type="button" class="p-button-outlined" [disabled]="loading||saving||dirty" (click)="load()">بازخوانی</button>
-   <button pButton type="button" class="p-button-outlined" [disabled]="!revision||loading||saving" (click)="restoreDefault()">قالب پیش‌فرض</button>
-   <button pButton type="button" class="p-button-text" [disabled]="!dirty||saving" (click)="cancel()">لغو تغییرات</button>
+   <button pButton type="button" class="p-button-outlined" [disabled]="loading||saving||dirty||logoLoading" (click)="load()">بازخوانی</button>
+   <button pButton type="button" class="p-button-outlined" [disabled]="!revision||loading||saving||logoLoading" (click)="restoreDefault()">قالب پیش‌فرض</button>
+   <button pButton type="button" class="p-button-text" [disabled]="(!dirty&&!logoLoading)||saving" (click)="cancel()">لغو تغییرات</button>
    <button pButton type="button" [disabled]="!canSave" (click)="save()"><i class="pi pi-save"></i> ذخیره قالب</button>
   </div>
  </header>
@@ -14,7 +14,7 @@
  @if(revision){
   <div class="workspace">
    <div class="properties">
-    <fieldset [disabled]="saving">
+    <fieldset [disabled]="saving||logoLoading">
      <legend>صفحه</legend>
      <label>اندازه کاغذ
       <select [(ngModel)]="draft.paper" (ngModelChange)="change()">
@@ -28,7 +28,7 @@
      </label>
      <label>حاشیه صفحه (میلی‌متر)<input pInputText type="number" min="6" max="20" step="1" [(ngModel)]="draft.marginMm" (ngModelChange)="change()"/></label>
     </fieldset>
-    <fieldset [disabled]="saving">
+    <fieldset [disabled]="saving||logoLoading">
      <legend>سربرگ و پابرگ</legend>
      <label>عنوان چاپ<input pInputText maxlength="160" [placeholder]="reportName||'عنوان گزارش'" [(ngModel)]="draft.title" (ngModelChange)="change()"/></label>
      <label>متن سربرگ<input pInputText maxlength="160" [(ngModel)]="draft.headerText" (ngModelChange)="change()"/></label>
@@ -37,23 +37,45 @@
      <label class="check"><input type="checkbox" [(ngModel)]="draft.showSummary" (ngModelChange)="change()"/> نمایش خلاصه تعداد رکوردها</label>
      <label class="check"><input type="checkbox" [(ngModel)]="draft.showPageNumbers" (ngModelChange)="change()"/> نمایش شماره صفحه</label>
     </fieldset>
+    <fieldset [disabled]="saving||logoLoading">
+     <legend>چیدمان و ظاهر</legend>
+     @for(field of alignFields;track field.key){
+      <div class="alignment-control"><label>{{field.label}}</label><div class="alignment-buttons" role="group" [attr.aria-label]="field.label">
+       @for(a of alignments;track a.value){<button type="button" [attr.aria-pressed]="draft.layout[field.key]===a.value" [class.selected]="draft.layout[field.key]===a.value" (click)="setAlignment(field.key,a.value)">{{a.label}}</button>}
+      </div></div>
+     }
+     <div class="font-sizes">
+      <label>اندازه عنوان<input pInputText type="number" min="18" max="32" step="1" [(ngModel)]="draft.layout.titleSize" (ngModelChange)="change()"/></label>
+      <label>اندازه متن جدول<input pInputText type="number" min="12" max="20" step="1" [(ngModel)]="draft.layout.bodySize" (ngModelChange)="change()"/></label>
+     </div>
+     <label class="color-control">رنگ عنوان<input type="color" [(ngModel)]="draft.layout.titleColor" (ngModelChange)="change()"/></label>
+     <label>لوگوی سازمان (PNG یا JPEG)<input type="file" accept="image/png,image/jpeg" (change)="uploadLogo($event)"/></label>
+     @if(draft.layout.logoPng){<button pButton type="button" class="p-button-outlined" (click)="removeLogo()"><i class="pi pi-trash"></i> حذف لوگو</button>}
+    </fieldset>
+    @if(logoLoading){<p role="status">در حال آماده‌سازی تصویر...</p>}
+    @if(logoError){<p role="alert" class="error">{{logoError}}</p>}
     @if(!valid){<p class="error">مقادیر قالب معتبر نیستند. حاشیه باید بین ۶ تا ۲۰ میلی‌متر باشد.</p>}
    </div>
    <div class="preview">
     <div class="preview-top"><h3>پیش‌نمایش قالب</h3><span>چیدمان نمونه</span></div>
     <div class="paper-stage">
-     <div class="paper" [style.aspect-ratio]="pageRatio" [style.padding.%]="draft.marginMm/3">
-      <strong>{{draft.title || reportName || 'عنوان گزارش'}}</strong>
-      @if(draft.headerText){<div>{{draft.headerText}}</div>}
-      @if(draft.showSummary){<div class="summary">تعداد ردیف‌ها: —</div>}
+     <div class="paper" [style.aspect-ratio]="pageRatio" [style.padding.%]="draft.marginMm/3" [style.font-size.em]="draft.layout.bodySize/20">
+      <div class="paper-header" [class.logo-center]="draft.layout.logoAlignment==='center'" [class.logo-right]="draft.layout.logoAlignment==='right'">
+       @if(draft.layout.logoPng){<img class="paper-logo" [src]="draft.layout.logoPng" alt="لوگوی گزارش"/>}
+       <div class="paper-header-text">
+        <strong [style.text-align]="draft.layout.titleAlignment" [style.color]="draft.layout.titleColor" [style.font-size.em]="draft.layout.titleSize/draft.layout.bodySize">{{draft.title || reportName || 'عنوان گزارش'}}</strong>
+        @if(draft.headerText){<div [style.text-align]="draft.layout.headerAlignment">{{draft.headerText}}</div>}
+        @if(draft.showSummary){<div class="summary" [style.text-align]="draft.layout.headerAlignment">تعداد ردیف‌ها: —</div>}
+       </div>
+      </div>
       <table><thead [style.background]="draft.headerColor" [style.color]="headerInk"><tr><th>ستون اول</th><th>ستون دوم</th><th>ستون سوم</th></tr></thead>
        <tbody>@for(i of [1,2,3];track i){<tr><td>—</td><td>—</td><td>—</td></tr>}</tbody>
       </table>
-      <footer>{{draft.footerText}} @if(draft.showPageNumbers){<div>صفحه ۱</div>}</footer>
+      <footer [style.text-align]="draft.layout.footerAlignment">{{draft.footerText}} @if(draft.showPageNumbers){<div>صفحه ۱</div>}</footer>
      </div>
     </div>
     <div class="actions">
-     <button pButton type="button" [disabled]="previewing||saving||!valid" (click)="previewPdf()"><i class="pi pi-file-pdf"></i> پیش‌نمایش PDF واقعی</button>
+     <button pButton type="button" [disabled]="previewing||saving||logoLoading||!valid" (click)="previewPdf()"><i class="pi pi-file-pdf"></i> پیش‌نمایش PDF واقعی</button>
      @if(previewUrl){<button pButton type="button" class="p-button-outlined" (click)="downloadPreview()">دریافت PDF</button>}
     </div>
     @if(previewing){<p role="status">در حال اجرای گزارش و تولید PDF...</p>}
