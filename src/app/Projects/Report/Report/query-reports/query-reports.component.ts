@@ -14,6 +14,7 @@ import {AnalyticalReportsComponent} from '../analytical-reports/analytical-repor
 @Component({selector:'app-query-reports',standalone:true,imports:[RouterLink,ButtonModule,PanelModule,DropdownComponent,CustomQueryEditorComponent,IndependentDraftWorkspaceComponent,AnalyticalReportsComponent],
  templateUrl:'./query-reports.component.html'})
 export class QueryReportsComponent implements OnChanges,OnDestroy{
+ @Input() viewOnly=false;
  @Input() reportGuid:string|null=null;
  access:CustomQueryAuthorAccess|null=null;
  catalogs:SemanticItem[]=[];catalogGuid='';loading=false;ready=false;error='';

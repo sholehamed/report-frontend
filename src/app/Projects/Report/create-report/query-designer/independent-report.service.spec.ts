@@ -71,6 +71,39 @@ describe('RPT-35F.6 independent report HTTP contract',()=>{
   expect(api.queryDownload).toHaveBeenCalledTimes(1);
   designer.ngOnDestroy();
  });
+ it('requests a bounded query page using the existing authenticated route',async()=>{
+  const api=TestBed.inject(IndependentReportService),http=TestBed.inject(HttpTestingController);
+  const report='12345678-1234-1234-1234-123456789abc';
+  const page=firstValueFrom(api.queryPage(report,null,inputs,901,50));
+  const pending=http.expectOne(base+'Report/IndependentQueryExports/Download');
+  expect(pending.request.body).toEqual({reportGuid:report,expectedRevisionGuid:null,format:'page',inputs,page:901,pageSize:50});
+  const result={reportGuid:report,revisionGuid:null,page:901,pageSize:50,totalRows:45001,headers:['نام'],rows:[['آخرین ردیف']]};
+  pending.flush(result);
+  expect(await page).toEqual(result);
+ });
+ it('keeps the query viewer page and full download independent',()=>{
+  const report='12345678-1234-1234-1234-123456789abc';
+  const api=jasmine.createSpyObj<IndependentReportService>('IndependentReportService',['layoutOpen','queryPage','queryDownload']);
+  api.layoutOpen.and.returnValue(of({reportGuid:report,revisionGuid:null,document:null}));
+  api.queryPage.and.callFake((id,revision,values,page,pageSize)=>of({reportGuid:id,revisionGuid:revision,page,pageSize,
+   totalRows:45001,headers:['نام'],rows:Array.from({length:Math.min(pageSize,45001-(page-1)*pageSize)},()=>['داده'])}));
+  api.queryDownload.and.returnValue(new Subject<{blob:Blob;name:string}>());
+  const designer=new ParameterDesignerComponent(null!,null!,null!,api);
+  Object.defineProperty(designer,'independentExportJobsEnabled',{value:true});
+  designer.guided=true;designer.viewOnly=true;designer.independentTableLayoutsEnabled=true;
+  designer.independentDefinition={...definition,guid:report,manifest:{contractVersion:1,datasets:[manifest.datasets[0]]}};
+  designer.targetsReady=true;
+  designer.downloadQuery('xlsx');
+  expect(api.queryDownload).not.toHaveBeenCalled();
+  designer.preview();
+  expect(designer.queryPageResult?.rows.length).toBe(50);
+  expect(designer.queryPageCount).toBe(901);
+  designer.loadQueryPage(901);
+  expect(designer.queryPageResult?.rows.length).toBe(1);
+  designer.downloadQuery('xlsx');
+  expect(api.queryDownload).toHaveBeenCalledOnceWith(report,null,'xlsx',[]);
+  designer.ngOnDestroy();
+ });
  it('downloads full query Excel and CSV with exact revision and detached inputs',async()=>{
   const api=TestBed.inject(IndependentReportService),http=TestBed.inject(HttpTestingController);
   const report='12345678-1234-1234-1234-123456789abc',revision='87654321-1234-1234-1234-123456789abc';

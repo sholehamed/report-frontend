@@ -53,6 +53,9 @@ export interface IndependentSavedDefinition {
 export interface IndependentDatasetPreview {
  datasetGuid:string;label:string;columns:CustomQueryVerifiedColumn[];rows:(string|null)[][];hasMore:boolean;previewLimit:100;
 }
+export interface IndependentQueryPage {
+ reportGuid:string;revisionGuid:string|null;page:number;pageSize:number;totalRows:number;headers:string[];rows:(string|null)[][];
+}
 export interface IndependentReportPreview {
  guid:string;name:string;datasets:IndependentDatasetPreview[];
  metadataVerified:true;previewLimitPerDataset:100;totalPreviewLimit:800;
@@ -159,6 +162,10 @@ export class IndependentReportService {
     blob.type.toLowerCase().split(';')[0].trim()!==pivotExportMime[format])throw new Error('Invalid pivot export file');
    return {blob,name:'pivot-'+reportGuid.replace(/-/g,'').toLowerCase()+'.'+format};
   }));
+ }
+ queryPage(reportGuid:string,expectedRevisionGuid:string|null,inputs:ParameterInput[],page:number,pageSize:number){
+  return this.http.post<IndependentQueryPage>(this.base.replace(/\/$/,'')+'/Report/IndependentQueryExports/Download',
+   {reportGuid,expectedRevisionGuid,format:'page',inputs:structuredClone(inputs),page,pageSize});
  }
  queryDownload(reportGuid:string,expectedRevisionGuid:string|null,format:PivotExportFormat,inputs:ParameterInput[]){
   if(!pivotExportGuid(reportGuid)||(expectedRevisionGuid!==null&&!pivotExportGuid(expectedRevisionGuid))||!['csv','xlsx','pdf'].includes(format))
