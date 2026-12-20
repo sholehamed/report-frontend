@@ -1,5 +1,6 @@
 import {type PivotKey,pivotAxisSpans,pivotHeaderRows} from '../query-designer/pivot-presentation';
-export interface ExportPdfData {title:string;headers:string[];rows:string[][];pivotRowHeaders?:number;pivotSourceRows?:number;pivotSubtotalRows?:number[];pivotMeasureTitle?:string;pivotRowKeys?:PivotKey[];pivotColumnKeys?:PivotKey[];pivotColumnDepth?:number;pivotMeasureLabels?:string[]}
+import {type ReportPrintTemplate,validPrintTemplate,printHeaderInk,printPaper} from './report-print-template';
+export interface ExportPdfData {title:string;headers:string[];rows:string[][];pivotRowHeaders?:number;pivotSourceRows?:number;pivotSubtotalRows?:number[];pivotMeasureTitle?:string;pivotRowKeys?:PivotKey[];pivotColumnKeys?:PivotKey[];pivotColumnDepth?:number;pivotMeasureLabels?:string[];printTemplate?:ReportPrintTemplate|null}
 export interface PdfImage {bytes:Uint8Array;width:number;height:number;widthPoints?:number;heightPoints?:number}
 
 // A minimal PDF 1.4 image-page writer. Offsets count bytes, not JavaScript characters.
@@ -42,7 +43,7 @@ function wrap(ctx:CanvasRenderingContext2D,text:string,max:number):string[]{
  }
  return lines.length?lines:[''];
 }
-const M=36,SCALE=1.5,LINE=21,PAD=8,ROWNUM=58,MAX_PAGES=100;
+const SCALE=1.5,LINE=21,PAD=8,ROWNUM=58,MAX_PAGES=100;
 const BODY='16px Vazir, Arial, sans-serif',HEADER='bold 16px Vazir, Arial, sans-serif';
 function drawLines(ctx:CanvasRenderingContext2D,lines:string[],x:number,y:number,width:number,center=false){
  ctx.textAlign=center?'center':'right';ctx.textBaseline='top';
@@ -58,6 +59,10 @@ export async function renderReportPdf(data:ExportPdfData,signal?:AbortSignal):Pr
  aborted(signal);
  // Use existing deployed CSS font, not a separately distributed font file.
  await document.fonts.load(BODY,'گزارش فارسی');await document.fonts.ready;aborted(signal);
+ const template=data.printTemplate;
+ if(template&&!validPrintTemplate(template))throw new Error('قالب چاپ گزارش معتبر نیست.');
+ const M=template?template.marginMm*4:36;
+ const headerColor=template?.headerColor??'#176e69',headerInk=template?printHeaderInk(headerColor):'#ffffff';
  const axes=data.pivotRowHeaders??0,pivot=axes>0;
  if(!Number.isInteger(axes)||axes<0||axes>4||axes>=data.headers.length||
     (pivot&&(!Number.isSafeInteger(data.pivotSourceRows)||data.pivotSourceRows!<0||
@@ -75,8 +80,7 @@ export async function renderReportPdf(data:ExportPdfData,signal?:AbortSignal):Pr
  // matrices use A3/A2, then complete, clearly numbered horizontal bands.
  const axisWidth=axes===1?245:185;
  const needed=2*M+axes*axisWidth+(data.headers.length-axes)*102;
- const paper=pivot&&needed>1684?{w:2380,h:1684,ptW:1683.78,ptH:1190.55}:
-  pivot&&needed>1190?{w:1684,h:1190,ptW:1190.55,ptH:841.89}:{w:1190,h:842,ptW:841.89,ptH:595.28};
+ const paper=printPaper(template,needed,pivot);
  const W=paper.w,H=paper.h;
  const canvas=document.createElement('canvas');canvas.width=Math.round(W*SCALE);canvas.height=Math.round(H*SCALE);
  const ctx=canvas.getContext('2d');if(!ctx)throw new Error('مرورگر امکان ساخت PDF را ندارد.');
@@ -84,7 +88,7 @@ export async function renderReportPdf(data:ExportPdfData,signal?:AbortSignal):Pr
  const pages:PdfImage[]=[];let totalBytes=0;
  const groupSize=hierarchy?measures.length:1;
  const available=Math.floor((W-2*M-axes*axisWidth)/102);
- const capacity=pivot?Math.max(groupSize,Math.floor(available/groupSize)*groupSize):6;
+ const capacity=pivot?Math.max(groupSize,Math.floor(available/groupSize)*groupSize):template&&template.paper!=='auto'?Math.max(1,Math.floor((W-2*M-ROWNUM)/140)):6;
  const bands=Math.ceil((data.headers.length-axes)/capacity);
  for(let band=0;band<bands;band++){
   // Repeat all row axis headings in each horizontal band so the printout
@@ -111,14 +115,18 @@ export async function renderReportPdf(data:ExportPdfData,signal?:AbortSignal):Pr
   }
   const headerHeight=hierarchy?levelHeights.reduce((a,b)=>a+b,0):Math.max(36,Math.max(...headings.map(x=>x.length))*LINE+2*PAD);
   ctx.font='bold 23px Vazir, Arial, sans-serif';
-  const title=wrap(ctx,data.title,W-2*M-2*PAD);
+  const title=wrap(ctx,template?.title.trim()||data.title,W-2*M-2*PAD);
   ctx.font=BODY;
   const summary=pivot?'تعداد رکوردهای مبنا: '+data.pivotSourceRows!.toLocaleString('fa-IR')+
    (data.pivotMeasureTitle?' | '+data.pivotMeasureTitle:'')+(bands>1?' | بخش ستون‌ها: '+(band+1)+' از '+bands:''):
    'تعداد ردیف‌ها: '+data.rows.length+' | بخش ستون‌ها: '+(band+1)+' از '+bands;
-  const subtitle=wrap(ctx,summary,W-2*M-2*PAD);
+  const subtitle=[...(template?.headerText.trim()?wrap(ctx,template.headerText,W-2*M-2*PAD):[]),
+   ...(template?.showSummary===false?bands>1?wrap(ctx,'بخش ستون‌ها: '+(band+1)+' از '+bands,W-2*M-2*PAD):[]:wrap(ctx,summary,W-2*M-2*PAD))];
+  const footer=template?.footerText.trim()?wrap(ctx,template.footerText,W-2*M-2*PAD):[];
+  const pageNumber=template?.showPageNumbers!==false;
+  const footerHeight=footer.length*LINE+(pageNumber?21:0);
   const top=M+title.length*30+subtitle.length*LINE+17;
-  const bottom=H-M-28;
+  const bottom=H-M-footerHeight-7;
   if(top+headerHeight+36>bottom)throw new Error('عنوان گزارش یا ستون‌ها برای صفحه PDF بیش از حد طولانی است.');
   let y=0;
   let pageRows:{index:number;y:number;height:number}[]=[];
@@ -127,7 +135,7 @@ export async function renderReportPdf(data:ExportPdfData,signal?:AbortSignal):Pr
    ctx.fillStyle='#153d40';ctx.font='bold 23px Vazir, Arial, sans-serif';ctx.direction='rtl';ctx.textAlign='right';ctx.textBaseline='top';
    title.forEach((line,i)=>ctx.fillText(line,W-M,M+i*30));
    ctx.font=BODY;ctx.fillStyle='#52606d';ctx.direction='rtl';subtitle.forEach((line,i)=>ctx.fillText(line,W-M,M+title.length*30+5+i*LINE));
-   ctx.fillStyle='#176e69';ctx.fillRect(M,top,W-2*M,headerHeight);ctx.fillStyle='#ffffff';ctx.font=HEADER;
+   ctx.fillStyle=headerColor;ctx.fillRect(M,top,W-2*M,headerHeight);ctx.fillStyle=headerInk;ctx.font=HEADER;
    if(!pivot)drawLines(ctx,['ردیف'],tableRight,top,ROWNUM);
    if(hierarchy){
     ctx.strokeStyle='#48928e';ctx.lineWidth=1;
@@ -159,7 +167,8 @@ export async function renderReportPdf(data:ExportPdfData,signal?:AbortSignal):Pr
     }));
    }
    ctx.font=BODY;ctx.fillStyle='#52606d';ctx.direction='rtl';ctx.textAlign='right';ctx.textBaseline='top';
-   ctx.fillText('صفحه '+(pages.length+1),W-M,H-M-15);
+   footer.forEach((line,i)=>ctx.fillText(line,W-M,H-M-footerHeight+i*LINE));
+   if(pageNumber)ctx.fillText('صفحه '+(pages.length+1),W-M,H-M-15);
    const page=await jpeg(canvas);totalBytes+=page.bytes.length;
    if(totalBytes>50_000_000)throw new Error('حجم PDF بیش از ۵۰ مگابایت است؛ گزارش را محدود کنید.');
    pages.push({...page,widthPoints:paper.ptW,heightPoints:paper.ptH});
@@ -174,10 +183,10 @@ export async function renderReportPdf(data:ExportPdfData,signal?:AbortSignal):Pr
    const rowHeight=Math.max(35,Math.max(...lines.map(x=>x.length))*LINE+2*PAD);
    if(rowHeight>bottom-(top+headerHeight))throw new Error('متن یکی از سلول‌ها در یک صفحه PDF جا نمی‌شود؛ ستون را محدود کنید.');
    if(y+rowHeight>bottom){await finish();newPage();}
-   ctx.fillStyle=grand?'#176e69':subtotal?'#d1e7e4':r%2===0?'#f1f5f5':'#ffffff';ctx.fillRect(M,y,W-2*M,rowHeight);
+   ctx.fillStyle=grand?headerColor:subtotal?'#d1e7e4':r%2===0?'#f1f5f5':'#ffffff';ctx.fillRect(M,y,W-2*M,rowHeight);
    ctx.strokeStyle='#d7dfe0';ctx.lineWidth=1;if(!pivot)ctx.strokeRect(tableRight,y,ROWNUM,rowHeight);
    for(let i=0;i<count;i++)ctx.strokeRect(cellX(i),y,widths[i],rowHeight);
-   ctx.font=emphasized?HEADER:BODY;ctx.fillStyle=grand?'#ffffff':'#172b32';if(!pivot)drawLines(ctx,[String(r+1)],tableRight,y,ROWNUM);
+   ctx.font=emphasized?HEADER:BODY;ctx.fillStyle=grand?headerInk:'#172b32';if(!pivot)drawLines(ctx,[String(r+1)],tableRight,y,ROWNUM);
    lines.forEach((part,i)=>drawLines(ctx,part,cellX(i),y,widths[i],pivot&&i>=axes));pageRows.push({index:r,y,height:rowHeight});y+=rowHeight;
   }
   if(!data.rows.length){ctx.font=BODY;ctx.fillStyle='#52606d';drawLines(ctx,['هیچ رکوردی مطابق فیلترها یافت نشد.'],M,y,W-2*M);}
