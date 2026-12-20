@@ -1,0 +1,47 @@
+<div class="placement-workspace" dir="rtl">
+ <p class="placement-help">عناصر سربرگ و پابرگ را بکشید یا با کلیدهای جهت جابه‌جا کنید. برای تغییر اندازه، گوشه عنصر را بکشید. جدول و نمودارها خودکار صفحه‌بندی می‌شوند.</p>
+ <div class="placement-toolbar">
+  <label>ارتفاع سربرگ (mm)<input type="number" min="35" max="70" [ngModel]="current.headerHeightMm" (ngModelChange)="editHeight('header',$event)" [disabled]="disabled"/></label>
+  <label>ارتفاع پابرگ (mm)<input type="number" min="12" max="35" [ngModel]="current.footerHeightMm" (ngModelChange)="editHeight('footer',$event)" [disabled]="disabled"/></label>
+  <button type="button" (click)="reset()" [disabled]="disabled">بازنشانی جانمایی</button>
+ </div>
+ <div class="placement-paper-stage">
+  <div class="placement-paper" [style.aspect-ratio]="aspect" [style.font-family]="fontFamily">
+   <div class="placement-inner" [style.left.%]="marginX" [style.right.%]="marginX" [style.top.%]="marginY" [style.bottom.%]="marginY">
+    @for(band of bands;track band){
+     <div class="placement-band" [class.header-band]="band==='header'" [class.footer-band]="band==='footer'" [style.height.%]="band==='header'?headerPercent:footerPercent"
+      [attr.aria-label]="band==='header'?'محدوده سربرگ':'محدوده پابرگ'">
+      @for(block of blocks(band);track block.kind){
+       <div class="placement-block" role="button" tabindex="0" [attr.aria-label]="labels[block.kind]" [attr.aria-disabled]="disabled"
+        [class.selected]="selected===block.kind" [class.inactive]="inactive(block.kind)" [class.conflict]="conflicts.has(block.kind)"
+        [style.left.%]="block.x" [style.top.%]="block.y" [style.width.%]="block.width" [style.height.%]="block.height"
+        [style.text-align]="alignment(block.kind)" [style.color]="block.kind==='title'?layout.titleColor:null" [class.title-block]="block.kind==='title'"
+        (focus)="select(block.kind)" (pointerdown)="begin($event,block.kind)" (pointermove)="move($event)" (pointerup)="end($event)"
+        (pointercancel)="end($event,false)" (lostpointercapture)="end($event,false)" (keydown)="key($event,block.kind)">
+        @if(block.kind==='logo'&&layout.logoPng){<img [src]="layout.logoPng" [style.object-position]="alignment(block.kind)" alt="لوگو" draggable="false"/>}
+        @else{<span class="block-content">{{content(block.kind)}}</span>}
+        @if(selected===block.kind&&!disabled){<span class="resize-handle" aria-hidden="true" (pointerdown)="begin($event,block.kind,true)"></span>}
+       </div>
+      }
+     </div>
+    }
+    <div class="body-preview" [style.top.%]="headerPercent+2" [style.bottom.%]="footerPercent+2">
+     @if(template.chartPlacement==='before'){<div class="chart-preview">صفحات نمودارها قبل از جدول</div>}
+     <table><thead [style.background]="template.headerColor" [style.color]="headerInk"><tr><th>ستون اول</th><th>ستون دوم</th><th>ستون سوم</th></tr></thead>
+      <tbody>@for(i of [1,2,3];track i){<tr><td>—</td><td>—</td><td>—</td></tr>}</tbody>
+     </table>
+     @if(template.chartPlacement==='after'){<div class="chart-preview">صفحات نمودارها بعد از جدول</div>}
+    </div>
+   </div>
+  </div>
+ </div>
+ @if(selectedBlock;as block){
+  <div class="selected-properties">
+   <label>عنصر منتخب<select [ngModel]="selected" (ngModelChange)="select($event)" [disabled]="disabled">
+    @for(b of current.blocks;track b.kind){<option [value]="b.kind">{{labels[b.kind]}}</option>}
+   </select></label>
+   @for(field of fields;track field.key){<label>{{field.label}}<input type="number" min="0" max="100" [ngModel]="block[field.key]" (ngModelChange)="editBlock(field.key,$event)" [disabled]="disabled"/></label>}
+  </div>
+ }
+ @if(!valid){<p class="placement-error" role="alert">عناصر قرمز روی هم قرار گرفته‌اند یا خارج از محدوده‌اند. برای ذخیره، موقعیت یا اندازه را اصلاح کنید.</p>}
+</div>
