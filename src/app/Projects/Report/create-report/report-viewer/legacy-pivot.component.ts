@@ -5,6 +5,7 @@ import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown
 import {Subscription} from 'rxjs';
 import {ReportExportService,ExportFormat,attachmentName,safeName,saveBlob} from '../export/report-export.service';
 import {renderReportPdf} from '../export/report-pdf';
+import {pivotAxisSpans,pivotHeaderRows} from '../query-designer/pivot-presentation';
 import {RuntimeValue} from '../filters/report-filter.service';
 import {numericPivotField,pivotOperations,PivotDefinition,PivotResult,verifiedPivotResult} from '../query-designer/independent-pivot';
 import type {TableLayoutField} from '../query-designer/report-table-layout';
@@ -169,6 +170,13 @@ export class LegacyPivotComponent implements OnChanges,OnDestroy{
   });
  }
  cancel(){this.invalidate();}
+ get groupedRows(){
+  const rows=this.result?.rows??[],spans=pivotAxisSpans(rows.map(r=>r.key),this.rows.length);
+  return rows.map((row,i)=>({row,spans:spans[i]}));
+ }
+ get groupedHeaders(){
+  return this.result?pivotHeaderRows([...this.result.columns,null],this.cols.length,this.result.measures.map(m=>m.label)):[];
+ }
  key(values:(string|null)[]){return values.map(x=>this.keyValue(x)).join(' / ');}
  keyValue(value:string|null){return value===null?'بدون مقدار':value===''?'(متن خالی)':value;}
 }
