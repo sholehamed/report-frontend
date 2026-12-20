@@ -34,5 +34,5 @@ export class ReportExportService{
  file(id:string,format:'xlsx'|'csv',filters:RuntimeValue[],savedPivotRevision?:string){
   return this.http.post(this.url+'/Export/'+encodeURIComponent(id)+'/'+format,{filters,...(savedPivotRevision?{savedPivotRevision}:{})},{observe:'response',responseType:'blob'});
  }
- pdf(id:string,filters:RuntimeValue[],savedPivotRevision?:string,includeCharts?:boolean){return this.http.post<ExportPdfData>(this.url+'/ExportPdfData/'+encodeURIComponent(id),{filters,...(savedPivotRevision?{savedPivotRevision}:{}),...(includeCharts!==undefined?{includeCharts}:{})});}
+ pdf(id:string,filters:RuntimeValue[],savedPivotRevision?:string,includeCharts?:boolean,includePrintFont?:boolean){return this.http.post<ExportPdfData>(this.url+'/ExportPdfData/'+encodeURIComponent(id),{filters,...(savedPivotRevision?{savedPivotRevision}:{}),...(includeCharts!==undefined?{includeCharts}:{}),...(includePrintFont!==undefined?{includePrintFont}:{})});}
 }
