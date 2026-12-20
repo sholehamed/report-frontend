@@ -6,9 +6,44 @@ import {firstValueFrom} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {ReportExportService,attachmentName,safeName,exportError} from './report-export.service';
 import {defaultPrintTemplate,validPrintTemplate,printPaper,printHeaderInk,defaultPrintLayout,validPrintLogo,normalizePrintLogo} from './report-print-template';
+import {paginatePrintChart,renderPrintChart} from './report-pdf-charts';
+import type {ChartData} from '../charts/report-chart.service';
 import {imagePagesPdf,renderReportPdf} from './report-pdf';
 import {pivotAxisSpans,pivotHeaderRows} from '../query-designer/pivot-presentation';
+function chartFixture(count=2):ChartData{
+ return {definition:{guid:'chart-id',title:'نمودار گروهی',type:'bar',dimensionGuid:null,measureGuids:[],showLegend:true,showValues:false,pivotMeasureGuid:'measure'},labels:Array.from({length:count},(_,i)=>'رشته '+i),
+  series:[{label:'زن',values:Array.from({length:count},(_,i)=>i+10)},{label:'مرد',values:Array.from({length:count},(_,i)=>i+20)}],error:null};
+}
 describe('Report export engine',()=>{
+ it('splits wide grouped charts by category without changing series or scale',()=>{
+  const chart=chartFixture(29),pages=paginatePrintChart(chart);
+  expect(pages.length).toBeGreaterThan(1);
+  expect(pages.flatMap(p=>p.chart.labels)).toEqual(chart.labels);
+  chart.series.forEach((series,i)=>expect(pages.flatMap(p=>p.chart.series[i].values)).toEqual(series.values));
+  expect(pages.every(p=>p.range?.max===48&&p.range.min===0)).toBeTrue();
+  const pie={...chart,definition:{...chart.definition,type:'pie' as const},series:chart.series.slice(0,1)};
+  expect(paginatePrintChart(pie)[0].message).toBeTruthy();
+ });
+ it('renders actual chart pixels and includes chart pages before or after the report table',async()=>{
+  const chart=chartFixture();
+  const canvas=await renderPrintChart(paginatePrintChart(chart)[0],640,380,16);
+  const pixels=canvas.getContext('2d')!.getImageData(0,0,canvas.width,canvas.height).data;
+  let colored=0;for(let i=0;i<pixels.length;i+=4)if(pixels[i+1]>pixels[i]+20&&pixels[i+2]>pixels[i]+20)colored++;
+  expect(colored).toBeGreaterThan(500);
+  const draw=spyOn(CanvasRenderingContext2D.prototype,'fillText').and.callThrough();
+  const base={title:'گزارش',headers:['رشته','تعداد'],rows:[['رکورد نمونه','42']],charts:[chart]};
+  const before=await renderReportPdf({...base,printTemplate:{...defaultPrintTemplate(),chartPlacement:'before'}});
+  expect(new TextDecoder('latin1').decode(await before.arrayBuffer())).toContain('/Count 2');
+  const first=draw.calls.allArgs().map(a=>a[0]);
+  expect(first.indexOf('نمودار گروهی')).toBeLessThan(first.indexOf('رکورد نمونه'));
+  expect(first).not.toContain('تولید تصویر نمودار ناموفق بود؛ تنظیمات نمودار را بررسی کنید.');
+  draw.calls.reset();
+  const after=await renderReportPdf({...base,printTemplate:{...defaultPrintTemplate(),chartPlacement:'after'}});
+  expect(new TextDecoder('latin1').decode(await after.arrayBuffer())).toContain('/Count 2');
+  const second=draw.calls.allArgs().map(a=>a[0]);
+  expect(second.indexOf('نمودار گروهی')).toBeGreaterThan(second.indexOf('رکورد نمونه'));
+ });
+
  it('round-trips a normalized local raster logo and rejects invalid layouts',async()=>{
   const canvas=document.createElement('canvas');canvas.width=64;canvas.height=32;
   const ctx=canvas.getContext('2d')!;ctx.fillStyle='#176e69';ctx.fillRect(0,0,64,32);
@@ -66,7 +101,10 @@ describe('Report export engine',()=>{
   expect(req.request.body).toEqual({filters});expect(req.request.responseType).toBe('blob');
   req.flush(new Blob(['test'],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));await a;
   const b=firstValueFrom(api.pdf('r',filters));const pdf=http.expectOne(base+'/Report/Report/ExportPdfData/r');expect(pdf.request.body).toEqual({filters});
-  pdf.flush({title:'گزارش',headers:['تعداد'],rows:[['0']]});expect((await b).rows[0][0]).toBe('0');http.verify();
+  pdf.flush({title:'گزارش',headers:['تعداد'],rows:[['0']]});expect((await b).rows[0][0]).toBe('0');
+  const withCharts=firstValueFrom(api.pdf('r',filters,undefined,true));
+  const chartRequest=http.expectOne(base+'/Report/Report/ExportPdfData/r');expect(chartRequest.request.body).toEqual({filters,includeCharts:true});
+  chartRequest.flush({title:'گزارش',headers:['تعداد'],rows:[['0']],charts:[]});expect((await withCharts).charts).toEqual([]);http.verify();
  });
  it('reads attachment filenames safely and extracts JSON errors from blobs',async()=>{
   expect(attachmentName("attachment; filename*=UTF-8''%DA%AF%D8%B2%D8%A7%D8%B1%D8%B4.xlsx",'fallback','xlsx')).toBe('گزارش.xlsx');
