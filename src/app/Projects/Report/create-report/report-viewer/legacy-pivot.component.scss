@@ -8,3 +8,5 @@
 .muted{color:var(--muted);font-size:.8rem;margin:0}.error{color:var(--p-red-500,#dc2626)}
 .matrix-scroll{overflow:auto;max-height:34rem;border:1px solid var(--line);border-radius:.5rem}table{border-collapse:collapse;width:100%;font-size:.84rem}th,td{border:1px solid var(--line);padding:.5rem .65rem;text-align:start;white-space:nowrap}thead,tfoot,.total{background:var(--p-content-hover-background,rgba(128,128,128,.08));font-weight:600}
 @media(max-width:720px){.pivot-axes{grid-template-columns:1fr}}
+
+.matrix-scroll thead{background:#176e69;color:#fff}.matrix-scroll thead th{text-align:center;vertical-align:middle}.matrix-scroll td{text-align:center;font-variant-numeric:tabular-nums}.matrix-scroll tbody th{font-weight:500;white-space:normal;min-width:9rem}.matrix-scroll tbody tr:nth-child(even){background:color-mix(in srgb,var(--p-content-background,#fff) 94%,#176e69)}.matrix-scroll tr.subtotal{background:color-mix(in srgb,var(--p-content-background,#fff) 85%,#176e69);font-weight:600}.matrix-scroll tfoot{background:#176e69;color:#fff}.matrix-scroll .total{font-weight:700}.matrix-scroll th,.matrix-scroll td{padding:.65rem .85rem}

@@ -2,7 +2,7 @@
 import {TestBed} from '@angular/core/testing';
 import {provideHttpClient} from '@angular/common/http';
 import {provideHttpClientTesting,HttpTestingController} from '@angular/common/http/testing';
-import {firstValueFrom,Subject} from 'rxjs';
+import {firstValueFrom,Subject,NEVER} from 'rxjs';
 import {Report_BASE_URL} from '../../../../Services/Report-client';
 import {ReportViewerComponent} from './report-viewer.component';
 import {ReportExportService} from '../export/report-export.service';
@@ -34,7 +34,7 @@ describe('Report viewer regression',()=>{
   const selected=[{filterGuid:'f',values:['1']}];component.applyFilters(selected);selected[0].values[0]='2';
   expect(first.observed).toBeFalse();expect(component.appliedFilters[0].values).toEqual(['1']);
   second.next(response);component.changePage(1);
-  expect(api.read).toHaveBeenCalledWith('r',2,25,[{filterGuid:'f',values:['1']}]);expect(second.observed).toBeFalse();
+  expect(api.read).toHaveBeenCalledWith('r',2,25,[{filterGuid:'f',values:['1']}],true);expect(second.observed).toBeFalse();
   component.ngOnDestroy();expect(third.observed).toBeFalse();
  });
  it('cancels the export for an old filter when a new filter is applied',()=>{
@@ -45,7 +45,7 @@ describe('Report viewer regression',()=>{
   const cancel=spyOn(component,'cancelExport').and.callThrough();component.exporting='xlsx';
   component.applyFilters([{filterGuid:'f',values:['0']}]);
   expect(cancel).toHaveBeenCalled();expect(component.exporting).toBeNull();expect(component.page).toBe(1);expect(component.chartRefresh).toBe(1);
-  expect(api.read).toHaveBeenCalledWith('r',1,25,[{filterGuid:'f',values:['0']}]);component.ngOnDestroy();
+  expect(api.read).toHaveBeenCalledWith('r',1,25,[{filterGuid:'f',values:['0']}],true);component.ngOnDestroy();
  });
 });
 
@@ -54,6 +54,31 @@ describe('RPT-51C legacy report pivot',()=>{
  const request:LegacyPivotRequest={rowOutputGuids:[a],columnOutputGuids:[b],measures:[{measureGuid:m,label:'تعداد',operation:'countRows',valueOutputGuid:null}],rowSubtotals:false,columnSubtotals:false};
  const result={datasetGuid:id,sourceRows:31,measures:[{measureGuid:m,label:'تعداد',operation:'countRows' as const,value:null}],
   columns:[['الف']],rows:[{key:['ب'],cells:[['31']],totals:['31']}],columnTotals:[['31']],grandTotals:['31']};
+ it('executes the saved output automatically and exports its revision rather than the raw table',async()=>{
+  const base='http://127.0.0.1:1006',revision='A'.repeat(64);
+  TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]});
+  const http=TestBed.inject(HttpTestingController),api=TestBed.inject(ReportPreviewService);
+  const exports=jasmine.createSpyObj<ReportExportService>('export',['file','pdf']);exports.file.and.returnValue(NEVER);
+  const component=new ReportViewerComponent(api,exports);component.reportId=id;component.load();
+  const req=http.expectOne(base+'/Report/Report/Preview/'+id);
+  expect(req.request.body.useSavedPivot).toBeTrue();
+  const columns=[{name:'a',persianName:'رشته',outputGuid:a},{name:'b',persianName:'جنسیت',outputGuid:b}];
+  req.flush({columns,data:[],totalCount:31,pageNumber:1,pageSize:25,totalPages:0,pivot:result,savedPivot:request,pivotRevision:revision,pivotConfigured:true});
+  expect(component.isPivot).toBeTrue();expect(component.result?.data).toEqual([]);
+  component.download('xlsx');expect(exports.file).toHaveBeenCalledWith(id,'xlsx',[],revision);
+  const viewer=new LegacyPivotComponent(api);viewer.reportId=id;viewer.columns=columns;viewer.savedPivot=request;viewer.pivotRevision=revision;viewer.primaryResult=result;viewer.ngOnChanges();
+  expect(viewer.open).toBeFalse();expect(viewer.result?.grandTotals).toEqual(['31']);
+  viewer.ngOnDestroy();component.ngOnDestroy();http.verify();
+ });
+ it('returns to report output after authoring a pivot without keeping the draft table open',()=>{
+  const api=jasmine.createSpyObj<ReportPreviewService>('api',['read']),pending=new Subject<ReportPreview>();
+  api.read.and.returnValue(pending);
+  const exports=jasmine.createSpyObj<ReportExportService>('export',['pdf','file']);
+  const c=new ReportViewerComponent(api,exports);c.reportId=id;c.allowPivotSave=true;
+  c.result={columns:[],data:[],totalCount:0,pageNumber:1,pageSize:25,totalPages:0};
+  c.startPivot();expect(c.authorPivot).toBeTrue();
+  c.pivotSaved();expect(c.authorPivot).toBeFalse();expect(api.read).toHaveBeenCalledWith(id,1,25,[],true);c.ngOnDestroy();
+ });
  it('uses the existing preview API with output IDs and the applied filters, not page data',async()=>{
   const base='http://127.0.0.1:1006';
   TestBed.configureTestingModule({providers:[provideHttpClient(),provideHttpClientTesting(),{provide:Report_BASE_URL,useValue:base}]});

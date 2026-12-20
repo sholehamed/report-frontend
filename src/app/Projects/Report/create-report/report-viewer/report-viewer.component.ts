@@ -9,7 +9,7 @@ import {RuntimeFilterPanelComponent} from '../filters/runtime-filter-panel.compo
 import {RuntimeValue} from '../filters/report-filter.service';
 import {ReportExportService,ExportFormat,attachmentName,safeName,saveBlob,exportError} from '../export/report-export.service';
 import {renderReportPdf} from '../export/report-pdf';
-import {LegacyPivotComponent} from './legacy-pivot.component';
+import {LegacyPivotComponent,verifyLegacyPivot} from './legacy-pivot.component';
 import {ReportPreviewService,ReportPreview,displayValue} from './report-preview.service';
 
 @Component({selector:'app-report-viewer',standalone:true,imports:[DropdownComponent,PanelModule,FormsModule,ButtonModule,WidgetViewerComponent,RuntimeFilterPanelComponent,LegacyPivotComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
@@ -19,6 +19,14 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
     @Input() showCharts=true;
     @Input() showExports=true;
     @Input() allowPivotSave=false;
+    authorPivot=false;
+    pivotEditing=false;
+    get isPivot(){return !!this.result?.pivot&&!!this.result?.savedPivot;}
+    startPivot(){if(!this.allowPivotSave||this.loading||this.isPivot||!this.result)return;this.cancelExport();this.authorPivot=true;}
+    recoverPivot(){if(!this.allowPivotSave)return;this.cancelExport();this.authorPivot=true;this.page=1;this.load();}
+    cancelPivot(){this.authorPivot=false;this.pivotEditing=false;this.page=1;this.load();}
+    pivotSaved(){this.cancelExport();this.authorPivot=false;this.pivotEditing=false;this.page=1;this.load();}
+    setPivotEditing(editing:boolean){this.pivotEditing=editing;if(editing)this.cancelExport();}
     exporting:ExportFormat|null=null;
     exportMessage='';
     private exportPending?:Subscription;
@@ -26,13 +34,15 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
     private exportVersion=0;
     cancelExport(){this.exportVersion++;this.exportPending?.unsubscribe();this.exportAbort?.abort();this.exporting=null;this.exportMessage='';}
     download(format:ExportFormat){
-        const id=this.effectiveId;if(!id||this.exporting||this.loading||!this.result)return;
+        const id=this.effectiveId;if(!id||this.exporting||this.loading||!this.result||this.authorPivot||this.pivotEditing)return;
+        const revision=this.isPivot?this.result.pivotRevision:undefined;
+        if(this.isPivot&&!revision)return;
         const filters=structuredClone(this.appliedFilters),version=++this.exportVersion;
         this.exporting=format;this.exportMessage='';const abort=new AbortController();this.exportAbort=abort;
         const finish=(blob:Blob,name:string)=>{if(version!==this.exportVersion)return;saveBlob(blob,name);this.exporting=null;this.exportMessage='فایل خروجی آماده شد.';};
         const fail=async(e:unknown)=>{const message=e instanceof Error?e.message:'دریافت فایل ناموفق بود. حجم داده، فیلترها و دسترسی گزارش را بررسی کنید.';if(version!==this.exportVersion)return;this.exporting=null;this.exportMessage=message;};
-        if(format==='pdf')this.exportPending=this.exports.pdf(id,filters).subscribe({next:data=>{void renderReportPdf(data,abort.signal).then(blob=>finish(blob,safeName(data.title,'pdf'))).catch(fail);},error:fail});
-        else this.exportPending=this.exports.file(id,format,filters).subscribe({next:r=>{try{if(!r.body?.size)throw new Error('فایل خروجی خالی است.');const mime=r.body.type.toLowerCase();if(format==='xlsx'&&!mime.includes('spreadsheetml')||format==='csv'&&!mime.includes('csv'))throw new Error('نوع فایل دریافتی معتبر نیست.');finish(r.body,attachmentName(r.headers.get('Content-Disposition'),'report-'+id,format));}catch(e){void fail(e);}},error:fail});
+        if(format==='pdf')this.exportPending=this.exports.pdf(id,filters,revision).subscribe({next:data=>{void renderReportPdf(data,abort.signal).then(blob=>finish(blob,safeName(data.title,'pdf'))).catch(fail);},error:fail});
+        else this.exportPending=this.exports.file(id,format,filters,revision).subscribe({next:r=>{try{if(!r.body?.size)throw new Error('فایل خروجی خالی است.');const mime=r.body.type.toLowerCase();if(format==='xlsx'&&!mime.includes('spreadsheetml')||format==='csv'&&!mime.includes('csv'))throw new Error('نوع فایل دریافتی معتبر نیست.');finish(r.body,attachmentName(r.headers.get('Content-Disposition'),'report-'+id,format));}catch(e){void fail(e);}},error:fail});
     }
     chartRefresh=0;
     appliedFilters:RuntimeValue[]=[];
@@ -44,20 +54,29 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
     readonly display=displayValue;
     private pending?:Subscription;
     constructor(private api:ReportPreviewService,private exports:ReportExportService){}
-    ngOnChanges(changes:SimpleChanges){if(changes['reportGUID']||changes['reportId']){this.cancelExport();this.result=null;this.page=1;this.appliedFilters=[];this.load();}}
+    ngOnChanges(changes:SimpleChanges){if(changes['reportGUID']||changes['reportId']){this.cancelExport();this.result=null;this.page=1;this.authorPivot=false;this.pivotEditing=false;this.appliedFilters=[];this.load();}}
     ngOnDestroy(){this.pending?.unsubscribe();this.cancelExport();}
     load(){
         this.pending?.unsubscribe();
         this.result=null;this.error='';
-        if(!this.effectiveId){this.loading=false;return;}
+        const id=this.effectiveId;if(!id){this.loading=false;return;}
         this.loading=true;
-        this.pending=this.api.read(this.effectiveId,this.page,this.pageSize,this.appliedFilters).subscribe({
+        const useSavedPivot=!this.authorPivot;
+        this.pivotEditing=false;
+        this.pending=this.api.read(id,this.page,this.pageSize,this.appliedFilters,useSavedPivot).subscribe({
             next:data=>{
                 if(!Array.isArray(data?.columns)||!Array.isArray(data?.data)){this.loading=false;this.error='ساختار پاسخ گزارش معتبر نیست.';return;}
+                if(useSavedPivot&&(data.pivotConfigured||data.savedPivot||data.pivot)){
+                    try{
+                        if(!data.savedPivot||!data.pivot||!data.pivotRevision||!/^[0-9a-f]{64}$/i.test(data.pivotRevision)||
+                           data.data.length!==0||data.totalCount!==data.pivot.sourceRows)throw new Error('Invalid saved pivot');
+                        verifyLegacyPivot(data.pivot,id,data.savedPivot);
+                    }catch{this.loading=false;this.error='طرح ذخیره‌شده جدول متقاطع معتبر نیست؛ گزارش را بازخوانی کنید.';return;}
+                }
                 if(data.totalPages>0&&this.page>data.totalPages){this.page=data.totalPages;this.load();return;}
                 this.result=data;this.loading=false;
             },
-            error:e=>{this.loading=false;this.error='اجرای گزارش ناموفق بود. تنظیمات و دسترسی ستون‌ها را بررسی کنید.';}
+            error:e=>{this.loading=false;const detail=e?.error?.detail;this.error=detail==='طرح جدول متقاطع در دسترس نیست؛ طرح گزارش را بازبینی کنید.'?detail:'اجرای گزارش ناموفق بود. تنظیمات و دسترسی ستون‌ها را بررسی کنید.';}
         });
     }
     changePage(delta:number){const next=this.page+delta;if(this.loading||next<1||next>(this.result?.totalPages??0))return;this.page=next;this.load();}

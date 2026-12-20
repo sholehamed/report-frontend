@@ -1,5 +1,5 @@
 <section class="legacy-pivot" dir="rtl" aria-label="جدول متقاطع گزارش">
- <p-button styleClass="legacy-pivot-toggle" label="{{open?'بستن جدول متقاطع':'طراحی جدول متقاطع (Pivot)'}}" icon="pi pi-th-large" severity="secondary" [outlined]="true" [disabled]="!available" (onClick)="toggle()"/>
+ @if(allowSave&&!startEditing){<p-button styleClass="legacy-pivot-toggle" label="{{open?'بستن ویرایش طرح':'ویرایش طرح Pivot'}}" icon="pi pi-th-large" severity="secondary" [outlined]="true" [disabled]="!available||busy" (onClick)="toggle()"/>}
  @if(open){
   <p class="muted">تمام ردیف‌های منطبق با فیلترها محاسبه می‌شوند؛ نه فقط صفحه جاری.</p>
   @if(baseline){<p class="muted">طرح ذخیره‌شده برای این گزارش موجود است.</p>}
@@ -28,13 +28,13 @@
   </section>
   @if(allowSave&&revision){
    <div class="item">
-    <p-button styleClass="legacy-pivot-save" label="ذخیره طرح Pivot" icon="pi pi-save" [disabled]="!canSave" (onClick)="saveDefinition()"/>
+    <p-button styleClass="legacy-pivot-save" label="ذخیره به‌عنوان خروجی Pivot" icon="pi pi-save" [disabled]="!canSave" (onClick)="saveDefinition()"/>
     @if(baseline){
      <p-button label="بازگردانی طرح ذخیره‌شده" severity="secondary" [outlined]="true" [disabled]="busy||savedCurrent" (onClick)="resetSaved()"/>
-     <p-button label="حذف طرح" severity="danger" [text]="true" [disabled]="busy" (onClick)="confirmRemove=true"/>
     }
+    @if(baseline||configured){<p-button label="تبدیل به گزارش جدولی" severity="danger" [text]="true" [disabled]="busy" (onClick)="confirmRemove=true"/>}
    </div>
-   @if(confirmRemove){<div class="item"><span>طرح Pivot حذف شود؟ داده‌های گزارش تغییر نمی‌کند.</span><p-button label="تأیید حذف" severity="danger" (onClick)="saveDefinition(true)"/><p-button label="انصراف" severity="secondary" [text]="true" (onClick)="confirmRemove=false"/></div>}
+   @if(confirmRemove){<div class="item"><span>نوع خروجی به جدول معمولی تغییر کند؟ منابع و ستون‌های گزارش باقی می‌مانند.</span><p-button label="تأیید تغییر" severity="danger" (onClick)="saveDefinition(true)"/><p-button label="انصراف" severity="secondary" [text]="true" (onClick)="confirmRemove=false"/></div>}
   }
   @if(savedCurrent&&showExports){
    <div class="item"><p-button label="Excel Pivot" icon="pi pi-file-excel" severity="secondary" [outlined]="true" [disabled]="!canDownload" (onClick)="download('xlsx')"/>
@@ -43,17 +43,17 @@
   }
   @if(notice){<p role="status">{{notice}}</p>}
   <div class="item"><p-button styleClass="legacy-pivot-run" label="محاسبه Pivot" icon="pi pi-play" [loading]="busy" [disabled]="!canRun" (onClick)="run()"/>@if(busy){<p-button label="لغو" severity="secondary" [text]="true" (onClick)="cancel()"/>}</div>
-  @if(error){<p role="alert" class="error">{{error}}</p>}
-  @if(result;as matrix){
-   <p role="status">{{matrix.sourceRows}} ردیف مبنای محاسبات</p>
+ }
+ @if(error){<p role="alert" class="error">{{error}}</p>}
+ @if(result;as matrix){
+   <p role="status">{{matrix.sourceRows}} ردیف مبنای محاسبات @if(matrix.measures.length===1){· {{matrix.measures[0].label}}}</p>
    @if(!matrix.rows.length){<p>داده‌ای مطابق شروط گزارش یافت نشد.</p>}
    <div class="matrix-scroll" tabindex="0" aria-label="نتیجه Pivot">
-    <table><thead><tr><th rowspan="2">محور سطر</th>@for(c of matrix.columns;track $index){<th [attr.colspan]="matrix.measures.length">{{cols.length > c.length ? 'جمع میانی: ' : ''}}{{key(c)}}</th>}<th [attr.colspan]="matrix.measures.length">جمع سطر</th></tr>
-     <tr>@for(c of matrix.columns;track $index){@for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}}@for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}</tr></thead>
-     <tbody>@for(r of matrix.rows;track $index){<tr><th>{{rows.length > r.key.length ? 'جمع میانی: ' : ''}}{{key(r.key)}}</th>@for(c of r.cells;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of r.totals;track $index){<td class="total">{{v??'—'}}</td>}</tr>}</tbody>
-     <tfoot><tr><th>جمع کل</th>@for(c of matrix.columnTotals;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of matrix.grandTotals;track $index){<td>{{v??'—'}}</td>}</tr></tfoot>
+    <table><thead><tr>@for(id of rows;track id){<th [attr.rowspan]="matrix.measures.length>1?2:1">{{label(id)}}</th>}@for(c of matrix.columns;track $index){<th [attr.colspan]="matrix.measures.length">{{cols.length > c.length ? 'جمع میانی: ' : ''}}{{key(c)}}</th>}<th [attr.colspan]="matrix.measures.length">جمع سطر</th></tr>
+     @if(matrix.measures.length>1){<tr>@for(c of matrix.columns;track $index){@for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}}@for(m of matrix.measures;track m.measureGuid){<th>{{m.label}}</th>}</tr>}</thead>
+     <tbody>@for(r of matrix.rows;track $index){<tr [class.subtotal]="rows.length>r.key.length">@for(id of rows;track id;let i=$index){<th>{{r.key.length > i ? keyValue(r.key[i]) : ''}}{{i === r.key.length - 1 && rows.length > r.key.length ? ' — جمع میانی' : ''}}</th>}@for(c of r.cells;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of r.totals;track $index){<td class="total">{{v??'—'}}</td>}</tr>}</tbody>
+     <tfoot><tr><th [attr.colspan]="rows.length">جمع کل</th>@for(c of matrix.columnTotals;track $index){@for(v of c;track $index){<td>{{v??'—'}}</td>}}@for(v of matrix.grandTotals;track $index){<td>{{v??'—'}}</td>}</tr></tfoot>
     </table>
    </div>
   }
- }
 </section>
