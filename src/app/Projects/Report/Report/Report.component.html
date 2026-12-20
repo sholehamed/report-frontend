@@ -1,12 +1,16 @@
+@if(queryWorkspace){
+ <app-query-reports [reportGuid]="savedQueryReportGuid"/>
+}@else{
 <section>
  <app-base [Name]="'مدیریت لیست گزارش ها'" [DataUrl]="'Report/Report/BindPaging'" [Params]="libraryParams" [TableConfig]="TableConfig">
   <ng-template #Actions>
-   <p-button [routerLink]="['/Report/CreateReport']" label="ثبت جدید" [raised]="true" severity="success"/>
+   <p-button [routerLink]="['/Report/CreateReport']" label="ثبت گزارش جدید" [raised]="true" severity="success"/>
+   <p-button [routerLink]="['/Report/Reports']" [queryParams]="{kind:'query'}" label="گزارش کوئری SQL" icon="pi pi-code" [outlined]="true"/>
   </ng-template>
   <ng-template #RowActions let-Item>
    <td>
     @if(Item.reportKind==='independent'){
-     <p-button [routerLink]="['/Report/CreateReport',Item.guid]" [queryParams]="{kind:'independent'}" pTooltip="طراحی و اجرای گزارش" icon="pi pi-file-edit" [rounded]="true"/>
+     <p-button [routerLink]="['/Report/Reports']" [queryParams]="{kind:'query',report:Item.guid}" pTooltip="طراحی و اجرای گزارش" icon="pi pi-file-edit" [rounded]="true"/>
     }@else{
      <p-button [routerLink]="['Result/'+Item.guid]" pTooltip="مشاهده خروجی" icon="pi pi-list" [rounded]="true" severity="success"/>
      <p-button [routerLink]="['/Report/CreateReport',Item.guid]" pTooltip="طراحی و تنظیم گزارش" icon="pi pi-file-edit" [rounded]="true"/>
@@ -17,3 +21,4 @@
   </ng-template>
  </app-base>
 </section>
+}
