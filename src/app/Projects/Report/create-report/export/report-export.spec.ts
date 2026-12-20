@@ -30,6 +30,13 @@ describe('Report export engine',()=>{
   const entries=text.slice(xref).split('\n').slice(3,11);
   entries.forEach((entry,i)=>{const offset=Number(entry.slice(0,10));expect(new TextDecoder().decode(bytes.slice(offset,offset+7))).toBe((i+1)+' 0 obj');});
  });
+ it('renders a pivot report with repeated axis labels across width bands and highlighted totals',async()=>{
+  const headers=['رشته','زن','مرد','الف','ب','ج','د','جمع سطر'];
+  const data={title:'آمار پرسنل',headers,rows:[['زبان انگلیسی','10','12','0','0','0','0','22'],['جمع کل','10','12','0','0','0','0','22']],pivotRowHeaders:1,pivotSourceRows:22,pivotSubtotalRows:[],pivotMeasureTitle:'تعداد ردیف'};
+  const pdf=await renderReportPdf(data);
+  expect(pdf.type).toBe('application/pdf');
+  expect(new TextDecoder('latin1').decode(await pdf.arrayBuffer())).toContain('/Count 2');
+ });
  it('renders actual RTL PDF pages in Chrome without losing wide columns',async()=>{
   const headers=Array.from({length:7},(_,i)=>'ستون '+i),rows=[headers.map((_,i)=>'مقدار '+i)];
   const pdf=await renderReportPdf({title:'آمار پرسنل',headers,rows});

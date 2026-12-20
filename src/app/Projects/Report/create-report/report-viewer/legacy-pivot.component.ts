@@ -1,4 +1,4 @@
-import {Component,Input,OnChanges,OnDestroy} from '@angular/core';
+import {Component,Input,Output,EventEmitter,OnChanges,OnDestroy} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {ButtonModule} from 'primeng/button';
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
@@ -53,6 +53,11 @@ export class LegacyPivotComponent implements OnChanges,OnDestroy{
  @Input() pivotRevision:string|null=null;
  @Input() allowSave=false;
  @Input() showExports=true;
+ @Input() primaryResult:PivotResult|null=null;
+ @Input() startEditing=false;
+ @Input() configured=false;
+ @Output() savedChange=new EventEmitter<void>();
+ @Output() editingChange=new EventEmitter<boolean>();
  open=false;busy=false;error='';result:PivotResult|null=null;
  rows:string[]=[];cols:string[]=[];measures:LegacyPivotMeasure[]=[];
  rowSubtotals=false;columnSubtotals=false;
@@ -67,6 +72,11 @@ export class LegacyPivotComponent implements OnChanges,OnDestroy{
   this.revision=revisionValid(this.pivotRevision)?this.pivotRevision:null;
   this.baseline=this.validSaved(this.savedPivot)?structuredClone(canonical(this.savedPivot)):null;
   this.restore();
+  if(this.primaryResult&&this.baseline){
+   try{this.result=verifyLegacyPivot(this.primaryResult,this.reportId,this.baseline);}
+   catch{this.error='پاسخ جدول متقاطع معتبر نیست.';}
+  }
+  if(this.startEditing){this.open=true;if(!this.measures.length)this.addMeasure();}
  }
  ngOnDestroy(){this.invalidate();}
  get fields(){const counts=new Map<string,number>();for(const c of this.columns)if(guid(c.outputGuid))counts.set(c.outputGuid,(counts.get(c.outputGuid)??0)+1);return this.columns.filter(c=>guid(c.outputGuid)&&counts.get(c.outputGuid)===1);}
@@ -98,7 +108,7 @@ export class LegacyPivotComponent implements OnChanges,OnDestroy{
  resetSaved(){if(this.busy||!this.baseline)return;this.invalidate();this.restore();}
  saveDefinition(remove=false){
   if(this.busy||!revisionValid(this.revision)||!this.allowSave||
-     (remove?(!this.baseline||!this.confirmRemove):!this.canSave))return;
+     (remove?(!(this.baseline||this.configured)||!this.confirmRemove):!this.canSave))return;
   const definition=remove?null:this.definition(),revision=this.revision;
   this.invalidate();this.busy=true;
   this.pending=this.api.savePivot(this.reportId,revision,definition,structuredClone(this.filters)).subscribe({
@@ -106,7 +116,7 @@ export class LegacyPivotComponent implements OnChanges,OnDestroy{
     this.busy=false;
     if(!revisionValid(data?.revision)||!same(data.savedPivot??null,definition)){this.revision=null;this.error='پاسخ ذخیره معتبر نیست؛ گزارش را بازخوانی کنید.';return;}
     this.revision=data.revision;this.baseline=definition;this.restore();
-    this.notice=remove?'طرح جدول متقاطع حذف شد.':'طرح ذخیره شد؛ برای دریافت خروجی آن را محاسبه کنید.';
+    this.notice=remove?'خروجی گزارش جدولی شد.':'خروجی Pivot گزارش ذخیره شد.';this.savedChange.emit();
    },
    error:()=>{this.busy=false;this.revision=null;this.error='ذخیره طرح ناموفق بود؛ برای بازخوانی نسخه جاری گزارش را دوباره اجرا کنید.';}
   });
@@ -125,7 +135,12 @@ export class LegacyPivotComponent implements OnChanges,OnDestroy{
    next:r=>{try{if(!r.body?.size||!(format==='csv'?r.body.type.includes('csv'):r.body.type.includes('spreadsheetml')))throw new Error('Invalid file');
     finish(r.body,attachmentName(r.headers.get('Content-Disposition'),'pivot-'+this.reportId,format));}catch{fail();}},error:fail});
  }
- toggle(){if(!this.available)return;this.invalidate();this.open=!this.open;if(this.open&&!this.measures.length)this.addMeasure();}
+ toggle(){if(!this.available||this.busy)return;
+  const opening=!this.open;this.invalidate();this.open=opening;
+  if(opening&&!this.measures.length)this.addMeasure();
+  if(!opening&&this.primaryResult&&this.baseline){this.restore();try{this.result=verifyLegacyPivot(this.primaryResult,this.reportId,this.baseline);}catch{this.error='پاسخ جدول متقاطع معتبر نیست.';}}
+  this.editingChange.emit(this.open);
+ }
  axis(a:Axis){return a==='row'?this.rows:this.cols;}
  label(id:string){return this.fields.find(c=>c.outputGuid===id)?.persianName||'ستون خروجی';}
  addAxis(a:Axis,id:unknown){if(this.busy||!guid(id)||this.axis(a).length>=4||!this.axisOptions.some(c=>c.outputGuid===id))return;this.invalidate();this.axis(a).push(id);}
@@ -154,5 +169,6 @@ export class LegacyPivotComponent implements OnChanges,OnDestroy{
   });
  }
  cancel(){this.invalidate();}
- key(values:(string|null)[]){return values.map(x=>x===null?'(خالی)':x===''?'(متن خالی)':x).join(' / ');}
+ key(values:(string|null)[]){return values.map(x=>this.keyValue(x)).join(' / ');}
+ keyValue(value:string|null){return value===null?'بدون مقدار':value===''?'(متن خالی)':value;}
 }

@@ -7,7 +7,7 @@ export interface PreviewColumn {name:string;persianName:string;outputGuid?:strin
 export type LegacyPivotOperation='countRows'|'count'|'sum'|'avg'|'min'|'max';
 export interface LegacyPivotMeasure {measureGuid:string;label:string;operation:LegacyPivotOperation;valueOutputGuid:string|null}
 export interface LegacyPivotRequest {rowOutputGuids:string[];columnOutputGuids:string[];measures:LegacyPivotMeasure[];rowSubtotals:boolean;columnSubtotals:boolean}
-export interface ReportPreview {columns:PreviewColumn[];data:Record<string,unknown>[];totalCount:number;pageNumber:number;pageSize:number;totalPages:number;pivot?:PivotResult;savedPivot?:LegacyPivotRequest;pivotRevision?:string}
+export interface ReportPreview {columns:PreviewColumn[];data:Record<string,unknown>[];totalCount:number;pageNumber:number;pageSize:number;totalPages:number;pivot?:PivotResult;savedPivot?:LegacyPivotRequest;pivotRevision?:string;pivotConfigured?:boolean}
 export function displayValue(value:unknown):string {
     if(value===null||value===undefined)return '—';
     if(value===true)return 'بله';if(value===false)return 'خیر';
@@ -27,5 +27,5 @@ export class ReportPreviewService {
         const pivotUpdate=definition?{remove:false,definition,filters}:{remove:true};
         return this.http.put<{revision:string;savedPivot?:LegacyPivotRequest}>(this.base.replace(/\/$/,'')+'/Report/Report/Designer/Settings',{reportGuid,revision,pivotUpdate});
     }
-    read(report:string,page:number,size:number,filters?:RuntimeValue[]){return this.http.post<ReportPreview>(this.base.replace(/\/$/,'')+'/Report/Report/Preview/'+encodeURIComponent(report),{pageNumber:page,pageSize:size,...(filters?{filters}:{})});}
+    read(report:string,page:number,size:number,filters?:RuntimeValue[],useSavedPivot=false){return this.http.post<ReportPreview>(this.base.replace(/\/$/,'')+'/Report/Report/Preview/'+encodeURIComponent(report),{pageNumber:page,pageSize:size,...(filters?{filters}:{}),...(useSavedPivot?{useSavedPivot:true}:{})});}
 }

@@ -1,18 +1,22 @@
 <p-panel header="پیش‌نمایش گزارش" styleClass="report-content-panel"><div class="preview" dir="rtl">
     <header class="preview-header">
-        <div><div class="eyebrow">خروجی واقعی گزارش</div><h2>پیش‌نمایش داده‌ها</h2><p>نتیجه تنظیمات ذخیره‌شده، پس از اعمال شروط و مجوزها</p></div>
+        <div><div class="eyebrow">خروجی واقعی گزارش</div><h2>{{isPivot||authorPivot?'گزارش جدول متقاطع (Pivot)':'پیش‌نمایش داده‌ها'}}</h2><p>نتیجه تنظیمات ذخیره‌شده، پس از اعمال شروط و مجوزها</p></div>
         <div class="viewer-actions"><p-button label="اجرای مجدد" icon="pi pi-refresh" [loading]="loading" [disabled]="!effectiveId" (onClick)="refresh()"/></div>
     </header>
     @if(effectiveId){<app-runtime-filter-panel [reportId]="effectiveId" (applied)="applyFilters($event)"/>}
-    @if(showCharts&&effectiveId){<app-widget-viewer [reportId]="effectiveId" [refreshKey]="chartRefresh" [filters]="appliedFilters" [showFilters]="false" [hideEmpty]="true"/>}
+    @if(showCharts&&effectiveId&&result&&!isPivot&&!authorPivot){<app-widget-viewer [reportId]="effectiveId" [refreshKey]="chartRefresh" [filters]="appliedFilters" [showFilters]="false" [hideEmpty]="true"/>}
     @if(exporting){<div class="export-status" role="status"><span><i class="pi pi-spin pi-spinner"></i> در حال ساخت خروجی {{exporting.toUpperCase()}}...</span><p-button label="لغو" size="small" severity="secondary" [text]="true" (onClick)="cancelExport()"/></div>}
     @if(exportMessage){<p class="export-status" role="status">{{exportMessage}}</p>}
     @if(loading){<div class="preview-state"><i class="pi pi-spin pi-spinner"></i><strong>در حال اجرای گزارش...</strong></div>}
-    @else if(error){<div class="preview-state error" role="alert"><i class="pi pi-exclamation-circle"></i><strong>گزارش اجرا نشد</strong><p>{{error}}</p><p-button label="تلاش مجدد" severity="secondary" [outlined]="true" (onClick)="load()"/></div>}
+    @else if(error){<div class="preview-state error" role="alert"><i class="pi pi-exclamation-circle"></i><strong>گزارش اجرا نشد</strong><p>{{error}}</p><p-button label="تلاش مجدد" severity="secondary" [outlined]="true" (onClick)="load()"/>@if(allowPivotSave){<p-button label="بازبینی طرح Pivot" severity="secondary" [outlined]="true" (onClick)="recoverPivot()"/>}</div>}
     @else if(result){
-        @if(showExports){
+        @if(allowPivotSave&&!isPivot&&!authorPivot){
+            <div class="viewer-actions"><strong>نوع خروجی: گزارش جدولی</strong><p-button label="تبدیل خروجی به جدول متقاطع (Pivot)" icon="pi pi-th-large" [outlined]="true" (onClick)="startPivot()"/></div>
+        }
+        @if(authorPivot){<div class="viewer-actions"><strong>طراحی خروجی Pivot</strong><p-button label="لغو و بازگشت" severity="secondary" [outlined]="true" (onClick)="cancelPivot()"/></div>}
+        @if(showExports&&!authorPivot&&!pivotEditing){
             <section class="export-toolbar" aria-label="دریافت خروجی">
-                <div><strong>دریافت خروجی گزارش</strong><small>تمام ردیف‌های منطبق با فیلترهای اعمال‌شده؛ نه فقط صفحه جاری</small></div>
+                <div><strong>دریافت خروجی گزارش</strong><small>{{isPivot?'خروجی جدول متقاطع ذخیره‌شده':'تمام ردیف‌های منطبق با فیلترهای اعمال‌شده؛ نه فقط صفحه جاری'}}</small></div>
                 <div class="viewer-actions">
                     <p-button label="Excel" icon="pi pi-file-excel" severity="secondary" [outlined]="true" size="small" [loading]="exporting==='xlsx'" [disabled]="!!exporting" (onClick)="download('xlsx')"/>
                     <p-button label="CSV" icon="pi pi-file" severity="secondary" [outlined]="true" size="small" [loading]="exporting==='csv'" [disabled]="!!exporting" (onClick)="download('csv')"/>
@@ -20,7 +24,9 @@
                 </div>
             </section>
         }
-        @if(effectiveId;as id){<app-legacy-pivot [reportId]="id" [columns]="result.columns" [filters]="appliedFilters" [savedPivot]="result.savedPivot??null" [pivotRevision]="result.pivotRevision??null" [allowSave]="allowPivotSave" [showExports]="showExports"/>}
+        @if(isPivot||authorPivot){
+            @if(effectiveId;as id){<app-legacy-pivot [reportId]="id" [columns]="result.columns" [filters]="appliedFilters" [savedPivot]="result.savedPivot??null" [pivotRevision]="result.pivotRevision??null" [allowSave]="allowPivotSave" [showExports]="false" [primaryResult]="result.pivot??null" [startEditing]="authorPivot" [configured]="result.pivotConfigured??false" (savedChange)="pivotSaved()" (editingChange)="setPivotEditing($event)"/>}
+        }@else{
         <div class="preview-metrics"><div><small>تعداد ردیف‌های نتیجه</small><strong>{{result.totalCount}}</strong></div><div><small>ستون‌های خروجی</small><strong>{{result.columns.length}}</strong></div><div><small>صفحه</small><strong>{{result.totalPages?page:0}} / {{result.totalPages}}</strong></div></div>
         <div class="result-scroll">
             <table>
@@ -41,6 +47,7 @@
                 <p-button icon="pi pi-angle-left" severity="secondary" [outlined]="true" ariaLabel="صفحه بعد" [disabled]="page>=result.totalPages" (onClick)="changePage(1)"/>
             </div>
         </footer>
+        }
     }
     @else{<div class="preview-state">ابتدا گزارش را انتخاب و ستون‌های خروجی را ذخیره کنید.</div>}
 </div></p-panel>
