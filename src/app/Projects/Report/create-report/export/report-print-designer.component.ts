@@ -10,11 +10,11 @@ import type {RuntimeValue} from '../filters/report-filter.service';
 import {ReportPreviewService} from '../report-viewer/report-preview.service';
 import {ReportExportService,saveBlob,safeName} from './report-export.service';
 import {renderReportPdf} from './report-pdf';
-import {ReportPrintTemplate,ReportPrintLayout,PrintAlignment,defaultPrintLayout,defaultPrintTemplate,validPrintTemplate,printHeaderInk,printPaper,normalizePrintLogo} from './report-print-template';
+import {ReportPrintTemplate,ReportPrintLayout,PrintAlignment,ChartPlacement,defaultPrintLayout,defaultPrintTemplate,validPrintTemplate,printHeaderInk,printPaper,normalizePrintLogo} from './report-print-template';
 
-type PrintDraft=ReportPrintTemplate&{layout:ReportPrintLayout};
+type PrintDraft=ReportPrintTemplate&{layout:ReportPrintLayout;chartPlacement:ChartPlacement};
 function toDraft(template?:ReportPrintTemplate|null):PrintDraft {
- return {...structuredClone(template??defaultPrintTemplate()),layout:{...defaultPrintLayout(),...template?.layout}};
+ return {...structuredClone(template??defaultPrintTemplate()),layout:{...defaultPrintLayout(),...template?.layout},chartPlacement:template?.chartPlacement??'none'};
 }
 interface PrintSettingsResponse {revision:string;settings:{printTemplate?:ReportPrintTemplate|null}}
 @Component({
@@ -102,7 +102,7 @@ export class ReportPrintDesignerComponent implements OnChanges,OnDestroy {
   this.previewRequest=this.preview.read(id,1,1,filters,true).pipe(switchMap(r=>{
    const pivot=!!(r.pivotConfigured||r.savedPivot||r.pivot);
    if(pivot&&(!r.pivot||!r.savedPivot||!r.pivotRevision))throw new Error('Invalid pivot');
-   return this.exports.pdf(id,filters,pivot?r.pivotRevision:undefined);
+   return this.exports.pdf(id,filters,pivot?r.pivotRevision:undefined,!original&&template.chartPlacement!=='none');
   })).subscribe({next:data=>{
    void renderReportPdf({...data,printTemplate:original?null:template},abort.signal).then(blob=>{
     if(version!==this.previewVersion)return;
