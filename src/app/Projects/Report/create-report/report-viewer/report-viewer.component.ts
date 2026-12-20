@@ -1,9 +1,10 @@
 import {DropdownComponent} from '../../../../Shared/Components/dropdown/dropdown.component';
-import {Component,Input,OnChanges,OnDestroy,SimpleChanges} from '@angular/core';
+import {Component,Input,Output,EventEmitter,OnChanges,OnDestroy,SimpleChanges} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {PanelModule} from 'primeng/panel';
 import {ButtonModule} from 'primeng/button';
 import {Subscription} from 'rxjs';
+import {ChartRendererComponent} from '../charts/chart-renderer.component';
 import {WidgetViewerComponent} from '../charts/widget-viewer.component';
 import {RuntimeFilterPanelComponent} from '../filters/runtime-filter-panel.component';
 import {RuntimeValue} from '../filters/report-filter.service';
@@ -12,21 +13,22 @@ import {renderReportPdf} from '../export/report-pdf';
 import {LegacyPivotComponent,verifyLegacyPivot} from './legacy-pivot.component';
 import {ReportPreviewService,ReportPreview,displayValue} from './report-preview.service';
 
-@Component({selector:'app-report-viewer',standalone:true,imports:[DropdownComponent,PanelModule,FormsModule,ButtonModule,WidgetViewerComponent,RuntimeFilterPanelComponent,LegacyPivotComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
+@Component({selector:'app-report-viewer',standalone:true,imports:[DropdownComponent,PanelModule,FormsModule,ButtonModule,WidgetViewerComponent,RuntimeFilterPanelComponent,LegacyPivotComponent,ChartRendererComponent],templateUrl:'./report-viewer.component.html',styleUrl:'./report-viewer.component.scss'})
 export class ReportViewerComponent implements OnChanges,OnDestroy {
     @Input() reportGUID:string|null=null;
     @Input() reportId:string|null=null;
     @Input() showCharts=true;
     @Input() showExports=true;
     @Input() allowPivotSave=false;
+    @Output() pivotWorkspaceChange=new EventEmitter<boolean>();
     authorPivot=false;
     pivotEditing=false;
     get isPivot(){return !!this.result?.pivot&&!!this.result?.savedPivot;}
-    startPivot(){if(!this.allowPivotSave||this.loading||this.isPivot||!this.result)return;this.cancelExport();this.authorPivot=true;}
-    recoverPivot(){if(!this.allowPivotSave)return;this.cancelExport();this.authorPivot=true;this.page=1;this.load();}
-    cancelPivot(){this.authorPivot=false;this.pivotEditing=false;this.page=1;this.load();}
-    pivotSaved(){this.cancelExport();this.authorPivot=false;this.pivotEditing=false;this.page=1;this.load();}
-    setPivotEditing(editing:boolean){this.pivotEditing=editing;if(editing)this.cancelExport();}
+    startPivot(){if(!this.allowPivotSave||this.loading||this.isPivot||!this.result)return;this.cancelExport();this.authorPivot=true;this.pivotWorkspaceChange.emit(true);}
+    recoverPivot(){if(!this.allowPivotSave)return;this.cancelExport();this.authorPivot=true;this.pivotWorkspaceChange.emit(true);this.page=1;this.load();}
+    cancelPivot(){this.authorPivot=false;this.pivotEditing=false;this.pivotWorkspaceChange.emit(false);this.page=1;this.load();}
+    pivotSaved(){this.cancelExport();this.authorPivot=false;this.pivotEditing=false;this.pivotWorkspaceChange.emit(false);this.page=1;this.load();}
+    setPivotEditing(editing:boolean){this.pivotEditing=editing;this.pivotWorkspaceChange.emit(editing||this.authorPivot);if(editing)this.cancelExport();}
     exporting:ExportFormat|null=null;
     exportMessage='';
     private exportPending?:Subscription;
@@ -45,8 +47,9 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
         else this.exportPending=this.exports.file(id,format,filters,revision).subscribe({next:r=>{try{if(!r.body?.size)throw new Error('فایل خروجی خالی است.');const mime=r.body.type.toLowerCase();if(format==='xlsx'&&!mime.includes('spreadsheetml')||format==='csv'&&!mime.includes('csv'))throw new Error('نوع فایل دریافتی معتبر نیست.');finish(r.body,attachmentName(r.headers.get('Content-Disposition'),'report-'+id,format));}catch(e){void fail(e);}},error:fail});
     }
     chartRefresh=0;
+    @Output() filtersChange=new EventEmitter<RuntimeValue[]>();
     appliedFilters:RuntimeValue[]=[];
-    applyFilters(values:RuntimeValue[]){this.cancelExport();this.appliedFilters=structuredClone(values);this.page=1;this.refresh();}
+    applyFilters(values:RuntimeValue[]){this.cancelExport();this.appliedFilters=structuredClone(values);this.filtersChange.emit(structuredClone(values));this.page=1;this.refresh();}
     get effectiveId(){return this.reportId??this.reportGUID;}
     refresh(){this.chartRefresh++;this.load();}
     result:ReportPreview|null=null;
@@ -62,7 +65,7 @@ export class ReportViewerComponent implements OnChanges,OnDestroy {
         const id=this.effectiveId;if(!id){this.loading=false;return;}
         this.loading=true;
         const useSavedPivot=!this.authorPivot;
-        this.pivotEditing=false;
+        this.pivotEditing=false;this.pivotWorkspaceChange.emit(this.authorPivot);
         this.pending=this.api.read(id,this.page,this.pageSize,this.appliedFilters,useSavedPivot).subscribe({
             next:data=>{
                 if(!Array.isArray(data?.columns)||!Array.isArray(data?.data)){this.loading=false;this.error='ساختار پاسخ گزارش معتبر نیست.';return;}
