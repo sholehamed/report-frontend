@@ -71,11 +71,10 @@ describe('RPT-35F.6 independent report HTTP contract',()=>{
   expect(api.queryDownload).toHaveBeenCalledTimes(1);
   designer.ngOnDestroy();
  });
- it('downloads all three full query formats with exact revision and detached inputs',async()=>{
+ it('downloads full query Excel and CSV with exact revision and detached inputs',async()=>{
   const api=TestBed.inject(IndependentReportService),http=TestBed.inject(HttpTestingController);
   const report='12345678-1234-1234-1234-123456789abc',revision='87654321-1234-1234-1234-123456789abc';
   for(const [format,mime,extension] of [
-   ['pdf','application/pdf','pdf'],
    ['xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','xlsx'],
    ['csv','application/zip','zip']
   ] as const){
@@ -90,10 +89,30 @@ describe('RPT-35F.6 independent report HTTP contract',()=>{
    const blob=new Blob(['file'],{type:mime});pending.flush(blob);
    expect(await file).toEqual({blob,name:'report-'+report.replace(/-/g,'')+'.'+extension});
   }
-  const bad=firstValueFrom(api.queryDownload(report,null,'pdf',[]));
+  const bad=firstValueFrom(api.queryDownload(report,null,'xlsx',[]));
   const rejected=expectAsync(bad).toBeRejected();
   http.expectOne(base+'Report/IndependentQueryExports/Download').flush(new Blob(['error'],{type:'application/json'}));
   await rejected;
+ });
+ it('renders authorized query PDF data in the ordinary browser engine and pins revision',async()=>{
+  const api=TestBed.inject(IndependentReportService),http=TestBed.inject(HttpTestingController);
+  const report='12345678-1234-1234-1234-123456789abc',revision='87654321-1234-1234-1234-123456789abc';
+  const file=firstValueFrom(api.queryDownload(report,revision,'pdf',inputs));
+  const pending=http.expectOne(base+'Report/IndependentQueryExports/Download');
+  expect(pending.request.responseType).toBe('json');
+  expect(pending.request.body).toEqual({reportGuid:report,expectedRevisionGuid:revision,format:'pdf',inputs,clientPdf:true});
+  const data={reportGuid:report,revisionGuid:revision,title:'گزارش',sections:[
+    {data:{title:'گزارش',headers:['نام'],rows:[['سطر اول'],['سطر دوم']]},chartOnly:false}
+   ],printSettings:null,printFont:null};
+  pending.flush(data);
+  const output=await file;
+  expect(output.name).toBe('report-'+report.replace(/-/g,'')+'.pdf');
+  expect(output.blob.type).toBe('application/pdf');
+  expect(await output.blob.slice(0,5).text()).toBe('%PDF-');
+  const stale=firstValueFrom(api.queryDownload(report,revision,'pdf',[]));
+  const rejection=expectAsync(stale).toBeRejected();
+  http.expectOne(base+'Report/IndependentQueryExports/Download').flush({...data,revisionGuid:null});
+  await rejection;
  });
  it('captures, reads and discards a server-owned draft',async()=>{
   const api=TestBed.inject(IndependentReportService);

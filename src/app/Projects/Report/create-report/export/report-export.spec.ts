@@ -13,13 +13,21 @@ import {validatePrintFontPayload,loadReportPrintFont} from './report-print-font'
 import {defaultPrintPlacement,validPrintPlacement,placementConflicts,updatePrintBlock,printBlockRect} from './report-print-placement';
 import {defaultExcelTemplate,validExcelTemplate} from './report-excel-template';
 import {ReportPrintPlacementComponent} from './report-print-placement.component';
-import {imagePagesPdf,renderReportPdf} from './report-pdf';
+import {imagePagesPdf,renderReportPdf,renderReportPdfSections} from './report-pdf';
+
 import {pivotAxisSpans,pivotHeaderRows} from '../query-designer/pivot-presentation';
 function chartFixture(count=2):ChartData{
  return {definition:{guid:'chart-id',title:'نمودار گروهی',type:'bar',dimensionGuid:null,measureGuids:[],showLegend:true,showValues:false,pivotMeasureGuid:'measure'},labels:Array.from({length:count},(_,i)=>'رشته '+i),
   series:[{label:'زن',values:Array.from({length:count},(_,i)=>i+10)},{label:'مرد',values:Array.from({length:count},(_,i)=>i+20)}],error:null};
 }
 describe('Report export engine',()=>{
+ // Query sections go through the same page writer as an ordinary report.
+ it('assembles browser-rendered query sections into one PDF without native tools',async()=>{
+  const pdf=await renderReportPdfSections([{title:'گزارش',headers:['نام'],rows:[['اول']]},{title:'خلاصه',headers:['جمع'],rows:[['1']]}]);
+  expect(pdf.type).toBe('application/pdf');
+  const text=new TextDecoder().decode(await pdf.arrayBuffer());
+  expect(text).toContain('/Type /Pages /Count 2');
+ });
  it('validates independent Excel appearance without changing PDF defaults',()=>{
   const excel=defaultExcelTemplate(),pdf=defaultPrintTemplate();
   expect(validExcelTemplate(excel)).toBeTrue();
