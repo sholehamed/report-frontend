@@ -38,7 +38,8 @@ interface DashboardStatistics {
                     در حال دریافت آمار داشبورد...</div>
             } @else if (error()) {
                 <div class="state error" role="alert">{{ error() }}</div>
-            } @else if (statistics(); as s) {
+            } @else {
+                @if (statistics(); as s) {
                 <div class="metrics">
                     @for (metric of metrics(s); track metric.label) {
                         <article class="metric">
@@ -83,6 +84,7 @@ interface DashboardStatistics {
                         </div>
                     </article>
                 </div>
+                }
             }
         </section>
     `,
